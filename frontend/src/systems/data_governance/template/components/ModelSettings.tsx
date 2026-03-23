@@ -1,0 +1,218 @@
+/**
+ * 模型设置组件
+ * 配置 OCR 模型和提示词
+ *
+ * @module systems/data_governance/template/components/ModelSettings
+ */
+
+import { History, Lightbulb } from "lucide-react"
+
+import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Textarea } from "@/components/ui/textarea"
+import { ScrollArea } from "@/components/ui/scroll-area"
+
+export interface ModelSettingsProps {
+  /** 当前选中的模型 */
+  ocrModel: string
+  /** 系统提示词 */
+  systemPrompt: string
+  /** 用户提示词 */
+  userPrompt: string
+  /** 提示词模板列表 */
+  promptTemplates?: Array<{ id: string; name: string; content: string }>
+  /** 历史提示词列表 */
+  promptHistory?: string[]
+  /** 设置模型回调 */
+  onSetOcrModel: (model: string) => void
+  /** 设置系统提示词回调 */
+  onSetSystemPrompt: (prompt: string) => void
+  /** 设置用户提示词回调 */
+  onSetUserPrompt: (prompt: string) => void
+}
+
+/** 可用 OCR 模型 */
+const OCR_MODELS = [
+  { id: "internal", name: "内部模型", provider: "internal" as const },
+  { id: "ollama", name: "本地多模态模型", provider: "ollama" as const },
+  { id: "custom", name: "自定义模型", provider: "custom" as const },
+]
+
+/** 最大字数限制 */
+const MAX_PROMPT_LENGTH = 5000
+
+/**
+ * 模型设置组件
+ */
+export function ModelSettings({
+  ocrModel,
+  systemPrompt,
+  userPrompt,
+  promptTemplates = [],
+  promptHistory = [],
+  onSetOcrModel,
+  onSetSystemPrompt,
+  onSetUserPrompt,
+}: ModelSettingsProps) {
+  const userPromptLength = userPrompt.length
+  const isOverLimit = userPromptLength > MAX_PROMPT_LENGTH
+
+  return (
+    <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4 shadow-sm">
+      {/* 标题 */}
+      <div className="flex items-center gap-2 mb-4 border-b border-slate-50 dark:border-slate-700 pb-2">
+        <span className="w-5 h-5 bg-blue-600 text-white rounded-full flex items-center justify-center text-[10px] font-black">
+          3
+        </span>
+        <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200">模型设置</h3>
+      </div>
+
+      <div className="space-y-4">
+        {/* 模型选择 */}
+        <div className="space-y-2">
+          <Label className="text-xs font-bold text-slate-700 dark:text-slate-200">
+            OCR 模型
+          </Label>
+          <Select value={ocrModel} onValueChange={onSetOcrModel}>
+            <SelectTrigger className="text-xs">
+              <SelectValue placeholder="选择 OCR 模型..." />
+            </SelectTrigger>
+            <SelectContent>
+              {OCR_MODELS.map((model) => (
+                <SelectItem key={model.id} value={model.name}>
+                  {model.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        {/* 系统提示词 */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <Label className="text-xs font-bold text-slate-700 dark:text-slate-200">
+              系统提示词
+            </Label>
+            {/* 模板库按钮 */}
+            <Dialog>
+              <DialogTrigger asChild>
+                <Button variant="ghost" size="sm" className="text-xs h-6">
+                  <Lightbulb className="h-3 w-3 mr-1" />
+                  模板库
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="max-w-md">
+                <DialogHeader>
+                  <DialogTitle className="text-sm">选择提示词模板</DialogTitle>
+                </DialogHeader>
+                <ScrollArea className="h-[300px]">
+                  <div className="space-y-2">
+                    {promptTemplates.length > 0 ? (
+                      promptTemplates.map((template) => (
+                        <div
+                          key={template.id}
+                          className="p-3 border rounded cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-700"
+                          onClick={() => onSetSystemPrompt(template.content)}
+                        >
+                          <p className="text-xs font-medium">{template.name}</p>
+                          <p className="text-[10px] text-slate-500 truncate">
+                            {template.content.slice(0, 100)}...
+                          </p>
+                        </div>
+                      ))
+                    ) : (
+                      <p className="text-xs text-slate-500 text-center py-4">
+                        暂无模板，请先在系统中配置
+                      </p>
+                    )}
+                  </div>
+                </ScrollArea>
+              </DialogContent>
+            </Dialog>
+          </div>
+          <Textarea
+            value={systemPrompt}
+            onChange={(e) => onSetSystemPrompt(e.target.value)}
+            placeholder="输入系统提示词..."
+            className="min-h-[100px] text-xs font-mono"
+          />
+        </div>
+
+        {/* 用户提示词 */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <Label className="text-xs font-bold text-slate-700 dark:text-slate-200">
+              用户提示词
+            </Label>
+            <div className="flex items-center gap-2">
+              {/* 历史按钮 */}
+              <Dialog>
+                <DialogTrigger asChild>
+                  <Button variant="ghost" size="sm" className="text-xs h-6">
+                    <History className="h-3 w-3 mr-1" />
+                    历史
+                  </Button>
+                </DialogTrigger>
+                <DialogContent className="max-w-md">
+                  <DialogHeader>
+                    <DialogTitle className="text-sm">历史提示词</DialogTitle>
+                  </DialogHeader>
+                  <ScrollArea className="h-[300px]">
+                    <div className="space-y-2">
+                      {promptHistory.length > 0 ? (
+                        promptHistory.map((prompt, index) => (
+                          <div
+                            key={index}
+                            className="p-3 border rounded cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-700"
+                            onClick={() => onSetUserPrompt(prompt)}
+                          >
+                            <p className="text-[10px] text-slate-500 truncate">
+                              {prompt.slice(0, 100)}...
+                            </p>
+                          </div>
+                        ))
+                      ) : (
+                        <p className="text-xs text-slate-500 text-center py-4">
+                          暂无历史记录
+                        </p>
+                      )}
+                    </div>
+                  </ScrollArea>
+                </DialogContent>
+              </Dialog>
+              {/* 字数统计 */}
+              <span
+                className={`text-xs ${
+                  isOverLimit ? "text-red-500 font-bold" : "text-slate-400"
+                }`}
+              >
+                {userPromptLength}/{MAX_PROMPT_LENGTH}
+              </span>
+            </div>
+          </div>
+          <Textarea
+            value={userPrompt}
+            onChange={(e) => onSetUserPrompt(e.target.value)}
+            placeholder="输入用户提示词..."
+            className={`min-h-[150px] text-xs ${
+              isOverLimit ? "border-red-500 focus-visible:ring-red-500" : ""
+            }`}
+          />
+          {isOverLimit && (
+            <p className="text-xs text-red-500">
+              提示词已超过 {MAX_PROMPT_LENGTH} 字限制，请精简内容
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}

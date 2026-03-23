@@ -1,0 +1,304 @@
+import uuid
+from datetime import datetime, timezone
+from enum import Enum
+from typing import Any
+
+from sqlalchemy import JSON
+from sqlalchemy.types import TypeDecorator
+from sqlmodel import Field, Relationship, SQLModel
+
+
+def get_datetime_utc() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+# JSONType for sqlmodel
+class JSONType(TypeDecorator):
+    """JSON类型适配器"""
+
+    impl = JSON
+    cache_ok = True
+
+    def process_result_value(self, value, dialect):
+        if value is not None:
+            return value
+        return None
+
+
+# ===== 枚举定义 =====
+
+
+class TemplateStatus(str, Enum):
+    DRAFT = "draft"  # 草稿
+    OFFICIAL = "official"  # 正式发布
+    DEPRECATED = "deprecated"  # 已废弃
+
+
+class VersionChangeType(str, Enum):
+    MAJOR = "major"  # 字段增删
+    MINOR = "minor"  # 配置调整
+    PATCH = "patch"  # 参数微调
+
+
+class TaskType(str, Enum):
+    VALIDATION = "validation"  # 模板验证
+    BATCH = "batch"  # 批量任务
+
+
+class TaskStatus(str, Enum):
+    PENDING = "pending"  # 待处理
+    PROCESSING = "processing"  # 处理中
+    COMPLETED = "completed"  # 已完成
+    FAILED = "failed"  # 失败
+    PAUSED = "paused"  # 暂停
+    CANCELLED = "cancelled"  # 已取消
+
+
+class SubtaskStatus(str, Enum):
+    PENDING = "pending"
+    PROCESSING = "processing"
+    COMPLETED = "completed"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+class SatisfactionRating(str, Enum):
+    SATISFIED = "satisfied"
+    NEUTRAL = "neutral"
+    UNSATISFIED = "unsatisfied"
+
+
+# ===== 基础模型 =====
+
+
+class TimestampMixin(SQLModel):
+    """时间戳混入"""
+
+    created_at: datetime | None = Field(
+        default_factory=get_datetime_utc,
+        nullable=False,
+    )
+    updated_at: datetime | None = Field(
+        default_factory=get_datetime_utc,
+        nullable=False,
+    )
+
+
+class SoftDeleteMixin(SQLModel):
+    """软删除混入"""
+
+    is_deleted: bool = Field(default=False, nullable=False)
+    deleted_at: datetime | None = Field(default=None, nullable=True)
+
+
+# ===== 模板相关模型 =====
+
+
+class OcrTemplateBase(SQLModel):
+    """OCR模板基础字段"""
+
+    name: str = Field(max_length=255, nullable=False)
+    archive_type: str = Field(max_length=100, nullable=False)  # 档案类型: 买卖合同/产权证等
+    description: str | None = Field(default=None, max_length=500)
+    model_name: str = Field(default="qwen2-vl", max_length=100)  # 模型名称
+    system_prompt: str | None = Field(default=None)
+    user_prompt: str | None = Field(default=None)
+    output_schema: dict[str, Any] | None = Field(default=None, sa_type=JSONType)  # JSON Schema
+    status: TemplateStatus = Field(default=TemplateStatus.DRAFT)
+
+
+class OcrTemplate(OcrTemplateBase, TimestampMixin, SoftDeleteMixin, table=True):
+    """OCR模板表"""
+
+    __tablename__ = "bdc_ocr_template"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    current_version: int = Field(default=1, nullable=False)
+    created_by: uuid.UUID | None = Field(default=None, foreign_key="bdc_user.id")
+    versions: list["TemplateVersion"] = Relationship(
+        back_populates="template",
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"},
+    )
+    validations: list["TemplateValidation"] = Relationship(
+        back_populates="template",
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"},
+    )
+
+
+class TemplateVersion(TimestampMixin, table=True):
+    """模板版本表"""
+
+    __tablename__ = "bdc_template_version"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    template_id: uuid.UUID = Field(
+        default=None, foreign_key="bdc_ocr_template.id", nullable=False
+    )
+    version: str = Field(max_length=20, nullable=False)  # e.g. "1.0.0"
+    change_type: VersionChangeType = Field(nullable=False)
+    change_description: str | None = Field(default=None, max_length=500)
+    is_active: bool = Field(default=False, nullable=False)
+    system_prompt: str | None = Field(default=None)
+    user_prompt: str | None = Field(default=None)
+    output_schema: dict[str, Any] | None = Field(default=None, sa_type=JSONType)
+
+    template: OcrTemplate | None = Relationship(back_populates="versions")
+    fields: list["TemplateField"] = Relationship(
+        back_populates="version",
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"},
+    )
+
+
+class TemplateField(TimestampMixin, table=True):
+    """模板字段配置表"""
+
+    __tablename__ = "bdc_template_field"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    version_id: uuid.UUID = Field(
+        default=None, foreign_key="bdc_template_version.id", nullable=False
+    )
+    business_field_id: str = Field(max_length=100, nullable=False)  # 业务字段ID
+    business_field_name: str = Field(max_length=100, nullable=False)  # 业务字段名称
+    field_type: str = Field(max_length=50, nullable=False)  # string/number/date/enum
+    field_priority: int = Field(default=1, nullable=False)  # 字段优先级
+    archive_type_priority: int = Field(default=1, nullable=False)  # 档案类型优先级
+    description: str | None = Field(default=None, max_length=500)
+    enum_values: list[str] | None = Field(default=None, sa_type=JSONType)
+
+    version: TemplateVersion | None = Relationship(back_populates="fields")
+    return_fields: list["OcrReturnField"] = Relationship(
+        back_populates="template_field",
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"},
+    )
+
+
+class OcrReturnField(TimestampMixin, table=True):
+    """OCR返回字段表"""
+
+    __tablename__ = "bdc_ocr_return_field"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    template_field_id: uuid.UUID = Field(
+        default=None, foreign_key="bdc_template_field.id", nullable=False
+    )
+    label: str = Field(max_length=100, nullable=False)  # 字段标签
+    json_key: str = Field(max_length=100, nullable=False)  # JSON key
+    priority: int = Field(default=1, nullable=False)  # 优先级
+
+    template_field: TemplateField | None = Relationship(back_populates="return_fields")
+
+
+# ===== 任务相关模型 =====
+
+
+class OcrTaskBase(SQLModel):
+    """OCR任务基础字段"""
+
+    task_type: TaskType
+    priority: str = Field(default="NORMAL", max_length=20)  # HIGH/NORMAL/LOW
+    template_id: uuid.UUID | None = Field(default=None)
+    batch_id: uuid.UUID | None = Field(default=None)  # 批次ID
+    description: str | None = Field(default=None, max_length=500)
+
+
+class OcrTask(OcrTaskBase, TimestampMixin, SoftDeleteMixin, table=True):
+    """OCR任务表"""
+
+    __tablename__ = "bdc_ocr_task"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    status: TaskStatus = Field(default=TaskStatus.PENDING, nullable=False)
+    total_count: int = Field(default=0, nullable=False)  # 子任务总数
+    completed_count: int = Field(default=0, nullable=False)  # 已完成数
+    failed_count: int = Field(default=0, nullable=False)  # 失败数
+    progress: float = Field(default=0.0, nullable=False)  # 进度百分比
+    created_by: uuid.UUID | None = Field(default=None, foreign_key="bdc_user.id")
+    started_at: datetime | None = Field(default=None)
+    completed_at: datetime | None = Field(default=None)
+
+    subtasks: list["OcrSubtask"] = Relationship(
+        back_populates="task",
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"},
+    )
+
+
+class OcrSubtask(TimestampMixin, SoftDeleteMixin, table=True):
+    """OCR子任务表"""
+
+    __tablename__ = "bdc_ocr_subtask"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    task_id: uuid.UUID = Field(
+        default=None, foreign_key="bdc_ocr_task.id", nullable=False
+    )
+    archive_id: uuid.UUID | None = Field(default=None, foreign_key="bdc_archive.id")
+    template_version_id: uuid.UUID | None = Field(default=None)
+    status: SubtaskStatus = Field(default=SubtaskStatus.PENDING, nullable=False)
+    retry_count: int = Field(default=0, nullable=False)
+    error_message: str | None = Field(default=None, max_length=500)
+    queue_name: str | None = Field(default=None, max_length=100)
+    message_id: str | None = Field(default=None, max_length=100)  # MQ message ID
+    processing_time_ms: int | None = Field(default=None)
+    started_at: datetime | None = Field(default=None)
+    completed_at: datetime | None = Field(default=None)
+
+    task: OcrTask | None = Relationship(back_populates="subtasks")
+    results: list["OcrResult"] = Relationship(
+        back_populates="subtask",
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"},
+    )
+
+
+class OcrResult(TimestampMixin, table=True):
+    """OCR识别结果表"""
+
+    __tablename__ = "bdc_ocr_result"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    subtask_id: uuid.UUID = Field(
+        default=None, foreign_key="bdc_ocr_subtask.id", nullable=False
+    )
+    field_name: str = Field(max_length=100, nullable=False)
+    field_value: str | None = Field(default=None)
+    field_bbox: dict[str, float] | None = Field(default=None, sa_type=JSONType)
+    confidence: float | None = Field(default=None)
+    source_field_id: str | None = Field(default=None, max_length=100)  # 来源字段ID
+
+    subtask: OcrSubtask | None = Relationship(back_populates="results")
+
+
+class TemplateValidation(TimestampMixin, SoftDeleteMixin, table=True):
+    """模板验证记录表"""
+
+    __tablename__ = "bdc_template_validation"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    template_id: uuid.UUID = Field(
+        default=None, foreign_key="bdc_ocr_template.id", nullable=False
+    )
+    archive_id: uuid.UUID | None = Field(default=None, foreign_key="bdc_archive.id")
+    task_id: uuid.UUID | None = Field(default=None, foreign_key="bdc_ocr_task.id")
+    status: str = Field(default="pending", max_length=20)  # pending/processing/success/failed
+    progress: float = Field(default=0.0)
+    ocr_result_json: dict[str, Any] | None = Field(default=None, sa_type=JSONType)
+    satisfaction_rating: SatisfactionRating | None = Field(default=None)
+    satisfaction_feedback: str | None = Field(default=None, max_length=1000)
+    validated_by: uuid.UUID | None = Field(default=None, foreign_key="bdc_user.id")
+
+    template: OcrTemplate | None = Relationship(back_populates="validations")
+
+
+class FieldConflict(TimestampMixin, table=True):
+    """字段冲突记录表"""
+
+    __tablename__ = "bdc_field_conflict"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    subtask_id: uuid.UUID = Field(
+        default=None, foreign_key="bdc_ocr_subtask.id", nullable=False
+    )
+    field_name: str = Field(max_length=100, nullable=False)
+    conflict_values: list[dict[str, Any]] = Field(default=None, sa_type=JSONType)
+    resolved_value: str | None = Field(default=None)
+    resolution: str | None = Field(default=None, max_length=50)  # manual/auto
