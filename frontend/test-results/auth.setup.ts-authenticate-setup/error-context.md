@@ -1,0 +1,46 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - generic [ref=e3]:
+    - generic [ref=e6]: 不动产AIOP平台
+    - generic [ref=e7]:
+      - button "切换主题" [ref=e10] [cursor=pointer]:
+        - img
+        - generic [ref=e11]: 切换主题
+      - generic [ref=e14]:
+        - heading "登录到您的账户" [level=1] [ref=e16]
+        - generic [ref=e17]:
+          - generic [ref=e18]:
+            - generic [ref=e19]: 用户名
+            - textbox "用户名" [ref=e20]: admin@bdc-aiop.local
+          - generic [ref=e21]:
+            - generic [ref=e22]:
+              - generic [ref=e23]: 密码
+              - link "忘记密码？" [ref=e24] [cursor=pointer]:
+                - /url: /recover-password
+            - generic [ref=e25]:
+              - textbox "密码" [active] [ref=e26]: admin123
+              - button "Show password" [ref=e27] [cursor=pointer]:
+                - img
+          - button "登录" [ref=e28] [cursor=pointer]
+        - generic [ref=e29]:
+          - text: 还没有账户？
+          - link "注册" [ref=e30] [cursor=pointer]:
+            - /url: /signup
+      - contentinfo [ref=e31]:
+        - paragraph [ref=e33]: 不动产AIOP平台 - 2026
+  - generic:
+    - contentinfo:
+      - button "Open TanStack Router Devtools" [ref=e34] [cursor=pointer]:
+        - generic [ref=e35]:
+          - img [ref=e37]
+          - img [ref=e72]
+        - generic [ref=e106]: "-"
+        - generic [ref=e107]: TanStack Router
+  - generic [ref=e108]:
+    - img [ref=e110]
+    - button "Open Tanstack query devtools" [ref=e158] [cursor=pointer]:
+      - img [ref=e159]
+  - region "Notifications alt+T"
+```

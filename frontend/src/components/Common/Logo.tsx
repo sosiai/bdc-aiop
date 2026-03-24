@@ -1,5 +1,5 @@
-import { Landmark } from "lucide-react"
 import { Link } from "@tanstack/react-router"
+import { Landmark } from "lucide-react"
 
 import { useTheme } from "@/components/theme-provider"
 import { cn } from "@/lib/utils"
@@ -24,13 +24,17 @@ export function Logo({
   const content = (
     <div className={cn("flex items-center gap-2 group", className)}>
       {variant !== "icon" && (
-        <span className={cn("font-bold text-base", "group-data-[collapsible=icon]:!hidden", textColor)}>
+        <span
+          className={cn(
+            "font-bold text-base",
+            "group-data-[collapsible=icon]:!hidden",
+            textColor,
+          )}
+        >
           不动产<span className={accentColor}>AIOP</span>平台
         </span>
       )}
-      {variant === "icon" && (
-        <Landmark className="size-6 text-red-500" />
-      )}
+      {variant === "icon" && <Landmark className="size-6 text-red-500" />}
       {variant === "responsive" && (
         <Landmark className="size-6 text-red-500 hidden group-data-[collapsible=icon]:!block" />
       )}

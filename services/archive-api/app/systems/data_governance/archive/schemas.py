@@ -1,0 +1,205 @@
+"""
+档案管理模块 - Pydantic Schema
+
+定义档案管理相关的 API 请求/响应数据结构
+"""
+
+from datetime import datetime
+from typing import Any, Optional
+
+from pydantic import BaseModel, Field
+
+
+# ============================================================================
+# ArchiveBatch (档案批次) Schema
+# ============================================================================
+
+class ArchiveBatchResponse(BaseModel):
+    """批次响应"""
+    id: int
+    batch_no: str
+    batch_name: str
+    division_id: int
+    data_source_id: Optional[int] = None
+    data_source_sql_id: Optional[int] = None
+    source_type: str
+    archive_type: Optional[str] = None
+    query_conditions: Optional[dict[str, Any]] = None
+    total_count: int
+    status: str
+    created_by: Optional[int] = None
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+    model_config = {"from_attributes": True}
+
+
+class ArchiveBatchCreateRequest(BaseModel):
+    """批次创建请求"""
+    batch_name: str = Field(max_length=200, description="批次名称")
+    division_id: int = Field(description="所属区县")
+    data_source_id: Optional[int] = Field(default=None, description="数据源ID")
+    data_source_sql_id: Optional[int] = Field(default=None, description="SQL模板ID")
+    source_type: str = Field(description="数据来源：1100/2020/1910")
+    archive_type: Optional[str] = Field(default=None, max_length=50, description="档案类型")
+    query_conditions: Optional[dict[str, Any]] = Field(default=None, description="查询条件")
+    total_count: int = Field(default=0, description="档案总数")
+
+
+class ArchiveBatchUpdateRequest(BaseModel):
+    """批次更新请求"""
+    batch_name: Optional[str] = None
+    total_count: Optional[int] = None
+    status: Optional[str] = None
+    query_conditions: Optional[dict[str, Any]] = None
+
+
+# ============================================================================
+# Archive (档案) Schema
+# ============================================================================
+
+class ArchiveResponse(BaseModel):
+    """档案响应"""
+    id: int
+    business_id: str
+    business_type: str
+    division_id: int
+    archive_type: str
+    batch_id: Optional[int] = None
+    archive_code: Optional[str] = None
+    archive_title: Optional[str] = None
+    datasource: str
+    page_count: int
+    has_file: bool
+    file_status: str
+    preprocess_fail_reason: Optional[str] = None
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+    model_config = {"from_attributes": True}
+
+
+class ArchiveCreateRequest(BaseModel):
+    """档案创建请求"""
+    business_id: str = Field(max_length=100, description="业务号")
+    business_type: str = Field(max_length=50, description="业务类型")
+    division_id: int = Field(description="所属区县")
+    archive_type: str = Field(max_length=50, description="档案类型")
+    batch_id: Optional[int] = Field(default=None, description="所属批次")
+    archive_code: Optional[str] = Field(default=None, max_length=100, description="档案编号")
+    archive_title: Optional[str] = Field(default=None, max_length=200, description="档案标题")
+    datasource: str = Field(max_length=20, description="数据来源")
+    source_data: Optional[dict[str, Any]] = Field(default=None, description="原始数据")
+
+
+class ArchiveUpdateRequest(BaseModel):
+    """档案更新请求"""
+    archive_type: Optional[str] = None
+    archive_code: Optional[str] = None
+    archive_title: Optional[str] = None
+    page_count: Optional[int] = None
+    has_file: Optional[bool] = None
+    file_status: Optional[str] = None
+    preprocess_fail_reason: Optional[str] = None
+
+
+# ============================================================================
+# ArchiveFile (档案文件) Schema
+# ============================================================================
+
+class ArchiveFileResponse(BaseModel):
+    """文件响应"""
+    id: int
+    archive_id: int
+    file_uuid: str
+    file_name: str
+    file_path: Optional[str] = None
+    file_size: Optional[int] = None
+    file_type: Optional[str] = None
+    page_number: int
+    width: Optional[int] = None
+    height: Optional[int] = None
+    dpi: Optional[int] = None
+    is_preprocessed: bool
+    storage_location: Optional[str] = None
+    created_at: Optional[datetime] = None
+
+    model_config = {"from_attributes": True}
+
+
+class ArchiveFileUploadResponse(BaseModel):
+    """文件上传响应"""
+    file_uuid: str
+    file_path: str
+    file_size: int
+    file_type: str
+    storage_location: str = "minio"
+
+
+# ============================================================================
+# BusinessSource (业务来源) Schema
+# ============================================================================
+
+class BusinessSourceResponse(BaseModel):
+    """业务来源响应"""
+    id: int
+    batch_id: int
+    business_id: str
+    business_type: str
+    datasource: str
+    dyid: Optional[str] = None
+    maintype_id: Optional[str] = None
+    maintype_name: Optional[str] = None
+    subtype_id: Optional[str] = None
+    subtype_name: Optional[str] = None
+    is_archive_gen: bool
+    division_id: int
+    created_at: Optional[datetime] = None
+
+    model_config = {"from_attributes": True}
+
+
+class BusinessSourceCreateRequest(BaseModel):
+    """业务来源创建请求"""
+    business_id: str = Field(max_length=100, description="业务号")
+    business_type: str = Field(max_length=50, description="业务类型")
+    datasource: str = Field(max_length=20, description="数据来源")
+    dyid: Optional[str] = Field(default=None, max_length=100, description="DYID")
+    maintype_id: Optional[str] = Field(default=None, max_length=50, description="主类型ID")
+    maintype_name: Optional[str] = Field(default=None, max_length=100, description="主类型名称")
+    subtype_id: Optional[str] = Field(default=None, max_length=50, description="子类型ID")
+    subtype_name: Optional[str] = Field(default=None, max_length=100, description="子类型名称")
+    source_data: Optional[dict[str, Any]] = Field(default=None, description="原始数据")
+
+
+# ============================================================================
+# 分页 Schema
+# ============================================================================
+
+class PaginatedArchiveBatchResponse(BaseModel):
+    """档案批次分页响应"""
+    total: int
+    page: int
+    page_size: int
+    total_pages: int
+    items: list[ArchiveBatchResponse]
+
+
+class PaginatedArchiveResponse(BaseModel):
+    """档案分页响应"""
+    total: int
+    page: int
+    page_size: int
+    total_pages: int
+    items: list[ArchiveResponse]
+
+
+# ============================================================================
+# MQ 发布响应
+# ============================================================================
+
+class PublishTaskResponse(BaseModel):
+    """发布任务响应"""
+    success: bool
+    message: str
+    queue_name: Optional[str] = None

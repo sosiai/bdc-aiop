@@ -27,7 +27,7 @@ export function toPinyin(chinese: string): string {
 
   // 清理特殊字符
   const cleaned = chinese
-    .replace(/[（）()\[\]【】]/g, " ")
+    .replace(/[（）()[\]【】]/g, " ")
     .replace(/\s+/g, " ")
     .trim()
 
@@ -47,7 +47,9 @@ export function toPinyin(chinese: string): string {
     return cleaned
       .split(/\s+/)
       .map((word, i) =>
-        i === 0 ? word.toLowerCase() : word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
+        i === 0
+          ? word.toLowerCase()
+          : word.charAt(0).toUpperCase() + word.slice(1).toLowerCase(),
       )
       .join("_")
       .toLowerCase()
@@ -66,7 +68,10 @@ export function toPinyin(chinese: string): string {
  * generateUniqueKey("dengji", ["dengji", "dengji_1"]) // "dengji_2"
  * ```
  */
-export function generateUniqueKey(baseKey: string, existingKeys: string[]): string {
+export function generateUniqueKey(
+  baseKey: string,
+  existingKeys: string[],
+): string {
   if (!existingKeys.includes(baseKey)) {
     return baseKey
   }

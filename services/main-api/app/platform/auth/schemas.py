@@ -20,7 +20,7 @@ class Token(BaseModel):
 
 class TokenPayload(BaseModel):
     """JWT 载荷"""
-    sub: Optional[int] = Field(default=None, description="用户ID")
+    sub: Optional[str] = Field(default=None, description="用户ID")
     exp: Optional[int] = Field(default=None, description="过期时间戳")
     type: str = Field(default="access", description="令牌类型: access/refresh")
 
@@ -49,7 +49,7 @@ class ChangePasswordRequest(BaseModel):
 
 class UserProfileResponse(BaseModel):
     """用户资料响应"""
-    id: int
+    id: str
     username: str
     real_name: str
     email: Optional[str] = None

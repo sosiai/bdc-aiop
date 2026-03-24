@@ -5,6 +5,7 @@
 对应表: bdc_user (用户表)
 """
 
+import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -24,6 +25,7 @@ class PlatformUserBase(SQLModel):
     phone: Optional[str] = Field(default=None, max_length=20, description="手机号")
     avatar_url: Optional[str] = Field(default=None, max_length=500, description="头像URL")
     is_active: bool = Field(default=True, description="是否启用")
+    is_superuser: bool = Field(default=False, description="是否超级用户")
 
 
 class PlatformUserCreate(PlatformUserBase):
@@ -48,7 +50,7 @@ class PlatformUser(PlatformUserBase, table=True):
     """
     __tablename__ = "bdc_user"
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     username: str = Field(max_length=50, unique=True, index=True)
     hashed_password: str = Field(max_length=255, description="密码哈希")
     last_login_at: Optional[datetime] = Field(

@@ -10,6 +10,7 @@ RBAC 模块 - 数据模型
 - bdc_user_division (用户区县关联表)
 """
 
+import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -209,7 +210,7 @@ class RolePermission(RolePermissionBase, table=True):
 
 class UserDivisionBase(SQLModel):
     """用户区县关联基础属性"""
-    user_id: int = Field(description="用户ID")
+    user_id: uuid.UUID = Field(description="用户ID")
     division_id: int = Field(description="区县ID")
     role_id: Optional[int] = Field(default=None, description="在该区县的角色ID")
     is_primary: bool = Field(default=False, description="是否主区县")

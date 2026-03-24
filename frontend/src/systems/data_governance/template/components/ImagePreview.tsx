@@ -15,10 +15,11 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react"
+import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Toggle } from "@/components/ui/toggle"
-import type { BBox, AbsoluteBBox } from "../utils/bbox"
+import type { AbsoluteBBox, BBox } from "../utils/bbox"
 
 export interface ImagePreviewProps {
   /** 图片 URL */
@@ -40,10 +41,10 @@ export interface ImagePreviewProps {
     confidence: number
     bbox: BBox
   }>
-  /** 图片宽度（像素） */
-  imageWidth: number
-  /** 图片高度（像素） */
-  imageHeight: number
+  /** 图片宽度（像素，默认为 auto） */
+  imageWidth?: number
+  /** 图片高度（像素，默认为 auto） */
+  imageHeight?: number
   /** 上一页回调 */
   onPrevPage: () => void
   /** 下一页回调 */
@@ -72,8 +73,8 @@ export function ImagePreview({
   rotation,
   showAnnotations,
   annotations = [],
-  imageWidth,
-  imageHeight,
+  imageWidth: propImageWidth,
+  imageHeight: propImageHeight,
   onPrevPage,
   onNextPage,
   onZoom,
@@ -81,6 +82,26 @@ export function ImagePreview({
   onToggleAnnotations,
   onAnnotationClick,
 }: ImagePreviewProps) {
+  /** 图片实际尺寸 */
+  const [imageDimensions, setImageDimensions] = useState<{ width: number; height: number }>({
+    width: propImageWidth ?? 800,
+    height: propImageHeight ?? 600,
+  })
+
+  /** 处理图片加载获取实际尺寸 */
+  const handleImageLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
+    const img = e.currentTarget
+    if (img.naturalWidth && img.naturalHeight) {
+      setImageDimensions({
+        width: img.naturalWidth,
+        height: img.naturalHeight,
+      })
+    }
+  }
+
+  const imageWidth = propImageWidth ?? imageDimensions.width
+  const imageHeight = propImageHeight ?? imageDimensions.height
+
   /** 放大 */
   const handleZoomIn = () => {
     const currentIndex = ZOOM_LEVELS.findIndex((z) => z >= zoom)
@@ -119,7 +140,9 @@ export function ImagePreview({
           >
             <ZoomOut className="h-4 w-4" />
           </Button>
-          <span className="text-xs min-w-[50px] text-center">{Math.round(zoom * 100)}%</span>
+          <span className="text-xs min-w-[50px] text-center">
+            {Math.round(zoom * 100)}%
+          </span>
           <Button
             variant="ghost"
             size="icon"
@@ -133,7 +156,12 @@ export function ImagePreview({
           <div className="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-1" />
 
           {/* 旋转 */}
-          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={onRotate}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7"
+            onClick={onRotate}
+          >
             <RotateCw className="h-4 w-4" />
           </Button>
 
@@ -146,7 +174,11 @@ export function ImagePreview({
             className="h-7 text-xs"
             size="sm"
           >
-            {showAnnotations ? <Eye className="h-3.5 w-3.5 mr-1" /> : <EyeOff className="h-3.5 w-3.5 mr-1" />}
+            {showAnnotations ? (
+              <Eye className="h-3.5 w-3.5 mr-1" />
+            ) : (
+              <EyeOff className="h-3.5 w-3.5 mr-1" />
+            )}
             标注
           </Toggle>
         </div>
@@ -196,6 +228,7 @@ export function ImagePreview({
                 alt={`档案第 ${currentPage} 页`}
                 className="max-w-full max-h-full object-contain shadow-lg"
                 style={{ width: imageWidth, height: imageHeight }}
+                onLoad={handleImageLoad}
               />
 
               {/* 标注层 */}
@@ -219,7 +252,8 @@ export function ImagePreview({
                       >
                         {/* 标注标签 */}
                         <div className="absolute -top-5 left-0 bg-red-500 text-white text-[10px] px-1 py-0.5 rounded whitespace-nowrap">
-                          {annotation.label} {(annotation.confidence * 100).toFixed(0)}%
+                          {annotation.label}{" "}
+                          {(annotation.confidence * 100).toFixed(0)}%
                         </div>
                       </div>
                     )

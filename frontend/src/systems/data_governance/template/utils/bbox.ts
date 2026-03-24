@@ -38,7 +38,11 @@ export interface AbsoluteBBox {
  * // { x: 150, y: 200, width: 300, height: 80 }
  * ```
  */
-export function toAbsoluteBBox(bbox: BBox, imageWidth: number, imageHeight: number): AbsoluteBBox {
+export function toAbsoluteBBox(
+  bbox: BBox,
+  imageWidth: number,
+  imageHeight: number,
+): AbsoluteBBox {
   return {
     x: bbox.x * imageWidth,
     y: bbox.y * imageHeight,
@@ -56,7 +60,11 @@ export function toAbsoluteBBox(bbox: BBox, imageWidth: number, imageHeight: numb
  * @param imageHeight - 图片高度（像素）
  * @returns 相对坐标 BBox
  */
-export function toRelativeBBox(bbox: AbsoluteBBox, imageWidth: number, imageHeight: number): BBox {
+export function toRelativeBBox(
+  bbox: AbsoluteBBox,
+  imageWidth: number,
+  imageHeight: number,
+): BBox {
   return {
     x: bbox.x / imageWidth,
     y: bbox.y / imageHeight,
@@ -73,7 +81,12 @@ export function toRelativeBBox(bbox: AbsoluteBBox, imageWidth: number, imageHeig
  * @returns 是否合法
  */
 export function isValidBBox(bbox: Partial<BBox>): boolean {
-  if (bbox.x === undefined || bbox.y === undefined || bbox.width === undefined || bbox.height === undefined) {
+  if (
+    bbox.x === undefined ||
+    bbox.y === undefined ||
+    bbox.width === undefined ||
+    bbox.height === undefined
+  ) {
     return false
   }
 
@@ -126,7 +139,10 @@ export function getBBoxCenter(bbox: AbsoluteBBox): { x: number; y: number } {
  * @param bbox2 - 第二个 BBox
  * @returns 是否重叠
  */
-export function doBBoxesOverlap(bbox1: AbsoluteBBox, bbox2: AbsoluteBBox): boolean {
+export function doBBoxesOverlap(
+  bbox1: AbsoluteBBox,
+  bbox2: AbsoluteBBox,
+): boolean {
   return !(
     bbox1.x + bbox1.width < bbox2.x ||
     bbox2.x + bbox2.width < bbox1.x ||

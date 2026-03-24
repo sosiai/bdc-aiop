@@ -5,8 +5,8 @@
  * @module systems/data_governance/template/components/FieldConfiguration
  */
 
-import { useMemo, useState } from "react"
 import { ArrowDown, ArrowUp, ChevronDown, Plus, Trash2 } from "lucide-react"
+import { useMemo, useState } from "react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -39,9 +39,17 @@ export interface FieldConfigurationProps {
   /** 删除 OCR 字段回调 */
   onRemoveMapping: (fieldId: string, mappingId: string) => void
   /** 移动 OCR 字段回调 */
-  onMoveMapping: (fieldId: string, mappingId: string, direction: "up" | "down") => void
+  onMoveMapping: (
+    fieldId: string,
+    mappingId: string,
+    direction: "up" | "down",
+  ) => void
   /** 更新 OCR 字段回调 */
-  onUpdateMapping: (fieldId: string, mappingId: string, patch: Partial<OcrReturnField>) => void
+  onUpdateMapping: (
+    fieldId: string,
+    mappingId: string,
+    patch: Partial<OcrReturnField>,
+  ) => void
   /** 展开/折叠字段回调 */
   onToggleExpand: (fieldId: string) => void
 }
@@ -67,7 +75,7 @@ export function FieldConfiguration({
   const filteredFields = useMemo(() => {
     if (!searchKeyword) return businessFields
     return businessFields.filter((f) =>
-      f.name.toLowerCase().includes(searchKeyword.toLowerCase())
+      f.name.toLowerCase().includes(searchKeyword.toLowerCase()),
     )
   }, [businessFields, searchKeyword])
 
@@ -82,17 +90,19 @@ export function FieldConfiguration({
     <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4 shadow-sm">
       {/* 标题 */}
       <div className="flex items-center gap-2 mb-4 border-b border-slate-50 dark:border-slate-700 pb-2">
-        <span className="w-5 h-5 bg-blue-600 text-white rounded-full flex items-center justify-center text-[10px] font-black">
+        <span className="w-5 h-5 bg-primary text-primary-foreground rounded-full flex items-center justify-center text-[10px] font-black">
           2
         </span>
-        <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200">字段设置</h3>
+        <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200">
+          字段设置
+        </h3>
       </div>
 
       <div className="space-y-4">
         {/* 字段选择器 */}
         <div className="space-y-2">
           <Label className="text-xs font-bold text-slate-700 dark:text-slate-200">
-            选择业务字段
+            Step1: 选择业务字段
           </Label>
           <Popover>
             <PopoverTrigger asChild>
@@ -170,7 +180,7 @@ export function FieldConfiguration({
         {selectedFieldIds.length > 0 && (
           <div className="space-y-3">
             <Label className="text-xs font-bold text-slate-700 dark:text-slate-200">
-              配置提取关键字
+              Step2: 配置提取关键字
             </Label>
             {selectedFieldIds.map((fieldId) => {
               const field = businessFields.find((f) => f.id === fieldId)
@@ -181,8 +191,11 @@ export function FieldConfiguration({
               const assignmentLogic = getAssignmentLogic(fieldId)
 
               return (
-                <Card key={fieldId} className="border-slate-200 dark:border-slate-700">
-                  <CardHeader className="p-3 pb-0">
+                <Card
+                  key={fieldId}
+                  className="border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-700 py-1 gap-0"
+                >
+                  <CardHeader className="p-1 px-1 pb-0">
                     <div
                       className="flex items-center justify-between cursor-pointer"
                       onClick={() => onToggleExpand(fieldId)}
@@ -209,16 +222,18 @@ export function FieldConfiguration({
                     </div>
                   </CardHeader>
                   {isExpanded && (
-                    <CardContent className="p-3 pt-2 space-y-2">
+                    <CardContent className="p-1 px-1 pt-0 space-y-1">
                       {/* 字段映射列表 */}
                       {mappings.map((mapping, index) => (
                         <div
                           key={mapping.id}
-                          className="flex items-center gap-2 p-2 bg-slate-50 dark:bg-slate-700/50 rounded"
+                          className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-700 rounded"
                         >
-                          <div className="flex-1 grid grid-cols-2 gap-2">
+                          <div className="flex-1 grid grid-cols-2 gap-1">
                             <div>
-                              <Label className="text-[10px] text-slate-500">字段标签</Label>
+                              <Label className="text-[10px] text-slate-500">
+                                提取关键字
+                              </Label>
                               <Input
                                 value={mapping.label}
                                 onChange={(e) => {
@@ -229,57 +244,63 @@ export function FieldConfiguration({
                                     jsonKey: newJsonKey,
                                   })
                                 }}
-                                className="text-xs h-7"
+                                className="text-xs h-6"
                               />
                             </div>
                             <div>
-                              <Label className="text-[10px] text-slate-500">JSON Key</Label>
+                              <Label className="text-[10px] text-slate-500">
+                                提取关键字描述
+                              </Label>
                               <Input
-                                value={mapping.jsonKey}
+                                value={mapping.description ?? ""}
                                 onChange={(e) =>
                                   onUpdateMapping(fieldId, mapping.id, {
-                                    jsonKey: e.target.value,
+                                    description: e.target.value,
                                   })
                                 }
-                                className="text-xs h-7"
+                                className="text-xs h-6"
                               />
                             </div>
                           </div>
                           {/* 优先级调整 */}
-                          <div className="flex flex-col gap-1">
+                          <div className="flex flex-col gap-0.5 self-end">
                             <Button
                               variant="ghost"
                               size="icon"
-                              className="h-5 w-5"
+                              className="h-4 w-4"
                               disabled={index === 0}
-                              onClick={() => onMoveMapping(fieldId, mapping.id, "up")}
+                              onClick={() =>
+                                onMoveMapping(fieldId, mapping.id, "up")
+                              }
                             >
-                              <ArrowUp className="h-3 w-3" />
+                              <ArrowUp className="h-2.5 w-2.5" />
                             </Button>
                             <Button
                               variant="ghost"
                               size="icon"
-                              className="h-5 w-5"
+                              className="h-4 w-4"
                               disabled={index === mappings.length - 1}
-                              onClick={() => onMoveMapping(fieldId, mapping.id, "down")}
+                              onClick={() =>
+                                onMoveMapping(fieldId, mapping.id, "down")
+                              }
                             >
-                              <ArrowDown className="h-3 w-3" />
+                              <ArrowDown className="h-2.5 w-2.5" />
                             </Button>
                           </div>
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="h-6 w-6 text-red-500"
+                            className="h-5 w-5 text-red-500 self-end"
                             onClick={() => onRemoveMapping(fieldId, mapping.id)}
                           >
-                            <Trash2 className="h-3 w-3" />
+                            <Trash2 className="h-2.5 w-2.5" />
                           </Button>
                         </div>
                       ))}
 
                       {/* 赋值逻辑说明 */}
                       {mappings.length > 1 && (
-                        <div className="text-[10px] text-slate-500 bg-slate-50 dark:bg-slate-700/30 p-2 rounded">
+                        <div className="text-[10px] text-slate-500 bg-slate-100 dark:bg-slate-700 p-1 rounded">
                           <span className="font-medium">赋值逻辑：</span>
                           {assignmentLogic}
                         </div>
@@ -287,7 +308,7 @@ export function FieldConfiguration({
 
                       {/* 枚举值显示 */}
                       {field.isEnum && field.enumValues && (
-                        <div className="text-[10px] text-slate-500">
+                        <div className="text-[10px] text-slate-500 p-1">
                           <span className="font-medium">可选值：</span>
                           {field.enumValues.join("、")}
                         </div>

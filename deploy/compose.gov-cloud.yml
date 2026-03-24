@@ -1,0 +1,5 @@
+# 政务云部署配置
+# TODO: 配置政务云生产环境服务
+version: "3.8"
+services:
+  # TODO: Add production services

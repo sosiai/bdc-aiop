@@ -38,11 +38,34 @@ DUMMY_HASH = "$argon2id$v=19$m=65536,t=3,p=4$MjQyZWE1MzBjYjJlZTI0Yw$YTU4NGM5ZTZm
 
 def authenticate(session: Session, username: str, password: str) -> PlatformUser | None:
     """
-    验证用户凭证
+    验证用户凭证（通过用户名）
 
     使用时序安全的方式验证密码，防止时序攻击
     """
     statement = select(PlatformUser).where(PlatformUser.username == username)
+    user = session.exec(statement).first()
+
+    if not user:
+        verify_password(password, DUMMY_HASH)
+        return None
+
+    verified, _ = verify_password(password, user.hashed_password)
+    if not verified:
+        return None
+
+    if not user.is_active:
+        return None
+
+    return user
+
+
+def authenticate_by_email(session: Session, email: str, password: str) -> PlatformUser | None:
+    """
+    验证用户凭证（通过邮箱）
+
+    使用时序安全的方式验证密码，防止时序攻击
+    """
+    statement = select(PlatformUser).where(PlatformUser.email == email)
     user = session.exec(statement).first()
 
     if not user:
@@ -114,7 +137,7 @@ def login(
     # 获取客户端 IP
     client_ip = request.client.host if request.client else None
 
-    user = authenticate(session, body.username, body.password)
+    user = authenticate_by_email(session, body.username, body.password)
 
     if not user:
         raise HTTPException(
@@ -230,7 +253,7 @@ def get_current_user_info(current_user: CurrentUser) -> UserProfileResponse:
     获取当前登录用户的信息
     """
     return UserProfileResponse(
-        id=current_user.id,
+        id=str(current_user.id),
         username=current_user.username,
         real_name=current_user.real_name,
         email=current_user.email,

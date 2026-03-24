@@ -1,0 +1,64 @@
+version: "3.8"
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: bdc-postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=bdc_aiop
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d bdc_aiop"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - bdc-network
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: bdc-rabbitmq
+    restart: unless-stopped
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      - RABBITMQ_DEFAULT_USER=guest
+      - RABBITMQ_DEFAULT_PASS=guest
+    healthcheck:
+      test: rabbitmq-diagnostics -q ping
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - bdc-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: bdc-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - bdc-network
+
+volumes:
+  postgres-data:
+  redis-data:
+
+networks:
+  bdc-network:
+    driver: bridge

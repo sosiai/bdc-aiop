@@ -92,9 +92,12 @@ export function countPromptChars(prompt: string): number {
  * @param maxLength - 最大长度
  * @returns 截断后的提示词
  */
-export function truncatePrompt(prompt: string, maxLength: number = 5000): string {
+export function truncatePrompt(
+  prompt: string,
+  maxLength: number = 5000,
+): string {
   if (prompt.length <= maxLength) {
     return prompt
   }
-  return prompt.slice(0, maxLength - 3) + "..."
+  return `${prompt.slice(0, maxLength - 3)}...`
 }

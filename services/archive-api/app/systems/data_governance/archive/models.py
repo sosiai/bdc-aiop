@@ -1,0 +1,256 @@
+"""
+档案管理模块 - 数据模型
+
+参考文档: docs/04-data-model/data-governance-tables.md
+对应表:
+- bdc_archive_batch (档案批次表)
+- bdc_archive (档案表)
+- bdc_archive_file (档案文件表)
+- bdc_business_source (业务来源表)
+"""
+
+from datetime import datetime, timezone
+from typing import Any, Optional
+
+from sqlalchemy import JSON
+from sqlmodel import Field, SQLModel
+
+
+def get_datetime_utc() -> datetime:
+    """获取当前 UTC 时间"""
+    return datetime.now(timezone.utc)
+
+
+# ============================================================================
+# 档案批次表 (bdc_archive_batch)
+# ============================================================================
+
+class ArchiveBatchStatus(str):
+    """批次状态"""
+    PENDING = "PENDING"
+    PROCESSING = "PROCESSING"
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+
+
+class ArchiveBatchBase(SQLModel):
+    """批次基础属性"""
+    batch_no: str = Field(max_length=50, description="批次编号")
+    batch_name: str = Field(max_length=200, description="批次名称")
+    division_id: int = Field(description="所属区县")
+    data_source_id: Optional[int] = Field(default=None, description="数据源ID")
+    data_source_sql_id: Optional[int] = Field(default=None, description="SQL模板ID")
+    source_type: str = Field(max_length=20, description="数据来源：1100/2020/1910")
+    archive_type: Optional[str] = Field(default=None, max_length=50, description="档案类型编码")
+    query_conditions: Optional[dict[str, Any]] = Field(default=None, sa_type=JSON, description="查询条件")
+    total_count: int = Field(default=0, description="档案总数")
+    status: str = Field(default=ArchiveBatchStatus.PENDING, description="状态")
+
+
+class ArchiveBatchCreate(ArchiveBatchBase):
+    """批次创建 Schema"""
+    created_by: Optional[int] = Field(default=None, description="创建人")
+
+
+class ArchiveBatchUpdate(SQLModel):
+    """批次更新 Schema"""
+    batch_name: Optional[str] = None
+    total_count: Optional[int] = None
+    status: Optional[str] = None
+    query_conditions: Optional[dict[str, Any]] = None
+
+
+class ArchiveBatch(ArchiveBatchBase, table=True):
+    """
+    档案批次表 (bdc_archive_batch)
+
+    索引: PRIMARY KEY (id), UNIQUE (batch_no), INDEX (division_id), INDEX (status)
+    """
+    __tablename__ = "bdc_archive_batch"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    created_by: Optional[int] = Field(default=None, description="创建人")
+    created_at: Optional[datetime] = Field(
+        default_factory=get_datetime_utc,
+        description="创建时间"
+    )
+    updated_at: Optional[datetime] = Field(
+        default_factory=get_datetime_utc,
+        description="更新时间"
+    )
+
+
+# ============================================================================
+# 档案表 (bdc_archive)
+# ============================================================================
+
+class ArchiveFileStatus(str):
+    """文件状态"""
+    PENDING = "PENDING"
+    PROCESSING = "PROCESSING"
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+
+
+class ArchiveBase(SQLModel):
+    """档案基础属性"""
+    business_id: str = Field(max_length=100, description="业务号")
+    business_type: str = Field(max_length=50, description="业务类型")
+    division_id: int = Field(description="所属区县")
+    archive_type: str = Field(max_length=50, description="档案类型编码")
+    batch_id: Optional[int] = Field(default=None, description="所属批次")
+    archive_code: Optional[str] = Field(default=None, max_length=100, description="档案编号")
+    archive_title: Optional[str] = Field(default=None, max_length=200, description="档案标题")
+    datasource: str = Field(max_length=20, description="数据来源：1100/2020/1910")
+    page_count: int = Field(default=0, description="页数")
+    has_file: bool = Field(default=False, description="是否有文件")
+    file_status: str = Field(default=ArchiveFileStatus.PENDING, description="文件状态")
+    preprocess_fail_reason: Optional[str] = Field(default=None, description="预处理失败原因")
+    source_data: Optional[dict[str, Any]] = Field(default=None, sa_type=JSON, description="原始数据")
+
+
+class ArchiveCreate(ArchiveBase):
+    """档案创建 Schema"""
+    pass
+
+
+class ArchiveUpdate(SQLModel):
+    """档案更新 Schema"""
+    archive_type: Optional[str] = None
+    archive_code: Optional[str] = None
+    archive_title: Optional[str] = None
+    page_count: Optional[int] = None
+    has_file: Optional[bool] = None
+    file_status: Optional[str] = None
+    preprocess_fail_reason: Optional[str] = None
+
+
+class Archive(ArchiveBase, table=True):
+    """
+    档案表 (bdc_archive)
+
+    索引: PRIMARY KEY (id), INDEX (business_id), INDEX (division_id),
+          INDEX (archive_type), INDEX (batch_id), INDEX (file_status)
+    """
+    __tablename__ = "bdc_archive"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    created_at: Optional[datetime] = Field(
+        default_factory=get_datetime_utc,
+        description="创建时间"
+    )
+    updated_at: Optional[datetime] = Field(
+        default_factory=get_datetime_utc,
+        description="更新时间"
+    )
+
+
+# ============================================================================
+# 档案文件表 (bdc_archive_file)
+# ============================================================================
+
+class ArchiveFileBase(SQLModel):
+    """文件基础属性"""
+    archive_id: int = Field(description="档案ID")
+    file_uuid: str = Field(max_length=100, description="文件UUID")
+    file_name: str = Field(max_length=255, description="原始文件名")
+    file_path: Optional[str] = Field(default=None, max_length=500, description="存储路径")
+    file_size: Optional[int] = Field(default=None, description="文件大小（字节）")
+    file_type: Optional[str] = Field(default=None, max_length=50, description="文件类型")
+    page_number: int = Field(default=1, description="页码")
+    width: Optional[int] = Field(default=None, description="图片宽度")
+    height: Optional[int] = Field(default=None, description="图片高度")
+    dpi: Optional[int] = Field(default=None, description="DPI")
+    is_preprocessed: bool = Field(default=False, description="是否已预处理")
+    preprocess_params: Optional[dict[str, Any]] = Field(default=None, sa_type=JSON, description="预处理参数")
+    storage_location: Optional[str] = Field(default=None, max_length=50, description="存储位置")
+
+
+class ArchiveFileCreate(ArchiveFileBase):
+    """文件创建 Schema"""
+    pass
+
+
+class ArchiveFileUpdate(SQLModel):
+    """文件更新 Schema"""
+    file_path: Optional[str] = None
+    file_size: Optional[int] = None
+    width: Optional[int] = None
+    height: Optional[int] = None
+    dpi: Optional[int] = None
+    is_preprocessed: Optional[bool] = None
+    preprocess_params: Optional[dict[str, Any]] = None
+    storage_location: Optional[str] = None
+
+
+class ArchiveFile(ArchiveFileBase, table=True):
+    """
+    档案文件表 (bdc_archive_file)
+
+    索引: PRIMARY KEY (id), UNIQUE (file_uuid), INDEX (archive_id)
+    """
+    __tablename__ = "bdc_archive_file"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    created_at: Optional[datetime] = Field(
+        default_factory=get_datetime_utc,
+        description="创建时间"
+    )
+    updated_at: Optional[datetime] = Field(
+        default_factory=get_datetime_utc,
+        description="更新时间"
+    )
+
+
+# ============================================================================
+# 业务来源表 (bdc_business_source)
+# ============================================================================
+
+class BusinessSourceBase(SQLModel):
+    """业务来源基础属性"""
+    batch_id: int = Field(description="批次ID")
+    business_id: str = Field(max_length=100, description="业务号")
+    business_type: str = Field(max_length=50, description="业务类型")
+    datasource: str = Field(max_length=20, description="数据来源")
+    dyid: Optional[str] = Field(default=None, max_length=100, description="登记系统DYID")
+    maintype_id: Optional[str] = Field(default=None, max_length=50, description="主类型ID")
+    maintype_name: Optional[str] = Field(default=None, max_length=100, description="主类型名称")
+    subtype_id: Optional[str] = Field(default=None, max_length=50, description="子类型ID")
+    subtype_name: Optional[str] = Field(default=None, max_length=100, description="子类型名称")
+    is_archive_gen: bool = Field(default=False, description="是否已生成档案")
+    division_id: int = Field(description="所属区县")
+    source_data: Optional[dict[str, Any]] = Field(default=None, sa_type=JSON, description="原始数据")
+
+
+class BusinessSourceCreate(BusinessSourceBase):
+    """业务来源创建 Schema"""
+    pass
+
+
+class BusinessSourceUpdate(SQLModel):
+    """业务来源更新 Schema"""
+    maintype_id: Optional[str] = None
+    maintype_name: Optional[str] = None
+    subtype_id: Optional[str] = None
+    subtype_name: Optional[str] = None
+    is_archive_gen: Optional[bool] = None
+
+
+class BusinessSource(BusinessSourceBase, table=True):
+    """
+    业务来源表 (bdc_business_source)
+
+    索引: PRIMARY KEY (id), UNIQUE (batch_id, business_id, datasource),
+          INDEX (batch_id), INDEX (business_id), INDEX (division_id)
+    """
+    __tablename__ = "bdc_business_source"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    created_at: Optional[datetime] = Field(
+        default_factory=get_datetime_utc,
+        description="创建时间"
+    )
+    updated_at: Optional[datetime] = Field(
+        default_factory=get_datetime_utc,
+        description="更新时间"
+    )

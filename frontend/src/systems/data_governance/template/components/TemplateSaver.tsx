@@ -35,7 +35,9 @@ export interface TemplateSaverProps {
   /** 保存模板回调 */
   onSave: () => void
   /** 保存并测试回调 */
-  onSaveAndTest: () => void
+  onSaveAndTest: (executeOcr: () => Promise<void>) => void
+  /** 执行 OCR 回调 */
+  onExecuteOcr: () => Promise<void>
 }
 
 /**
@@ -52,15 +54,18 @@ export function TemplateSaver({
   onSetChangeDescription,
   onSave,
   onSaveAndTest,
+  onExecuteOcr,
 }: TemplateSaverProps) {
   return (
     <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4 shadow-sm">
       {/* 标题 */}
       <div className="flex items-center gap-2 mb-4 border-b border-slate-50 dark:border-slate-700 pb-2">
-        <span className="w-5 h-5 bg-blue-600 text-white rounded-full flex items-center justify-center text-[10px] font-black">
+        <span className="w-5 h-5 bg-primary text-primary-foreground rounded-full flex items-center justify-center text-[10px] font-black">
           5
         </span>
-        <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200">保存模板</h3>
+        <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200">
+          保存模板
+        </h3>
       </div>
 
       <div className="space-y-4">
@@ -84,7 +89,9 @@ export function TemplateSaver({
           </Label>
           <RadioGroup
             value={templateStatus}
-            onValueChange={(value) => onSetTemplateStatus(value as TemplateStatus)}
+            onValueChange={(value) =>
+              onSetTemplateStatus(value as TemplateStatus)
+            }
             className="flex gap-4"
           >
             <div className="flex items-center space-x-2">
@@ -122,11 +129,19 @@ export function TemplateSaver({
           </CardHeader>
           <CardContent className="p-3 pt-2">
             <div className="grid grid-cols-2 gap-2 text-xs">
-              <div className="text-slate-500 dark:text-slate-400">字段数量：</div>
+              <div className="text-slate-500 dark:text-slate-400">
+                字段数量：
+              </div>
               <div className="font-medium text-right">{fieldCount} 个</div>
-              <div className="text-slate-500 dark:text-slate-400">档案类型：</div>
-              <div className="font-medium text-right">{archiveType || "未选择"}</div>
-              <div className="text-slate-500 dark:text-slate-400">模板状态：</div>
+              <div className="text-slate-500 dark:text-slate-400">
+                档案类型：
+              </div>
+              <div className="font-medium text-right">
+                {archiveType || "未选择"}
+              </div>
+              <div className="text-slate-500 dark:text-slate-400">
+                模板状态：
+              </div>
               <div className="font-medium text-right">
                 {templateStatus === "draft" ? "草稿" : "正式"}
               </div>
@@ -146,8 +161,8 @@ export function TemplateSaver({
             保存模板
           </Button>
           <Button
-            className="flex-1 text-xs bg-blue-600 hover:bg-blue-700"
-            onClick={onSaveAndTest}
+            className="flex-1 text-xs bg-primary hover:bg-primary/90"
+            onClick={() => onSaveAndTest(onExecuteOcr)}
             disabled={!templateName}
           >
             <TestTube className="mr-2 h-4 w-4" />

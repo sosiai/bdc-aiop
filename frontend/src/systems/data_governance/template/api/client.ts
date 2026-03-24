@@ -1,0 +1,194 @@
+/**
+ * Archive API 客户端
+ * 调用档案管理相关接口
+ */
+
+import axios from "axios"
+
+const ARCHIVE_API_BASE = "/api/v1/dg/archive"
+const ARCHIVE_API_URL = import.meta.env.VITE_ARCHIVE_API_URL ?? ""
+
+const archiveApiClient = axios.create({
+  // 优先使用显式环境变量；未配置时走同源 + Vite proxy
+  baseURL: ARCHIVE_API_URL,
+  timeout: 30000,
+  headers: {
+    "Content-Type": "application/json",
+  },
+})
+
+// 请求拦截器 - 添加 auth token
+archiveApiClient.interceptors.request.use((config) => {
+  const token = localStorage.getItem("access_token")
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`
+  }
+  return config
+})
+
+import type {
+  ArchiveBatchResponse,
+  ArchiveFileResponse,
+  ArchiveFileUploadResponse,
+  ArchiveResponse,
+  PaginatedArchiveBatchResponse,
+  PaginatedArchiveResponse,
+} from "./types"
+
+export const archiveApi = {
+  // ===== 档案批次 =====
+
+  /** 获取档案批次列表 */
+  async listBatches(params?: {
+    page?: number
+    page_size?: number
+    division_id?: number
+    status?: string
+    archive_type?: string
+  }): Promise<PaginatedArchiveBatchResponse> {
+    const { data } = await archiveApiClient.get<PaginatedArchiveBatchResponse>(
+      `${ARCHIVE_API_BASE}/batches`,
+      { params },
+    )
+    return data
+  },
+
+  /** 获取批次详情 */
+  async getBatch(batchId: number): Promise<ArchiveBatchResponse> {
+    const { data } = await archiveApiClient.get<ArchiveBatchResponse>(
+      `${ARCHIVE_API_BASE}/batches/${batchId}`,
+    )
+    return data
+  },
+
+  // ===== 档案 =====
+
+  /** 获取档案列表 */
+  async listArchives(params?: {
+    page?: number
+    page_size?: number
+    batch_id?: number
+    division_id?: number
+    archive_type?: string
+    business_id?: string
+    has_file?: boolean
+  }): Promise<PaginatedArchiveResponse> {
+    const { data } = await archiveApiClient.get<PaginatedArchiveResponse>(
+      `${ARCHIVE_API_BASE}`,
+      { params },
+    )
+    return data
+  },
+
+  /** 获取档案详情 */
+  async getArchive(archiveId: number): Promise<ArchiveResponse> {
+    const { data } = await archiveApiClient.get<ArchiveResponse>(
+      `${ARCHIVE_API_BASE}/${archiveId}`,
+    )
+    return data
+  },
+
+  /** 创建档案 */
+  async createArchive(params: {
+    business_id: string
+    business_type: string
+    division_id: number
+    archive_type: string
+    batch_id?: number
+    datasource?: string
+  }): Promise<{ id: number; business_id: string }> {
+    const { data } = await archiveApiClient.post<{ id: number; business_id: string }>(
+      `${ARCHIVE_API_BASE}`,
+      params,
+    )
+    return data
+  },
+
+  /** 获取档案文件列表 */
+  async getArchiveFiles(archiveId: number): Promise<ArchiveFileResponse[]> {
+    const { data } = await archiveApiClient.get<ArchiveFileResponse[]>(
+      `${ARCHIVE_API_BASE}/${archiveId}/files`,
+    )
+    return data
+  },
+
+  // ===== 文件上传 =====
+
+  /** 上传档案文件 */
+  async uploadArchiveFile(
+    archiveId: number,
+    file: File,
+  ): Promise<ArchiveFileUploadResponse> {
+    const formData = new FormData()
+    formData.append("file", file)
+
+    const { data } = await archiveApiClient.post<ArchiveFileUploadResponse>(
+      `${ARCHIVE_API_BASE}/upload?archive_id=${archiveId}`,
+      formData,
+      {
+        headers: {
+          "Content-Type": "multipart/form-data",
+        },
+      },
+    )
+    return data
+  },
+
+  /** 上传多个档案文件并返回文件信息 */
+  async uploadArchiveFiles(
+    archiveId: number,
+    files: File[],
+  ): Promise<Array<ArchiveFileUploadResponse & { page_number: number }>> {
+    const results = []
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i]
+      const result = await this.uploadArchiveFile(archiveId, file)
+      results.push({
+        ...result,
+        page_number: i + 1,
+      })
+    }
+    return results
+  },
+
+  /** 创建档案并上传文件，返回档案ID和预览URL */
+  async createArchiveWithFiles(params: {
+    business_id: string
+    business_type: string
+    division_id: number
+    archive_type: string
+    batch_id?: number
+    datasource?: string
+    files: File[]
+  }): Promise<{
+    archiveId: number
+    files: Array<{ id: number; file_path: string; page_number: number }>
+    previewUrls: string[]
+  }> {
+    // 1. 创建档案
+    const archive = await this.createArchive(params)
+
+    // 2. 上传文件
+    await this.uploadArchiveFiles(archive.id, params.files)
+
+    // 3. 获取档案文件列表（包含文件ID）
+    const archiveFiles = await this.getArchiveFiles(archive.id)
+
+    // 4. 生成预览URL
+    const previewUrls = archiveFiles.map(
+      (f) => `/api/v1/dg/archive/files/${f.id}/preview`,
+    )
+
+    return {
+      archiveId: archive.id,
+      files: archiveFiles.map((f) => ({
+        id: f.id,
+        file_path: f.file_path ?? "",
+        page_number: f.page_number,
+      })),
+      previewUrls,
+    }
+  },
+}
+
+export default archiveApi

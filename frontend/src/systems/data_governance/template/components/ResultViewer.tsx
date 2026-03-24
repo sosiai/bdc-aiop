@@ -43,7 +43,9 @@ export interface ResultViewerProps {
   /** 执行 OCR 回调 */
   onExecute: () => void
   /** 设置满意度评分回调 */
-  onSetSatisfactionRating: (rating: "satisfied" | "neutral" | "unsatisfied") => void
+  onSetSatisfactionRating: (
+    rating: "satisfied" | "neutral" | "unsatisfied",
+  ) => void
   /** 设置满意度反馈回调 */
   onSetSatisfactionFeedback: (feedback: string) => void
   /** 提交满意度反馈回调 */
@@ -71,17 +73,21 @@ export function ResultViewer({
     if (seconds < 60) return `${seconds}秒`
     const minutes = Math.floor(seconds / 60)
     const remainingSeconds = seconds % 60
-    return remainingSeconds > 0 ? `${minutes}分${remainingSeconds}秒` : `${minutes}分钟`
+    return remainingSeconds > 0
+      ? `${minutes}分${remainingSeconds}秒`
+      : `${minutes}分钟`
   }
 
   return (
     <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4 shadow-sm">
       {/* 标题 */}
       <div className="flex items-center gap-2 mb-4 border-b border-slate-50 dark:border-slate-700 pb-2">
-        <span className="w-5 h-5 bg-blue-600 text-white rounded-full flex items-center justify-center text-[10px] font-black">
+        <span className="w-5 h-5 bg-primary text-primary-foreground rounded-full flex items-center justify-center text-[10px] font-black">
           4
         </span>
-        <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200">处理结果</h3>
+        <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200">
+          处理结果
+        </h3>
       </div>
 
       <div className="space-y-4">
@@ -89,7 +95,7 @@ export function ResultViewer({
         <Button
           onClick={onExecute}
           disabled={processState === "loading"}
-          className="w-full bg-blue-600 hover:bg-blue-700"
+          className="w-full bg-primary hover:bg-primary/90"
           size="lg"
         >
           {processState === "loading" ? (
@@ -109,7 +115,9 @@ export function ResultViewer({
         {processState === "loading" && (
           <div className="space-y-3 p-4 bg-slate-50 dark:bg-slate-700/30 rounded-lg">
             <div className="flex items-center justify-between text-xs">
-              <span className="text-slate-600 dark:text-slate-300">{currentStep}</span>
+              <span className="text-slate-600 dark:text-slate-300">
+                {currentStep}
+              </span>
               <span className="font-bold text-blue-600">{progress}%</span>
             </div>
             <Progress value={progress} className="h-2" />
@@ -138,21 +146,33 @@ export function ResultViewer({
                       <TableRow>
                         <TableHead className="text-xs">字段名称</TableHead>
                         <TableHead className="text-xs">识别值</TableHead>
-                        <TableHead className="text-xs text-right">置信度</TableHead>
-                        <TableHead className="text-xs text-right">状态</TableHead>
+                        <TableHead className="text-xs text-right">
+                          置信度
+                        </TableHead>
+                        <TableHead className="text-xs text-right">
+                          状态
+                        </TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {result.fields.map((field, index) => (
                         <TableRow key={index}>
-                          <TableCell className="text-xs font-medium">{field.name}</TableCell>
-                          <TableCell className="text-xs">{String(field.value)}</TableCell>
+                          <TableCell className="text-xs font-medium">
+                            {field.name}
+                          </TableCell>
+                          <TableCell className="text-xs">
+                            {String(field.value)}
+                          </TableCell>
                           <TableCell className="text-xs text-right">
                             {(field.confidence * 100).toFixed(1)}%
                           </TableCell>
                           <TableCell className="text-xs text-right">
                             <Badge
-                              variant={field.confidence >= 0.8 ? "default" : "secondary"}
+                              variant={
+                                field.confidence >= 0.8
+                                  ? "default"
+                                  : "secondary"
+                              }
                               className="text-[10px]"
                             >
                               {field.confidence >= 0.8 ? "成功" : "低置信度"}
@@ -183,7 +203,9 @@ export function ResultViewer({
               <RadioGroup
                 value={satisfactionRating}
                 onValueChange={(value) =>
-                  onSetSatisfactionRating(value as "satisfied" | "neutral" | "unsatisfied")
+                  onSetSatisfactionRating(
+                    value as "satisfied" | "neutral" | "unsatisfied",
+                  )
                 }
                 className="flex gap-4"
               >
@@ -201,7 +223,10 @@ export function ResultViewer({
                 </div>
                 <div className="flex items-center space-x-2">
                   <RadioGroupItem value="unsatisfied" id="unsatisfied" />
-                  <Label htmlFor="unsatisfied" className="text-xs cursor-pointer">
+                  <Label
+                    htmlFor="unsatisfied"
+                    className="text-xs cursor-pointer"
+                  >
                     不满意
                   </Label>
                 </div>

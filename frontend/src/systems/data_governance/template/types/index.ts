@@ -43,6 +43,7 @@ export interface OcrReturnField {
   id: string
   label: string
   jsonKey: string
+  description?: string
 }
 
 /** 档案 */
@@ -99,7 +100,7 @@ export interface Division {
 }
 
 /** 模板状态 */
-export type TemplateStatus = "draft" | "official"
+export type TemplateStatus = "draft" | "official" | "deprecated"
 
 /** OCR 模型 */
 export interface OcrModel {

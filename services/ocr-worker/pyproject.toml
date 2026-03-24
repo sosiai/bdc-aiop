@@ -1,0 +1,21 @@
+[project]
+name = "ocr-worker"
+version = "0.1.0"
+description = "OCR Worker 服务 - MQ消费、Ollama推理、结果回传"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "aio-pika>=9.0",
+    "aiohttp>=3.9.0",
+    "pydantic>=2.0",
+    "pydantic-settings>=2.0",
+    "pillow>=10.0",
+    "bdc-aiop-shared",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv.sources]
+bdc-aiop-shared = { path = "../../packages/shared" }

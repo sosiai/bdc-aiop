@@ -1,11 +1,13 @@
 import { Link as RouterLink, useRouterState } from "@tanstack/react-router"
 import {
-  Briefcase,
   ChevronDown,
   ChevronRight,
   FileText,
   Home,
   Layers,
+  Menu,
+  Settings,
+  Shield,
   Users,
 } from "lucide-react"
 import { useState } from "react"
@@ -16,10 +18,10 @@ import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
-  SidebarHeader,
   SidebarGroup,
   SidebarGroupContent,
   SidebarGroupLabel,
+  SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
@@ -29,14 +31,17 @@ import useAuth from "@/hooks/useAuth"
 import { type Item, Main } from "./Main"
 import { User } from "./User"
 
-const baseItems: Item[] = [
-  { icon: Home, title: "首页", path: "/" },
-  { icon: Briefcase, title: "项目管理", path: "/items" },
-]
+const baseItems: Item[] = [{ icon: Home, title: "首页", path: "/" }]
 
 const dataGovernanceItems: Item[] = [
-  { icon: Layers, title: "OCR模板验证", path: "/data-governance/template-validation" },
+  { icon: Layers, title: "模板管理", path: "/data-governance/template" },
   { icon: FileText, title: "档案管理", path: "/data-governance/archive" },
+]
+
+const systemAdminItems: Item[] = [
+  { icon: Users, title: "用户管理", path: "/admin" },
+  { icon: Shield, title: "角色管理", path: "/admin/roles" },
+  { icon: Menu, title: "菜单管理", path: "/admin/menus" },
 ]
 
 export function AppSidebar() {
@@ -45,10 +50,9 @@ export function AppSidebar() {
   const router = useRouterState()
   const currentPath = router.location.pathname
   const [isDataGovOpen, setIsDataGovOpen] = useState(true)
+  const [isSystemAdminOpen, setIsSystemAdminOpen] = useState(true)
 
-  const items = currentUser?.is_superuser
-    ? [...baseItems, { icon: Users, title: "系统管理", path: "/admin" }]
-    : baseItems
+  const items = currentUser?.is_superuser ? [...baseItems] : baseItems
 
   const handleMenuClick = () => {
     if (isMobile) {
@@ -63,6 +67,47 @@ export function AppSidebar() {
       </SidebarHeader>
       <SidebarContent>
         <Main items={items} />
+
+        {/* 系统管理菜单组 - 仅超级管理员可见 */}
+        {currentUser?.is_superuser && (
+          <SidebarGroup>
+            <SidebarGroupLabel
+              className="flex items-center gap-1 text-sm cursor-pointer"
+              onClick={() => setIsSystemAdminOpen(!isSystemAdminOpen)}
+            >
+              <Settings className="h-4 w-4" />
+              <span>系统管理</span>
+              {isSystemAdminOpen ? (
+                <ChevronDown className="h-3 w-3 ml-auto group-data-[collapsible=icon]:hidden" />
+              ) : (
+                <ChevronRight className="h-3 w-3 ml-auto group-data-[collapsible=icon]:hidden" />
+              )}
+            </SidebarGroupLabel>
+            <SidebarGroupContent className={isSystemAdminOpen ? "" : "hidden"}>
+              <SidebarMenu>
+                {systemAdminItems.map((item) => {
+                  const isActive =
+                    currentPath === item.path ||
+                    currentPath.startsWith(`${item.path}/`)
+                  return (
+                    <SidebarMenuItem key={item.title}>
+                      <SidebarMenuButton
+                        tooltip={item.title}
+                        isActive={isActive}
+                        asChild
+                      >
+                        <RouterLink to={item.path} onClick={handleMenuClick}>
+                          <item.icon />
+                          <span>{item.title}</span>
+                        </RouterLink>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  )
+                })}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
 
         {/* 业务治理菜单组 */}
         <SidebarGroup>

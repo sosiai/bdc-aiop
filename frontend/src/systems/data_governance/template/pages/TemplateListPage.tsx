@@ -1,0 +1,268 @@
+/**
+ * OCR 模板列表页面
+ *
+ * @module systems/data_governance/template/pages/TemplateListPage
+ */
+
+import { useNavigate } from "@tanstack/react-router"
+import { Pencil, Plus, Trash2 } from "lucide-react"
+import { useCallback, useEffect, useState } from "react"
+import { toast } from "sonner"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card } from "@/components/ui/card"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { ocrApi } from "../api/ocr-client"
+import type { OcrTemplateResponse } from "../api/ocr-types"
+
+/** 状态徽章映射 */
+const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
+  draft: {
+    label: "草稿",
+    className:
+      "bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300",
+  },
+  official: {
+    label: "正式",
+    className:
+      "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
+  },
+  deprecated: {
+    label: "已废弃",
+    className: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400",
+  },
+}
+
+/**
+ * OCR 模板列表页面
+ */
+export function TemplateListPage() {
+  const navigate = useNavigate()
+
+  const [templates, setTemplates] = useState<OcrTemplateResponse[]>([])
+  const [loading, setLoading] = useState(true)
+  const [page, setPage] = useState(1)
+  const [totalPages, setTotalPages] = useState(1)
+  const [total, setTotal] = useState(0)
+
+  // 加载模板列表
+  const loadTemplates = useCallback(async (pageNum = 1) => {
+    setLoading(true)
+    try {
+      const response = await ocrApi.listTemplates({
+        page: pageNum,
+        page_size: 10,
+      })
+      if (response.success && response.data) {
+        setTemplates(response.data)
+        setTotal(response.total)
+        setPage(response.page)
+        setTotalPages(response.total_pages)
+      }
+    } catch (error) {
+      console.error("加载模板列表失败:", error)
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  // 初始化加载
+  useEffect(() => {
+    loadTemplates(1)
+  }, [loadTemplates])
+
+  // 删除模板
+  const handleDelete = async (id: string) => {
+    if (!confirm("确定要删除这个模板吗？")) return
+    try {
+      await ocrApi.deleteTemplate(id)
+      loadTemplates(page)
+    } catch (error) {
+      console.error("删除模板失败:", error)
+      toast.error("删除失败，请重试")
+    }
+  }
+
+  return (
+    <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-900">
+      {/* 页面标题 */}
+      <header className="h-14 bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 flex items-center justify-between sticky top-0 z-20 shadow-sm">
+        <div className="flex items-center gap-2 text-sm">
+          <span className="text-slate-400 dark:text-slate-500 font-bold">
+            业务治理
+          </span>
+          <span className="text-slate-300 dark:text-slate-600">/</span>
+          <span className="text-slate-900 dark:text-slate-100 font-black">
+            模板管理
+          </span>
+        </div>
+        <Button
+          onClick={() => navigate({ to: "/data-governance/template/new" })}
+          size="sm"
+          variant="default"
+        >
+          <Plus className="h-4 w-4 mr-1" />
+          新建模板
+        </Button>
+      </header>
+
+      {/* 主内容区 */}
+      <div className="flex-1 p-4 overflow-auto">
+        <Card className="overflow-hidden">
+          <Table>
+            <TableHeader>
+              <TableRow className="bg-slate-50 dark:bg-slate-700/50">
+                <TableHead className="w-[300px] p-3 text-xs font-bold">
+                  模板名称
+                </TableHead>
+                <TableHead className="p-3 text-xs font-bold">
+                  档案类型
+                </TableHead>
+                <TableHead className="p-3 text-xs font-bold">模型</TableHead>
+                <TableHead className="p-3 text-xs font-bold">状态</TableHead>
+                <TableHead className="p-3 text-xs font-bold">版本</TableHead>
+                <TableHead className="p-3 text-xs font-bold">
+                  更新时间
+                </TableHead>
+                <TableHead className="p-3 text-xs font-bold text-right">
+                  操作
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {loading ? (
+                <TableRow>
+                  <TableCell
+                    colSpan={7}
+                    className="text-center p-8 text-slate-500"
+                  >
+                    加载中...
+                  </TableCell>
+                </TableRow>
+              ) : templates.length === 0 ? (
+                <TableRow>
+                  <TableCell
+                    colSpan={7}
+                    className="text-center p-8 text-slate-500"
+                  >
+                    暂无模板，点击"新建模板"创建第一个 OCR 模板
+                  </TableCell>
+                </TableRow>
+              ) : (
+                templates.map((template) => {
+                  const statusConfig =
+                    STATUS_CONFIG[template.status] || STATUS_CONFIG.draft
+                  return (
+                    <TableRow
+                      key={template.id}
+                      className="hover:bg-slate-50 dark:hover:bg-slate-700/50 cursor-pointer"
+                      onClick={() =>
+                        navigate({
+                          to: "/data-governance/template/$id/edit",
+                          params: { id: template.id },
+                        })
+                      }
+                    >
+                      <TableCell className="p-3">
+                        <span className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                          {template.name}
+                        </span>
+                        {template.description && (
+                          <p className="text-xs text-slate-400 mt-0.5 truncate max-w-[280px]">
+                            {template.description}
+                          </p>
+                        )}
+                      </TableCell>
+                      <TableCell className="p-3 text-xs text-slate-600 dark:text-slate-300">
+                        {template.archive_type}
+                      </TableCell>
+                      <TableCell className="p-3 text-xs text-slate-600 dark:text-slate-300">
+                        {template.model_name}
+                      </TableCell>
+                      <TableCell className="p-3">
+                        <Badge
+                          className={statusConfig.className}
+                          variant="secondary"
+                        >
+                          {statusConfig.label}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="p-3 text-xs text-slate-600 dark:text-slate-300">
+                        v{template.current_version}
+                      </TableCell>
+                      <TableCell className="p-3 text-xs text-slate-400">
+                        {template.updated_at
+                          ? new Date(template.updated_at).toLocaleDateString()
+                          : "-"}
+                      </TableCell>
+                      <TableCell
+                        className="p-3 text-right"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="flex items-center justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7"
+                            onClick={() =>
+                              navigate({
+                                to: "/data-governance/template/$id/edit",
+                                params: { id: template.id },
+                              })
+                            }
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 text-red-500 hover:text-red-600"
+                            onClick={() => handleDelete(template.id)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  )
+                })
+              )}
+            </TableBody>
+          </Table>
+        </Card>
+
+        {/* 分页 */}
+        {totalPages > 1 && (
+          <div className="flex items-center justify-center gap-2 mt-4">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page <= 1}
+              onClick={() => loadTemplates(page - 1)}
+            >
+              上一页
+            </Button>
+            <span className="text-sm text-slate-600 dark:text-slate-300">
+              第 {page} / {totalPages} 页，共 {total} 条
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page >= totalPages}
+              onClick={() => loadTemplates(page + 1)}
+            >
+              下一页
+            </Button>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

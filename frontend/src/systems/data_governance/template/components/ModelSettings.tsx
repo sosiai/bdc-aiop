@@ -8,8 +8,15 @@
 import { History, Lightbulb } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import {
   Select,
   SelectContent,
@@ -18,7 +25,6 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { ScrollArea } from "@/components/ui/scroll-area"
 
 export interface ModelSettingsProps {
   /** 当前选中的模型 */
@@ -27,6 +33,8 @@ export interface ModelSettingsProps {
   systemPrompt: string
   /** 用户提示词 */
   userPrompt: string
+  /** 可用的 OCR 模型列表（从 API 加载） */
+  ocrModels?: Array<{ id: string; name: string; provider: "internal" | "ollama" | "custom" }>
   /** 提示词模板列表 */
   promptTemplates?: Array<{ id: string; name: string; content: string }>
   /** 历史提示词列表 */
@@ -39,13 +47,6 @@ export interface ModelSettingsProps {
   onSetUserPrompt: (prompt: string) => void
 }
 
-/** 可用 OCR 模型 */
-const OCR_MODELS = [
-  { id: "internal", name: "内部模型", provider: "internal" as const },
-  { id: "ollama", name: "本地多模态模型", provider: "ollama" as const },
-  { id: "custom", name: "自定义模型", provider: "custom" as const },
-]
-
 /** 最大字数限制 */
 const MAX_PROMPT_LENGTH = 5000
 
@@ -56,6 +57,7 @@ export function ModelSettings({
   ocrModel,
   systemPrompt,
   userPrompt,
+  ocrModels = [],
   promptTemplates = [],
   promptHistory = [],
   onSetOcrModel,
@@ -69,10 +71,12 @@ export function ModelSettings({
     <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4 shadow-sm">
       {/* 标题 */}
       <div className="flex items-center gap-2 mb-4 border-b border-slate-50 dark:border-slate-700 pb-2">
-        <span className="w-5 h-5 bg-blue-600 text-white rounded-full flex items-center justify-center text-[10px] font-black">
+        <span className="w-5 h-5 bg-primary text-primary-foreground rounded-full flex items-center justify-center text-[10px] font-black">
           3
         </span>
-        <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200">模型设置</h3>
+        <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200">
+          模型设置
+        </h3>
       </div>
 
       <div className="space-y-4">
@@ -86,11 +90,17 @@ export function ModelSettings({
               <SelectValue placeholder="选择 OCR 模型..." />
             </SelectTrigger>
             <SelectContent>
-              {OCR_MODELS.map((model) => (
-                <SelectItem key={model.id} value={model.name}>
-                  {model.name}
+              {ocrModels.length > 0 ? (
+                ocrModels.map((model) => (
+                  <SelectItem key={model.id} value={model.name}>
+                    {model.name}
+                  </SelectItem>
+                ))
+              ) : (
+                <SelectItem value="default" disabled>
+                  加载中...
                 </SelectItem>
-              ))}
+              )}
             </SelectContent>
           </Select>
         </div>

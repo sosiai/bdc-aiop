@@ -5,8 +5,8 @@
  * @module systems/data_governance/template/components/ArchiveSelector
  */
 
-import { useCallback } from "react"
 import { ChevronLeft, ChevronRight, Search, Upload } from "lucide-react"
+import { useCallback } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -28,9 +28,6 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import type { Archive, ArchiveBatch } from "../types"
-
-/** 档案类别常量 */
-const ARCHIVE_TYPES = ["买卖合同", "登记申请书", "产权证", "契税完税凭证"]
 
 /** 单文件大小限制：20MB */
 const MAX_FILE_SIZE = 20 * 1024 * 1024
@@ -58,6 +55,8 @@ export interface ArchiveSelectorProps {
   uploadMode: "existing" | "upload"
   /** 上传的档案类别 */
   uploadArchiveType: string
+  /** 档案类型列表（从 API 加载） */
+  archiveTypes: string[]
   /** 上传的文件列表 */
   uploadedFiles: File[]
   /** 拖拽状态 */
@@ -84,6 +83,8 @@ export interface ArchiveSelectorProps {
   onAddFiles: (files: File[]) => void
   /** 移除上传文件回调 */
   onRemoveFile: (index: number) => void
+  /** 搜索档案回调（支持关键词） */
+  onSearch: () => void
 }
 
 /**
@@ -101,6 +102,7 @@ export function ArchiveSelector({
   archiveKeyword,
   uploadMode,
   uploadArchiveType,
+  archiveTypes,
   uploadedFiles,
   uploadDragOver,
   onLoadArchives,
@@ -114,6 +116,7 @@ export function ArchiveSelector({
   onSetDragOver,
   onAddFiles,
   onRemoveFile,
+  onSearch,
 }: ArchiveSelectorProps) {
   /** 处理文件拖拽 */
   const handleFileDrop = useCallback(
@@ -124,7 +127,7 @@ export function ArchiveSelector({
       const files = Array.from(e.dataTransfer.files).filter(
         (f) =>
           ["image/jpeg", "image/png", "application/pdf"].includes(f.type) &&
-          f.size <= MAX_FILE_SIZE
+          f.size <= MAX_FILE_SIZE,
       )
 
       if (files.length === 0) {
@@ -134,7 +137,7 @@ export function ArchiveSelector({
 
       onAddFiles(files.slice(0, 10))
     },
-    [onSetDragOver, onAddFiles]
+    [onSetDragOver, onAddFiles],
   )
 
   /** 处理文件选择 */
@@ -143,23 +146,25 @@ export function ArchiveSelector({
       const files = Array.from(e.target.files || []).filter(
         (f) =>
           ["image/jpeg", "image/png", "application/pdf"].includes(f.type) &&
-          f.size <= MAX_FILE_SIZE
+          f.size <= MAX_FILE_SIZE,
       )
       onAddFiles(files.slice(0, 10))
       // 重置 input 以便重复选择同一文件
       e.target.value = ""
     },
-    [onAddFiles]
+    [onAddFiles],
   )
 
   return (
     <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4 shadow-sm">
       {/* 标题 */}
       <div className="flex items-center gap-2 mb-4 border-b border-slate-50 dark:border-slate-700 pb-2">
-        <span className="w-5 h-5 bg-blue-600 text-white rounded-full flex items-center justify-center text-[10px] font-black">
+        <span className="w-5 h-5 bg-primary text-primary-foreground rounded-full flex items-center justify-center text-[10px] font-black">
           1
         </span>
-        <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200">档案选择</h3>
+        <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200">
+          档案选择
+        </h3>
       </div>
 
       {/* 模式切换 */}
@@ -179,6 +184,7 @@ export function ArchiveSelector({
           size="sm"
           onClick={() => onSetUploadMode("upload")}
           className="text-xs font-bold rounded-md"
+          id="btn-upload-mode"
         >
           上传新档案
         </Button>
@@ -190,27 +196,33 @@ export function ArchiveSelector({
           {/* 搜索条件 */}
           <div className="flex items-center gap-2">
             <div className="flex flex-1 gap-2 min-w-0">
-              <Select value={selectedBatchId} onValueChange={onSetBatchId}>
+              <Select
+                value={selectedBatchId || "all"}
+                onValueChange={(v) => onSetBatchId(v === "all" ? "" : v)}
+              >
                 <SelectTrigger className="flex-1 text-xs">
                   <SelectValue placeholder="档案批次..." />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">全部批次</SelectItem>
+                  <SelectItem value="all">全部批次</SelectItem>
                   {archiveBatches.map((b) => (
-                    <SelectItem key={b.id} value={b.id}>
+                    <SelectItem key={b.id} value={String(b.id)}>
                       {b.name}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
 
-              <Select value={selectedArchiveType} onValueChange={onSetArchiveType}>
+              <Select
+                value={selectedArchiveType || "all"}
+                onValueChange={(v) => onSetArchiveType(v === "all" ? "" : v)}
+              >
                 <SelectTrigger className="flex-1 text-xs">
                   <SelectValue placeholder="档案类别..." />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">全部类别</SelectItem>
-                  {ARCHIVE_TYPES.map((t) => (
+                  <SelectItem value="all">全部类别</SelectItem>
+                  {archiveTypes.map((t) => (
                     <SelectItem key={t} value={t}>
                       {t}
                     </SelectItem>
@@ -231,13 +243,18 @@ export function ArchiveSelector({
                 className="pl-8 text-xs"
               />
             </div>
-            <Button variant="outline" size="sm" onClick={onResetSearch} className="text-xs">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onResetSearch}
+              className="text-xs"
+            >
               重置
             </Button>
             <Button
               size="sm"
-              onClick={() => onLoadArchives(1)}
-              className="text-xs bg-blue-600 hover:bg-blue-700"
+              onClick={onSearch}
+              className="text-xs bg-primary hover:bg-primary/90"
             >
               查询
             </Button>
@@ -249,8 +266,12 @@ export function ArchiveSelector({
               <TableHeader>
                 <TableRow className="bg-slate-50 dark:bg-slate-700/50">
                   <TableHead className="w-8 p-2" />
-                  <TableHead className="p-2 text-xs font-bold">业务号</TableHead>
-                  <TableHead className="p-2 text-right text-xs font-bold">页数</TableHead>
+                  <TableHead className="p-2 text-xs font-bold">
+                    业务号
+                  </TableHead>
+                  <TableHead className="p-2 text-right text-xs font-bold">
+                    页数
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -265,8 +286,14 @@ export function ArchiveSelector({
                     }`}
                   >
                     <TableCell className="p-2 w-8">
-                      <RadioGroup value={selectedArchiveId} onValueChange={onSelectArchive}>
-                        <RadioGroupItem value={archive.id} id={`archive-${archive.id}`} />
+                      <RadioGroup
+                        value={selectedArchiveId}
+                        onValueChange={onSelectArchive}
+                      >
+                        <RadioGroupItem
+                          value={archive.id}
+                          id={`archive-${archive.id}`}
+                        />
                       </RadioGroup>
                     </TableCell>
                     <TableCell className="p-2 text-xs font-medium tracking-tight text-slate-800 dark:text-slate-100">
@@ -283,7 +310,9 @@ export function ArchiveSelector({
 
           {/* 分页 */}
           <div className="flex items-center justify-between text-xs">
-            <span className="text-slate-500 dark:text-slate-300">共 {archiveTotal} 条</span>
+            <span className="text-slate-500 dark:text-slate-300">
+              共 {archiveTotal} 条
+            </span>
             <div className="flex items-center gap-2">
               <Button
                 variant="ghost"
@@ -317,16 +346,22 @@ export function ArchiveSelector({
             <Label className="text-xs font-bold text-slate-700 dark:text-slate-200 shrink-0">
               档案类别 <span className="text-red-500">*</span>
             </Label>
-            <Select value={uploadArchiveType} onValueChange={onSetUploadArchiveType}>
+            <Select
+              value={uploadArchiveType}
+              onValueChange={onSetUploadArchiveType}
+            >
               <SelectTrigger
+                id="select-upload-archive-type"
                 className={`flex-1 text-xs ${
-                  !uploadArchiveType ? "border-red-300 dark:border-red-500/50" : ""
+                  !uploadArchiveType
+                    ? "border-red-300 dark:border-red-500/50"
+                    : ""
                 }`}
               >
                 <SelectValue placeholder="-- 请选择档案类别 --" />
               </SelectTrigger>
               <SelectContent>
-                {ARCHIVE_TYPES.map((t) => (
+                {archiveTypes.map((t) => (
                   <SelectItem key={t} value={t}>
                     {t}
                   </SelectItem>
@@ -344,7 +379,10 @@ export function ArchiveSelector({
                   : "border-slate-200 dark:border-slate-600 hover:border-blue-400 cursor-pointer bg-slate-50/50 dark:bg-slate-800/50"
                 : "border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 opacity-50 cursor-not-allowed"
             }`}
-            onClick={() => uploadArchiveType && document.getElementById("file-upload-input")?.click()}
+            onClick={() =>
+              uploadArchiveType &&
+              document.getElementById("file-upload-input")?.click()
+            }
             onDragOver={(e) => {
               e.preventDefault()
               if (uploadArchiveType) onSetDragOver(true)
@@ -372,7 +410,9 @@ export function ArchiveSelector({
           {/* 已上传文件列表 */}
           {uploadedFiles.length > 0 && (
             <div className="space-y-2">
-              <p className="text-xs font-bold text-slate-700 dark:text-slate-200">已选文件：</p>
+              <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                已选文件：
+              </p>
               <div className="space-y-1">
                 {uploadedFiles.map((file, index) => (
                   <div
