@@ -2,11 +2,13 @@ import { Link as RouterLink, useRouterState } from "@tanstack/react-router"
 import {
   Briefcase,
   ChevronDown,
+  ChevronRight,
   FileText,
   Home,
   Layers,
   Users,
 } from "lucide-react"
+import { useState } from "react"
 
 import { SidebarAppearance } from "@/components/Common/Appearance"
 import { Logo } from "@/components/Common/Logo"
@@ -28,8 +30,8 @@ import { type Item, Main } from "./Main"
 import { User } from "./User"
 
 const baseItems: Item[] = [
-  { icon: Home, title: "Dashboard", path: "/" },
-  { icon: Briefcase, title: "Items", path: "/items" },
+  { icon: Home, title: "首页", path: "/" },
+  { icon: Briefcase, title: "项目管理", path: "/items" },
 ]
 
 const dataGovernanceItems: Item[] = [
@@ -42,9 +44,10 @@ export function AppSidebar() {
   const { isMobile, setOpenMobile } = useSidebar()
   const router = useRouterState()
   const currentPath = router.location.pathname
+  const [isDataGovOpen, setIsDataGovOpen] = useState(true)
 
   const items = currentUser?.is_superuser
-    ? [...baseItems, { icon: Users, title: "Admin", path: "/admin" }]
+    ? [...baseItems, { icon: Users, title: "系统管理", path: "/admin" }]
     : baseItems
 
   const handleMenuClick = () => {
@@ -55,7 +58,7 @@ export function AppSidebar() {
 
   return (
     <Sidebar collapsible="icon">
-      <SidebarHeader className="px-4 py-6 group-data-[collapsible=icon]:px-0 group-data-[collapsible=icon]:items-center">
+      <SidebarHeader className="px-4 py-6 group group-data-[collapsible=icon]:px-0 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:justify-center">
         <Logo variant="responsive" />
       </SidebarHeader>
       <SidebarContent>
@@ -63,12 +66,19 @@ export function AppSidebar() {
 
         {/* 业务治理菜单组 */}
         <SidebarGroup>
-          <SidebarGroupLabel className="flex items-center gap-1">
+          <SidebarGroupLabel
+            className="flex items-center gap-1 text-sm cursor-pointer"
+            onClick={() => setIsDataGovOpen(!isDataGovOpen)}
+          >
             <Layers className="h-4 w-4" />
             <span>业务治理</span>
-            <ChevronDown className="h-3 w-3 ml-auto" />
+            {isDataGovOpen ? (
+              <ChevronDown className="h-3 w-3 ml-auto group-data-[collapsible=icon]:hidden" />
+            ) : (
+              <ChevronRight className="h-3 w-3 ml-auto group-data-[collapsible=icon]:hidden" />
+            )}
           </SidebarGroupLabel>
-          <SidebarGroupContent>
+          <SidebarGroupContent className={isDataGovOpen ? "" : "hidden"}>
             <SidebarMenu>
               {dataGovernanceItems.map((item) => {
                 const isActive = currentPath === item.path
