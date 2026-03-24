@@ -15,6 +15,7 @@ dependencies = [
     "python-multipart>=0.0.9",
     "bdc-aiop-shared",
     "psycopg[binary]>=3.1",
+    "psycopg2-binary>=2.9",
     "alembic>=1.13",
 ]
 
