@@ -27,7 +27,8 @@ from app.models import (
 
 
 def get_datetime_utc() -> datetime:
-    return datetime.now(timezone.utc)
+    """返回 UTC 时间（timezone-naive，用于数据库存储）"""
+    return datetime.utcnow()
 
 
 # ===== 模板 CRUD =====

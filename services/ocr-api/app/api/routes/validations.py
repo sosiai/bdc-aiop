@@ -2,7 +2,7 @@
 模板验证 API 路由
 """
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, status
 
@@ -111,7 +111,10 @@ async def create_validation(
 
         subtask.message_id = message_id
 
-    task.started_at = datetime.now(timezone.utc)
+    task.started_at = datetime.utcnow()
+
+    # 显式提交事务
+    await session.commit()
 
     return MessageResponse(
         success=True,

@@ -16,7 +16,7 @@ export type UploadMode = "existing" | "upload"
 export type ResultViewMode = "form" | "json"
 
 /** 处理状态 */
-export type ProcessState = "idle" | "loading" | "success"
+export type ProcessState = "idle" | "loading" | "success" | "error"
 
 /** 主题 */
 export type Theme = "light" | "dark"

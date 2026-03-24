@@ -9,7 +9,9 @@ from sqlmodel import Field, Relationship, SQLModel
 
 
 def get_datetime_utc() -> datetime:
-    return datetime.now(timezone.utc)
+    """返回 UTC 时间（timezone-naive，用于数据库存储）"""
+    # PostgreSQL 使用 TIMESTAMP WITHOUT TIME ZONE，需要 naive datetime
+    return datetime.utcnow()
 
 
 # JSONType for sqlmodel
@@ -23,6 +25,30 @@ class JSONType(TypeDecorator):
         if value is not None:
             return value
         return None
+
+
+# ===== 共享用户模型 (用于外键引用，来自 main-api) =====
+class User(SQLModel, table=True):
+    """简化用户模型，仅用于外键引用"""
+    __tablename__ = "bdc_user"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    email: str = Field(max_length=255)
+    is_active: bool = Field(default=True)
+    is_superuser: bool = Field(default=False)
+    full_name: str | None = Field(default=None, max_length=255)
+
+
+# ===== 共享档案模型 (用于外键引用，来自 archive-api) =====
+class Archive(SQLModel, table=True):
+    """简化档案模型，仅用于外键引用"""
+    __tablename__ = "bdc_archive"
+
+    id: int = Field(default=None, primary_key=True)
+    business_id: str = Field(max_length=100)
+    business_type: str = Field(max_length=50)
+    division_id: int = Field(default=0)
+    archive_type: str = Field(max_length=50)
 
 
 # ===== 枚举定义 =====
@@ -232,7 +258,8 @@ class OcrSubtask(TimestampMixin, SoftDeleteMixin, table=True):
     task_id: uuid.UUID = Field(
         default=None, foreign_key="bdc_ocr_task.id", nullable=False
     )
-    archive_id: uuid.UUID | None = Field(default=None, foreign_key="bdc_archive.id")
+    # 注意：不使用外键约束，因为 archive_id 在 archive-api 中是 integer 类型
+    archive_id: int | None = Field(default=None)
     template_version_id: uuid.UUID | None = Field(default=None)
     status: SubtaskStatus = Field(default=SubtaskStatus.PENDING, nullable=False)
     retry_count: int = Field(default=0, nullable=False)
@@ -277,7 +304,8 @@ class TemplateValidation(TimestampMixin, SoftDeleteMixin, table=True):
     template_id: uuid.UUID = Field(
         default=None, foreign_key="bdc_ocr_template.id", nullable=False
     )
-    archive_id: uuid.UUID | None = Field(default=None, foreign_key="bdc_archive.id")
+    # 注意：不使用外键约束，因为 archive_id 在 archive-api 中是 integer 类型
+    archive_id: int | None = Field(default=None)
     task_id: uuid.UUID | None = Field(default=None, foreign_key="bdc_ocr_task.id")
     status: str = Field(default="pending", max_length=20)  # pending/processing/success/failed
     progress: float = Field(default=0.0)

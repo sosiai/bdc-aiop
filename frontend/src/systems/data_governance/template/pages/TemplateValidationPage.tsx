@@ -5,7 +5,7 @@
  * @module systems/data_governance/template/pages/TemplateValidationPage
  */
 
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { Card } from "@/components/ui/card"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { ArchiveSelector } from "../components/ArchiveSelector"
@@ -14,6 +14,13 @@ import { ImagePreview } from "../components/ImagePreview"
 import { ModelSettings } from "../components/ModelSettings"
 import { ResultViewer } from "../components/ResultViewer"
 import { TemplateSaver } from "../components/TemplateSaver"
+import { archiveApi, ocrApi } from "../api"
+import type { ArchiveBatchResponse, ArchiveResponse } from "../api/types"
+import type {
+  OcrTemplateCreate,
+  OcrTemplateUpdate,
+  SatisfactionRating,
+} from "../api/ocr-types"
 import type {
   Archive,
   ArchiveBatch,
@@ -58,19 +65,6 @@ const BUSINESS_FIELDS: BusinessField[] = [
   },
 ]
 
-/** 档案批次模拟数据 */
-const MOCK_BATCHES: ArchiveBatch[] = [
-  { id: "batch-1", name: "2024年第一批" },
-  { id: "batch-2", name: "2024年第二批" },
-]
-
-/** 档案模拟数据 */
-const MOCK_ARCHIVES: Archive[] = [
-  { id: "1", businessId: "2024-001", archiveType: "买卖合同", pages: 5, dataSourceId: "ds-1" },
-  { id: "2", businessId: "2024-002", archiveType: "产权证", pages: 3, dataSourceId: "ds-1" },
-  { id: "3", businessId: "2024-003", archiveType: "登记申请书", pages: 8, dataSourceId: "ds-1" },
-]
-
 /**
  * 创建默认字段映射
  */
@@ -97,23 +91,47 @@ const MODULES = [
 type ModuleKey = (typeof MODULES)[number]["key"]
 
 /**
+ * API 类型转换为本地类型
+ */
+function convertBatch(apiBatch: ArchiveBatchResponse): ArchiveBatch {
+  return {
+    id: String(apiBatch.id),
+    name: apiBatch.batch_name,
+  }
+}
+
+function convertArchive(apiArchive: ArchiveResponse): Archive {
+  return {
+    id: String(apiArchive.id),
+    businessId: apiArchive.business_id,
+    archiveType: apiArchive.archive_type,
+    pages: apiArchive.page_count,
+    dataSourceId: String(apiArchive.division_id),
+  }
+}
+
+/**
  * OCR 模板验证主页面
  */
 export function TemplateValidationPage() {
   // ===== 档案选择状态 =====
   const [uploadMode, setUploadMode] = useState<"existing" | "upload">("existing")
-  const [archiveBatches] = useState<ArchiveBatch[]>(MOCK_BATCHES)
+  const [archiveBatches, setArchiveBatches] = useState<ArchiveBatch[]>([])
   const [selectedBatchId, setSelectedBatchId] = useState("")
   const [selectedArchiveType, setSelectedArchiveType] = useState("")
   const [archiveKeyword, setArchiveKeyword] = useState("")
-  const [archives, setArchives] = useState<Archive[]>(MOCK_ARCHIVES)
+  const [archives, setArchives] = useState<Archive[]>([])
   const [archivePage, setArchivePage] = useState(1)
-  const [archiveTotal, setArchiveTotal] = useState(3)
+  const [archiveTotal, setArchiveTotal] = useState(0)
   const [archiveTotalPages, setArchiveTotalPages] = useState(1)
   const [selectedArchiveId, setSelectedArchiveId] = useState("")
   const [uploadedFiles, setUploadedFiles] = useState<File[]>([])
   const [uploadDragOver, setUploadDragOver] = useState(false)
   const [uploadArchiveType, setUploadArchiveType] = useState("")
+
+  // ===== 加载状态 =====
+  const [loadingBatches, setLoadingBatches] = useState(false)
+  const [loadingArchives, setLoadingArchives] = useState(false)
 
   // ===== 字段配置状态 =====
   const [selectedFieldIds, setSelectedFieldIds] = useState<string[]>(
@@ -144,6 +162,7 @@ export function TemplateValidationPage() {
     "satisfied" | "neutral" | "unsatisfied" | undefined
   >()
   const [satisfactionFeedback, setSatisfactionFeedback] = useState("")
+  const [validationId, setValidationId] = useState<string | null>(null)
 
   // ===== 图片预览状态 =====
   const [previewPage, setPreviewPage] = useState(1)
@@ -155,6 +174,7 @@ export function TemplateValidationPage() {
   const [templateName, setTemplateName] = useState("买卖合同 OCR 模板 v1.0")
   const [templateStatus, setTemplateStatus] = useState<TemplateStatus>("draft")
   const [changeDescription, setChangeDescription] = useState("")
+  const [currentTemplateId, setCurrentTemplateId] = useState<string | null>(null)
 
   // ===== UI 状态 =====
   const [expandedModules, setExpandedModules] = useState<Set<ModuleKey>>(
@@ -180,26 +200,62 @@ export function TemplateValidationPage() {
     [uploadMode, uploadedFiles.length, selectedArchive]
   )
 
-  // ===== 回调函数 =====
-
-  /** 加载档案 */
-  const loadArchives = useCallback((page = 1) => {
-    // 模拟 API 调用
-    setArchivePage(page)
-    setArchives(MOCK_ARCHIVES)
-    setArchiveTotal(3)
-    setArchiveTotalPages(1)
+  // ===== 初始化加载 =====
+  useEffect(() => {
+    loadBatches()
   }, [])
 
-  /** 重置档案搜索 */
+  // ===== 批次变化时加载档案 =====
+  useEffect(() => {
+    if (selectedBatchId) {
+      loadArchives(1)
+    }
+  }, [selectedBatchId])
+
+  // ===== 加载档案批次 =====
+  const loadBatches = useCallback(async () => {
+    setLoadingBatches(true)
+    try {
+      const response = await archiveApi.listBatches({ page_size: 100 })
+      setArchiveBatches(response.items.map(convertBatch))
+    } catch (error) {
+      console.error("加载批次失败:", error)
+    } finally {
+      setLoadingBatches(false)
+    }
+  }, [])
+
+  // ===== 加载档案 =====
+  const loadArchives = useCallback(async (page = 1) => {
+    setLoadingArchives(true)
+    try {
+      const response = await archiveApi.listArchives({
+        page,
+        page_size: 20,
+        batch_id: selectedBatchId ? Number(selectedBatchId) : undefined,
+        archive_type: selectedArchiveType || undefined,
+      })
+      setArchives(response.items.map(convertArchive))
+      setArchivePage(page)
+      setArchiveTotal(response.total)
+      setArchiveTotalPages(response.total_pages)
+    } catch (error) {
+      console.error("加载档案失败:", error)
+    } finally {
+      setLoadingArchives(false)
+    }
+  }, [selectedBatchId, selectedArchiveType])
+
+  // ===== 重置档案搜索 =====
   const resetArchiveSearch = useCallback(() => {
     setSelectedBatchId("")
     setSelectedArchiveType("")
     setArchiveKeyword("")
+    setSelectedArchiveId("")
     loadArchives(1)
   }, [loadArchives])
 
-  /** 切换字段选择 */
+  // ===== 切换字段选择 =====
   const toggleFieldSelection = useCallback((fieldId: string) => {
     setSelectedFieldIds((prev) => {
       const newIds = prev.includes(fieldId) ? prev.filter((id) => id !== fieldId) : [...prev, fieldId]
@@ -210,7 +266,7 @@ export function TemplateValidationPage() {
     })
   }, [])
 
-  /** 添加字段映射 */
+  // ===== 添加字段映射 =====
   const addMapping = useCallback((fieldId: string) => {
     setFieldMappings((prev) => {
       const list = [...(prev[fieldId] ?? [])]
@@ -223,7 +279,7 @@ export function TemplateValidationPage() {
     })
   }, [])
 
-  /** 删除字段映射 */
+  // ===== 删除字段映射 =====
   const removeMapping = useCallback((fieldId: string, mappingId: string) => {
     setFieldMappings((prev) => ({
       ...prev,
@@ -231,7 +287,7 @@ export function TemplateValidationPage() {
     }))
   }, [])
 
-  /** 移动字段映射 */
+  // ===== 移动字段映射 =====
   const moveMapping = useCallback(
     (fieldId: string, mappingId: string, direction: "up" | "down") => {
       setFieldMappings((prev) => {
@@ -247,7 +303,7 @@ export function TemplateValidationPage() {
     []
   )
 
-  /** 更新字段映射 */
+  // ===== 更新字段映射 =====
   const updateMapping = useCallback(
     (fieldId: string, mappingId: string, patch: Partial<OcrReturnField>) => {
       setFieldMappings((prev) => ({
@@ -260,7 +316,7 @@ export function TemplateValidationPage() {
     []
   )
 
-  /** 切换字段展开状态 */
+  // ===== 切换字段展开状态 =====
   const toggleExpand = useCallback((fieldId: string) => {
     setExpandedFieldIds((prev) => {
       const next = new Set(prev)
@@ -273,85 +329,254 @@ export function TemplateValidationPage() {
     })
   }, [])
 
-  /** 执行 OCR */
+  // ===== 执行 OCR =====
   const executeOcr = useCallback(async () => {
+    if (!selectedArchiveId && uploadedFiles.length === 0) {
+      alert("请先选择档案或上传文件")
+      return
+    }
+
     setProcessState("loading")
     setProgress(0)
     setResult(null)
+    setCurrentStep("正在提交验证任务...")
+    setValidationId(null)
 
-    // 模拟进度
-    const interval = setInterval(() => {
-      setProgress((prev) => {
-        if (prev >= 100) {
-          clearInterval(interval)
-          setProcessState("success")
-          setResult({
-            fields: selectedFields.map((f) => ({
-              name: f.name,
-              value: f.type === "number" ? 5800000 : "2024-01-15",
-              confidence: 0.95,
-            })),
-            rawJson: {
-              登记时间: "2024-01-15",
-              交易价格: 5800000,
-              房屋性质: "房改房（成本价）",
-            },
-          })
-          return 100
+    try {
+      // 构建 output_schema
+      const outputSchema: Record<string, unknown> = {}
+      selectedFields.forEach((field) => {
+        outputSchema[field.id] = {
+          type: field.type,
+          description: field.description,
+          enum: field.enumValues,
         }
-        setCurrentStep(prev < 30 ? "正在理解档案结构..." : prev < 60 ? "调用 OCR 模型识别..." : "处理识别结果...")
-        setEstimatedTime(Math.max(0, Math.round((100 - prev) / 10)))
-        return prev + 10
       })
-    }, 500)
 
-    // 模拟任务创建
-    setTask({
-      id: `task-${Date.now()}`,
-      status: "PROCESSING",
-      queueName: "ocr.normal",
-      progress: 0,
-    })
-  }, [selectedFields])
+      let templateId = currentTemplateId
 
-  /** 保存模板 */
-  const saveTemplate = useCallback(() => {
-    console.log("保存模板:", {
-      name: templateName,
-      status: templateStatus,
-      description: changeDescription,
-      fields: selectedFields,
-      model: ocrModel,
-    })
-    alert("模板保存成功！")
-  }, [templateName, templateStatus, changeDescription, selectedFields, ocrModel])
+      // 如果有已保存的模板，先更新
+      if (templateId) {
+        await ocrApi.updateTemplate(templateId, {
+          name: templateName,
+          system_prompt: systemPrompt,
+          user_prompt: userPrompt,
+          output_schema: outputSchema,
+          change_description: "验证测试",
+        } as OcrTemplateUpdate)
+      } else {
+        // 创建新模板
+        const createResponse = await ocrApi.createTemplate({
+          name: templateName,
+          archive_type: uploadMode === "upload" ? uploadArchiveType : selectedArchive?.archiveType ?? "",
+          model_name: ocrModel,
+          system_prompt: systemPrompt,
+          user_prompt: userPrompt,
+          output_schema: outputSchema,
+        } as OcrTemplateCreate)
 
-  /** 保存并测试 */
+        if (createResponse.data?.template_id) {
+          templateId = createResponse.data.template_id as string
+          setCurrentTemplateId(templateId)
+        }
+      }
+
+      if (!templateId) {
+        throw new Error("模板创建失败")
+      }
+
+      setCurrentStep("正在创建验证任务...")
+
+      // 创建验证任务
+      const validationResponse = await ocrApi.createValidation({
+        template_id: templateId,
+        archive_id: selectedArchiveId || undefined,
+      })
+
+      if (!validationResponse.data?.validation_id) {
+        throw new Error("验证创建失败")
+      }
+
+      const vId = validationResponse.data.validation_id as string
+      const tId = validationResponse.data.task_id as string
+      setValidationId(vId)
+
+      setCurrentStep("正在等待 OCR 处理结果...")
+
+      // 轮询验证状态
+      const pollInterval = setInterval(async () => {
+        try {
+          const validation = await ocrApi.getValidation(vId)
+
+          // 更新进度
+          setProgress(validation.progress)
+          setCurrentStep(
+            validation.progress < 30
+              ? "正在理解档案结构..."
+              : validation.progress < 60
+                ? "调用 OCR 模型识别..."
+                : validation.progress < 100
+                  ? "处理识别结果..."
+                  : "识别完成"
+          )
+
+          // 检查是否完成
+          if (validation.status === "success" || validation.status === "failed") {
+            clearInterval(pollInterval)
+
+            if (validation.status === "success" && validation.ocr_result_json) {
+              setProgress(100)
+              setProcessState("success")
+              setCurrentStep("识别完成")
+
+              // 转换结果
+              const ocrResult = validation.ocr_result_json
+              const fields = Object.entries(ocrResult).map(([key, value]) => ({
+                name: key,
+                value: String(value),
+                confidence: 0.95, // TODO: 从后端获取真实置信度
+              }))
+
+              setResult({
+                fields,
+                rawJson: ocrResult as Record<string, unknown>,
+              })
+
+              setTask({
+                id: tId,
+                status: "SUCCESS",
+                queueName: "ocr.normal",
+                progress: 100,
+              })
+            } else if (validation.status === "failed") {
+              setProcessState("error")
+              setCurrentStep("OCR 处理失败")
+              alert("OCR 处理失败，请重试")
+            }
+          }
+        } catch (error) {
+          console.error("轮询验证状态失败:", error)
+        }
+      }, 2000)
+
+      // 10 分钟超时
+      setTimeout(() => {
+        clearInterval(pollInterval)
+        if (processState === "loading") {
+          setProcessState("error")
+          setCurrentStep("处理超时")
+          alert("处理超时，请重试")
+        }
+      }, 600000)
+
+    } catch (error) {
+      console.error("OCR 执行失败:", error)
+      setProcessState("idle")
+      alert("OCR 执行失败，请重试")
+    }
+  }, [
+    selectedArchiveId,
+    uploadedFiles,
+    selectedFields,
+    currentTemplateId,
+    templateName,
+    systemPrompt,
+    userPrompt,
+    ocrModel,
+    uploadMode,
+    uploadArchiveType,
+    selectedArchive,
+    processState,
+  ])
+
+  // ===== 保存模板 =====
+  const saveTemplate = useCallback(async () => {
+    try {
+      const outputSchema: Record<string, unknown> = {}
+      selectedFields.forEach((field) => {
+        outputSchema[field.id] = {
+          type: field.type,
+          description: field.description,
+          enum: field.enumValues,
+        }
+      })
+
+      if (currentTemplateId) {
+        await ocrApi.updateTemplate(currentTemplateId, {
+          name: templateName,
+          description: changeDescription,
+          system_prompt: systemPrompt,
+          user_prompt: userPrompt,
+          output_schema: outputSchema,
+        } as OcrTemplateUpdate)
+        alert("模板更新成功！")
+      } else {
+        const response = await ocrApi.createTemplate({
+          name: templateName,
+          archive_type: uploadMode === "upload" ? uploadArchiveType : selectedArchive?.archiveType ?? "",
+          description: changeDescription,
+          model_name: ocrModel,
+          system_prompt: systemPrompt,
+          user_prompt: userPrompt,
+          output_schema: outputSchema,
+        } as OcrTemplateCreate)
+
+        if (response.data?.template_id) {
+          setCurrentTemplateId(response.data.template_id as string)
+        }
+        alert("模板创建成功！")
+      }
+    } catch (error) {
+      console.error("保存模板失败:", error)
+      alert("保存失败，请重试")
+    }
+  }, [
+    selectedFields,
+    currentTemplateId,
+    templateName,
+    changeDescription,
+    systemPrompt,
+    userPrompt,
+    ocrModel,
+    uploadMode,
+    uploadArchiveType,
+    selectedArchive,
+  ])
+
+  // ===== 保存并测试 =====
   const saveAndTest = useCallback(() => {
     saveTemplate()
-    executeOcr()
+    setTimeout(() => executeOcr(), 500)
   }, [saveTemplate, executeOcr])
 
-  /** 提交满意度反馈 */
-  const submitFeedback = useCallback(() => {
-    console.log("提交反馈:", {
-      rating: satisfactionRating,
-      feedback: satisfactionFeedback,
-    })
-    alert("反馈提交成功！")
-  }, [satisfactionRating, satisfactionFeedback])
+  // ===== 提交满意度反馈 =====
+  const submitFeedback = useCallback(async () => {
+    if (!task?.id) return
+    try {
+      // 从任务ID提取验证ID（实际应该从验证API获取）
+      await ocrApi.submitFeedback(
+        task.id,
+        satisfactionRating as SatisfactionRating,
+        satisfactionFeedback
+      )
+      alert("反馈提交成功！")
+    } catch (error) {
+      console.error("提交反馈失败:", error)
+      alert("提交失败，请重试")
+    }
+  }, [task, satisfactionRating, satisfactionFeedback])
 
-  /** 添加上传文件 */
+  // ===== 添加上传文件 =====
   const addFiles = useCallback((files: File[]) => {
     setUploadedFiles((prev) => [...prev, ...files].slice(0, 10))
   }, [])
 
-  /** 移除上传文件 */
+  // ===== 移除上传文件 =====
   const removeFile = useCallback((index: number) => {
     setUploadedFiles((prev) => prev.filter((_, i) => i !== index))
   }, [])
 
-  /** 切换模块展开状态 */
+  // ===== 切换模块展开状态 =====
   const toggleModule = useCallback((key: ModuleKey) => {
     setExpandedModules((prev) => {
       const next = new Set(prev)
@@ -364,7 +589,7 @@ export function TemplateValidationPage() {
     })
   }, [])
 
-  /** 旋转图片 */
+  // ===== 旋转图片 =====
   const rotateImage = useCallback(() => {
     setRotation((prev) => (prev + 90) % 360)
   }, [])

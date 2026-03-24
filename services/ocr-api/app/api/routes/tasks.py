@@ -2,7 +2,7 @@
 OCR 任务管理 API 路由
 """
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, status
 
@@ -135,7 +135,7 @@ async def create_task(
         subtask.message_id = message_id
 
     # 更新任务开始时间
-    task.started_at = datetime.now(timezone.utc)
+    task.started_at = datetime.utcnow()
 
     return MessageResponse(
         success=True,
