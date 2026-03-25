@@ -9,6 +9,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import useAuth from "@/hooks/useAuth"
+import AssignDivisions from "./AssignDivisions"
 import DeleteUser from "./DeleteUser"
 import EditUser from "./EditUser"
 
@@ -24,6 +25,9 @@ export const UserActionsMenu = ({ user }: UserActionsMenuProps) => {
     return null
   }
 
+  const userName = user.full_name || user.email || "未知用户"
+  const userId = typeof user.id === "string" ? parseInt(user.id, 10) : user.id
+
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
@@ -33,7 +37,12 @@ export const UserActionsMenu = ({ user }: UserActionsMenuProps) => {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <EditUser user={user} onSuccess={() => setOpen(false)} />
-        <DeleteUser id={user.id} onSuccess={() => setOpen(false)} />
+        <AssignDivisions
+          userId={userId}
+          userName={userName}
+          onSuccess={() => setOpen(false)}
+        />
+        <DeleteUser id={userId.toString()} onSuccess={() => setOpen(false)} />
       </DropdownMenuContent>
     </DropdownMenu>
   )

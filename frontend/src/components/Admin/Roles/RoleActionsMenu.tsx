@@ -8,6 +8,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import AssignMenus from "./AssignMenus"
 import AssignPermissions from "./AssignPermissions"
 import DeleteRole from "./DeleteRole"
 import EditRole from "./EditRole"
@@ -33,6 +34,7 @@ export const RoleActionsMenu = ({ role }: RoleActionsMenuProps) => {
       <DropdownMenuContent align="end">
         <EditRole role={role} onSuccess={() => setOpen(false)} />
         <AssignPermissions role={role} onSuccess={() => setOpen(false)} />
+        <AssignMenus role={role} onSuccess={() => setOpen(false)} />
         <DeleteRole id={role.id!} onSuccess={() => setOpen(false)} />
       </DropdownMenuContent>
     </DropdownMenu>
