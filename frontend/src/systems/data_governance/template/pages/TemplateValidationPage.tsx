@@ -7,7 +7,7 @@
 
 import { useNavigate, useParams } from "@tanstack/react-router"
 import { ArrowLeft } from "lucide-react"
-import { useCallback, useEffect } from "react"
+import { useCallback, useEffect, useMemo } from "react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -27,6 +27,7 @@ import { ImagePreview } from "../components/ImagePreview"
 import { ModelSettings } from "../components/ModelSettings"
 import { ResultViewer } from "../components/ResultViewer"
 import { TemplateSaver } from "../components/TemplateSaver"
+import { generateUserPrompt } from "../utils/promptGenerator"
 
 /**
  * OCR 模板验证主页面
@@ -98,11 +99,7 @@ export function TemplateValidationPage() {
 
   // ===== Hooks =====
   const { loadBatches, loadArchives, searchArchives } = useArchiveSearch()
-  const {
-    businessFields,
-    archiveTypes,
-    ocrModels,
-  } = useSystemData()
+  const { businessFields, archiveTypes, ocrModels } = useSystemData()
   const {
     selectedFieldIds,
     fieldMappings,
@@ -145,8 +142,63 @@ export function TemplateValidationPage() {
 
   // ===== 初始化加载 =====
   useEffect(() => {
-    loadBatches()
-  }, [loadBatches])
+    // 直接调用 loadBatches，避免 useCallback 循环依赖问题
+    const load = async () => {
+      const { setLoadingBatches, setArchiveBatches } =
+        useTemplateStore.getState()
+      setLoadingBatches(true)
+      try {
+        const response = await archiveApi.listBatches({ page_size: 100 })
+        setArchiveBatches(
+          response.items.map((b: { id: number; batch_name: string }) => ({
+            id: String(b.id),
+            name: b.batch_name,
+          })),
+        )
+      } catch (error) {
+        console.error("加载批次失败:", error)
+      } finally {
+        setLoadingBatches(false)
+      }
+    }
+    load()
+  }, [])
+
+  // ===== 字段变化时自动生成用户提示词 =====
+  // 使用 useMemo 稳定 selectedFields 引用，避免无限循环
+  const stableSelectedFields = useMemo(() => {
+    return businessFields.filter((f) => selectedFieldIds.includes(f.id))
+  }, [businessFields, selectedFieldIds])
+
+  useEffect(() => {
+    if (stableSelectedFields.length > 0) {
+      const newPrompt = generateUserPrompt(stableSelectedFields)
+      setUserPrompt(newPrompt)
+    } else {
+      setUserPrompt("")
+    }
+  }, [stableSelectedFields, setUserPrompt])
+
+  // ===== 档案类型变化时自动设置模板名称（仅新建模板时） =====
+  useEffect(() => {
+    // 只有新建模板时才自动设置名称，编辑已有模板时不覆盖
+    if (currentTemplateId) return
+
+    const archiveType =
+      uploadMode === "upload"
+        ? uploadArchiveType
+        : (selectedArchive?.archiveType ?? "")
+
+    if (archiveType) {
+      setTemplateName(`${archiveType} OCR 模板 v1.0`)
+    }
+  }, [
+    uploadArchiveType,
+    selectedArchive?.archiveType,
+    uploadMode,
+    currentTemplateId,
+    setTemplateName,
+  ])
 
   // ===== 编辑模式：加载已有模板数据 =====
   useEffect(() => {
@@ -158,7 +210,9 @@ export function TemplateValidationPage() {
   // ===== 表单校验失败时滚动聚焦 =====
   useEffect(() => {
     if (validationError) {
-      const sectionEl = document.getElementById(`section-${validationError.section}`)
+      const sectionEl = document.getElementById(
+        `section-${validationError.section}`,
+      )
       if (sectionEl) {
         sectionEl.scrollIntoView({ behavior: "smooth", block: "start" })
       }
@@ -175,7 +229,8 @@ export function TemplateValidationPage() {
             target.click()
             // 延迟聚焦到目标元素，等待 DOM 更新
             setTimeout(() => {
-              const delayedTarget = document.querySelector<HTMLElement>(selector)
+              const delayedTarget =
+                document.querySelector<HTMLElement>(selector)
               delayedTarget?.focus()
             }, 100)
           } else {
