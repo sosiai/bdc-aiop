@@ -164,6 +164,15 @@ export interface ValidationCreate {
   archive_id?: string
 }
 
+export interface OcrTaskCreate {
+  task_type: TaskType
+  priority: "HIGH" | "NORMAL" | "LOW"
+  template_id: number
+  batch_id?: number
+  archive_ids?: number[]
+  description?: string
+}
+
 export interface MessageResponse {
   success: boolean
   message: string

@@ -28,6 +28,7 @@ ocrApiClient.interceptors.request.use((config) => {
 
 import type {
   MessageResponse,
+  OcrTaskCreate,
   OcrTaskDetailResponse,
   OcrTaskResponse,
   OcrTemplateCreate,
@@ -121,6 +122,15 @@ export const ocrApi = {
   async getTask(taskId: string): Promise<OcrTaskDetailResponse> {
     const { data } = await ocrApiClient.get<OcrTaskDetailResponse>(
       `${OCR_API_BASE}/tasks/${taskId}`,
+    )
+    return data
+  },
+
+  /** 创建OCR任务 */
+  async createTask(task: OcrTaskCreate): Promise<MessageResponse> {
+    const { data } = await ocrApiClient.post<MessageResponse>(
+      `${OCR_API_BASE}/tasks`,
+      task,
     )
     return data
   },

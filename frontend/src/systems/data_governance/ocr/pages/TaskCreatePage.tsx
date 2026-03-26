@@ -1,0 +1,255 @@
+/**
+ * OCR 任务创建页面
+ */
+import { useNavigate } from "@tanstack/react-router"
+import { useCallback, useEffect, useState } from "react"
+import { toast } from "sonner"
+
+import { Button } from "@/components/ui/button"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Textarea } from "@/components/ui/textarea"
+import { ocrApi } from "@/systems/data_governance/template/api"
+import type { OcrTaskCreate, OcrTemplateResponse } from "@/systems/data_governance/template/api/ocr-types"
+
+const PRIORITY_OPTIONS = [
+  { value: "HIGH", label: "高优先级" },
+  { value: "NORMAL", label: "普通优先级" },
+  { value: "LOW", label: "低优先级" },
+]
+
+const TASK_TYPE_OPTIONS = [
+  { value: "BATCH", label: "批量任务" },
+  { value: "SINGLE", label: "单档案任务" },
+]
+
+export function TaskCreatePage() {
+  const navigate = useNavigate()
+
+  const [templates, setTemplates] = useState<OcrTemplateResponse[]>([])
+  const [loading, setLoading] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+
+  // Form state
+  const [taskType, setTaskType] = useState<"BATCH" | "SINGLE">("BATCH")
+  const [priority, setPriority] = useState<"HIGH" | "NORMAL" | "LOW">("NORMAL")
+  const [templateId, setTemplateId] = useState<number | null>(null)
+  const [batchId, setBatchId] = useState<string>("")
+  const [description, setDescription] = useState("")
+
+  // Load templates on mount
+  useEffect(() => {
+    const loadTemplates = async () => {
+      setLoading(true)
+      try {
+        const response = await ocrApi.listTemplates({ page_size: 100 })
+        if (response.success && response.data) {
+          // Filter only official templates
+          const officialTemplates = response.data.filter(
+            (t) => t.status === "official"
+          )
+          setTemplates(officialTemplates)
+        }
+      } catch (error) {
+        console.error("加载模板列表失败:", error)
+        toast.error("加载模板列表失败")
+      } finally {
+        setLoading(false)
+      }
+    }
+    loadTemplates()
+  }, [])
+
+  const handleSubmit = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault()
+
+      if (!templateId) {
+        toast.error("请选择模板")
+        return
+      }
+
+      if (taskType === "BATCH" && !batchId) {
+        toast.error("请输入批次ID")
+        return
+      }
+
+      setSubmitting(true)
+      try {
+        const taskData: OcrTaskCreate = {
+          task_type: taskType,
+          priority: priority,
+          template_id: templateId,
+          description: description || undefined,
+        }
+
+        if (taskType === "BATCH") {
+          taskData.batch_id = parseInt(batchId, 10)
+        }
+
+        const response = await ocrApi.createTask(taskData)
+        if (response.success) {
+          toast.success("任务创建成功")
+          navigate({ to: "/data-governance/ocr/tasks" })
+        } else {
+          toast.error(response.message || "创建失败")
+        }
+      } catch (error) {
+        console.error("创建任务失败:", error)
+        toast.error("创建任务失败，请重试")
+      } finally {
+        setSubmitting(false)
+      }
+    },
+    [taskType, priority, templateId, batchId, description, navigate]
+  )
+
+  return (
+    <div className="container mx-auto py-6 space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold">新建 OCR 任务</h1>
+          <p className="text-muted-foreground">创建 OCR 批量识别任务</p>
+        </div>
+        <Button variant="outline" onClick={() => navigate({ to: "/data-governance/ocr/tasks" })}>
+          返回列表
+        </Button>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>任务配置</CardTitle>
+          <CardDescription>填写任务参数以创建新的 OCR 识别任务</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleSubmit} className="space-y-6">
+            {/* 任务类型 */}
+            <div className="space-y-2">
+              <label className="text-sm font-medium">任务类型</label>
+              <Select
+                value={taskType}
+                onValueChange={(v) => setTaskType(v as "BATCH" | "SINGLE")}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {TASK_TYPE_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* 模板选择 */}
+            <div className="space-y-2">
+              <label className="text-sm font-medium">
+                OCR 模板 <span className="text-red-500">*</span>
+              </label>
+              <Select
+                value={templateId?.toString() || ""}
+                onValueChange={(v) => setTemplateId(parseInt(v, 10))}
+                disabled={loading}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="请选择模板" />
+                </SelectTrigger>
+                <SelectContent>
+                  {templates.map((t) => (
+                    <SelectItem key={t.id} value={t.id}>
+                      {t.name} ({t.archive_type})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {templates.length === 0 && !loading && (
+                <p className="text-sm text-muted-foreground">
+                  暂无可用模板，请先创建并发布模板
+                </p>
+              )}
+            </div>
+
+            {/* 批次ID (批量任务) */}
+            {taskType === "BATCH" && (
+              <div className="space-y-2">
+                <label className="text-sm font-medium">
+                  批次 ID <span className="text-red-500">*</span>
+                </label>
+                <Input
+                  type="number"
+                  placeholder="请输入批次ID"
+                  value={batchId}
+                  onChange={(e) => setBatchId(e.target.value)}
+                  min={1}
+                />
+                <p className="text-sm text-muted-foreground">
+                  输入要处理的档案批次ID，系统将处理该批次下所有有文件的档案
+                </p>
+              </div>
+            )}
+
+            {/* 优先级 */}
+            <div className="space-y-2">
+              <label className="text-sm font-medium">优先级</label>
+              <Select
+                value={priority}
+                onValueChange={(v) => setPriority(v as "HIGH" | "NORMAL" | "LOW")}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PRIORITY_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* 任务描述 */}
+            <div className="space-y-2">
+              <label className="text-sm font-medium">任务描述</label>
+              <Textarea
+                placeholder="请输入任务描述（可选）"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                rows={3}
+              />
+            </div>
+
+            {/* 提交按钮 */}
+            <div className="flex justify-end gap-4">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => navigate({ to: "/data-governance/ocr/tasks" })}
+              >
+                取消
+              </Button>
+              <Button type="submit" disabled={submitting}>
+                {submitting ? "创建中..." : "创建任务"}
+              </Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
