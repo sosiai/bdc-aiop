@@ -137,7 +137,7 @@ def login(
     # 获取客户端 IP
     client_ip = request.client.host if request.client else None
 
-    user = authenticate_by_email(session, body.username, body.password)
+    user = authenticate(session, body.username, body.password)
 
     if not user:
         raise HTTPException(

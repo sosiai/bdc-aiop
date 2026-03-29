@@ -1,0 +1,122 @@
+"""
+Archive API 客户端
+
+用于 OCR-API 调用 archive-api 获取档案信息。
+跨服务通信遵循宪章约束：只能通过 REST API，禁止直接 import 其他服务模块。
+"""
+import httpx
+from typing import Optional
+
+
+class ArchiveApiClient:
+    """Archive API 客户端"""
+
+    def __init__(self):
+        self.base_url: str = "http://localhost:8002"
+        self.api_prefix: str = "/api/v1"
+
+    async def get_archive(self, archive_id: int) -> Optional[dict]:
+        """
+        获取档案详情
+
+        Args:
+            archive_id: 档案ID
+
+        Returns:
+            档案信息字典，不存在返回 None
+        """
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            try:
+                resp = await client.get(
+                    f"{self.base_url}{self.api_prefix}/dg/archive/{archive_id}"
+                )
+                if resp.status_code == 200:
+                    data = resp.json()
+                    return data.get("data")
+                elif resp.status_code == 404:
+                    return None
+                else:
+                    resp.raise_for_status()
+            except httpx.HTTPError as e:
+                raise HTTPException(
+                    status_code=503,
+                    detail=f"Archive API 调用失败: {str(e)}",
+                )
+        return None
+
+    async def get_archive_files(self, archive_id: int) -> list[dict]:
+        """
+        获取档案文件列表
+
+        Args:
+            archive_id: 档案ID
+
+        Returns:
+            文件信息字典列表
+        """
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            try:
+                resp = await client.get(
+                    f"{self.base_url}{self.api_prefix}/dg/archive/{archive_id}/files"
+                )
+                if resp.status_code == 200:
+                    data = resp.json()
+                    return data.get("data", [])
+                else:
+                    resp.raise_for_status()
+            except httpx.HTTPError as e:
+                raise HTTPException(
+                    status_code=503,
+                    detail=f"Archive API 调用失败: {str(e)}",
+                )
+        return []
+
+    async def get_archives_by_batch(
+        self,
+        batch_id: int,
+        division_id: int,
+    ) -> list[dict]:
+        """
+        获取批次下所有档案
+
+        Args:
+            batch_id: 批次ID
+            division_id: 区县ID
+
+        Returns:
+            档案信息字典列表
+        """
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            try:
+                resp = await client.get(
+                    f"{self.base_url}{self.api_prefix}/dg/archive",
+                    params={
+                        "batch_id": batch_id,
+                        "division_id": division_id,
+                        "has_file": True,
+                    },
+                )
+                if resp.status_code == 200:
+                    data = resp.json()
+                    return data.get("data", {}).get("items", [])
+                else:
+                    resp.raise_for_status()
+            except httpx.HTTPError as e:
+                raise HTTPException(
+                    status_code=503,
+                    detail=f"Archive API 调用失败: {str(e)}",
+                )
+        return []
+
+
+class HTTPException(Exception):
+    """HTTP 异常"""
+
+    def __init__(self, status_code: int, detail: str):
+        self.status_code = status_code
+        self.detail = detail
+        super().__init__(detail)
+
+
+# 单例模式
+archive_client = ArchiveApiClient()

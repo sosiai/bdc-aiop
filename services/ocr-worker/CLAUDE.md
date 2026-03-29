@@ -1,28 +1,23 @@
-# OCR Worker 服务
+# OCR Worker
 
-本服务部署于院内服务器，负责消费 MQ 任务、Ollama 本地推理、结果回传。
+负责院内消费 MQ、调用 Ollama 推理并回传结果。
 
-## 启动命令
+## 目录锚点
 
-```bash
-# 本地开发
-uv run python -m worker.main
+- `worker/consumer/`
+- `worker/processor/`
+- `worker/scheduler/`
+- `worker/ollama/parsers/`
 
-# Docker 部署
-docker compose -f compose.worker.yml up -d
-```
+## 本地约束
 
-## 关键目录
+- 部署在院内网络，按单向网络约束主动连接政务云侧能力
+- 负责消费 `ocr.priority.*` 队列、处理重试与死信，不承载云端业务接口
+- 解析器修改时要关注不同证照类型的结构差异与回写格式
+- 涉及消费、回传、健康上报协议变更时，同时检查 `docs/06-detail-design/` 与 `docs/03-architecture/network-topology.md`
 
-- `worker/consumer/` - 高/中/低优先级队列消费者
-- `worker/processor/` - OCR 处理器、结果发布器、重试处理器
-- `worker/scheduler/` - 定时任务、健康上报（30秒）
-- `worker/ollama/parsers/` - 各类证照解析器
+## 验证
 
-## 与其他服务的通信
+- 流程变更后，至少验证任务消费、推理、结果回传与健康上报
 
-- **消费**: 从 RabbitMQ 拉取 OCR 任务（单向：院内→政务云）
-- **调用**: 本地 Ollama/Qwen2-VL 推理
-- **回传**: 通过 HTTP API 向 ocr-api 回传结果
-
-**全局约定见根目录 CLAUDE.md**
+全局约定见根目录 `CLAUDE.md`。

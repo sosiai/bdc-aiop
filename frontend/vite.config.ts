@@ -29,11 +29,35 @@ export default defineConfig({
         target: "http://localhost:8002",
         changeOrigin: true,
       },
+      "/api/v1/dg/business-fields": {
+        target: "http://localhost:8000",
+        changeOrigin: true,
+      },
+      "/api/v1/dg/archive-types": {
+        target: "http://localhost:8000",
+        changeOrigin: true,
+      },
+      "/api/v1/dg/ocr-models": {
+        target: "http://localhost:8000",
+        changeOrigin: true,
+      },
       "/api/v1/auth": {
         target: "http://localhost:8000",
         changeOrigin: true,
       },
       "/api/v1/admin": {
+        target: "http://localhost:8000",
+        changeOrigin: true,
+      },
+      "/api/v1/users": {
+        target: "http://localhost:8000",
+        changeOrigin: true,
+      },
+      "/api/v1/rbac": {
+        target: "http://localhost:8000",
+        changeOrigin: true,
+      },
+      "/api/v1/menus": {
         target: "http://localhost:8000",
         changeOrigin: true,
       },

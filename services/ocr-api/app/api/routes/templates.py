@@ -1,7 +1,6 @@
 """
 模板管理 API 路由
 """
-import uuid
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, status
@@ -31,6 +30,7 @@ def _template_to_response(template: OcrTemplate) -> OcrTemplateResponse:
         archive_type=template.archive_type,
         description=template.description,
         model_name=template.model_name,
+        model_provider=template.model_provider,
         status=template.status,
         current_version=template.current_version,
         created_at=template.created_at,
@@ -102,7 +102,7 @@ async def list_templates(
 @router.get("/{template_id}", response_model=OcrTemplateDetailResponse)
 async def get_template(
     session: DBSession,
-    template_id: uuid.UUID,
+    template_id: int,
 ) -> OcrTemplateDetailResponse:
     """
     获取模板详情
@@ -152,7 +152,7 @@ async def get_template(
 @router.put("/{template_id}", response_model=MessageResponse)
 async def update_template(
     session: DBSession,
-    template_id: uuid.UUID,
+    template_id: int,
     template_data: OcrTemplateUpdate,
 ) -> MessageResponse:
     """
@@ -186,7 +186,7 @@ async def update_template(
 @router.delete("/{template_id}", response_model=MessageResponse)
 async def delete_template(
     session: DBSession,
-    template_id: uuid.UUID,
+    template_id: int,
 ) -> MessageResponse:
     """
     删除 OCR 模板 (软删除)
@@ -209,7 +209,7 @@ async def delete_template(
 @router.post("/{template_id}/publish", response_model=MessageResponse)
 async def publish_template(
     session: DBSession,
-    template_id: uuid.UUID,
+    template_id: int,
 ) -> MessageResponse:
     """
     发布模板 (将草稿转为正式)

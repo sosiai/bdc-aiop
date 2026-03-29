@@ -34,7 +34,11 @@ export interface ModelSettingsProps {
   /** 用户提示词 */
   userPrompt: string
   /** 可用的 OCR 模型列表（从 API 加载） */
-  ocrModels?: Array<{ id: string; name: string; provider: "internal" | "ollama" | "custom" }>
+  ocrModels?: Array<{
+    id: string
+    name: string
+    provider: "internal" | "ollama" | "custom"
+  }>
   /** 提示词模板列表 */
   promptTemplates?: Array<{ id: string; name: string; content: string }>
   /** 历史提示词列表 */
@@ -86,7 +90,7 @@ export function ModelSettings({
             OCR 模型
           </Label>
           <Select value={ocrModel} onValueChange={onSetOcrModel}>
-            <SelectTrigger className="text-xs">
+            <SelectTrigger className="w-full text-xs">
               <SelectValue placeholder="选择 OCR 模型..." />
             </SelectTrigger>
             <SelectContent>

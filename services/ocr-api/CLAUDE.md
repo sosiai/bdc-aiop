@@ -1,23 +1,21 @@
-# OCR API 服务
+# OCR API
 
-本服务负责 OCR 任务管理、模板管理、主数据管理。
+负责 OCR 任务管理、模板管理与主数据管理。
 
-## 启动命令
+## 目录锚点
 
-```bash
-uv sync
-uv run uvicorn app.main:app --reload --port 8001
-```
+- `app/core/`
+- `app/systems/data_governance/`
 
-## 关键目录
+## 本地约束
 
-- `app/core/` - 配置、数据库、MQ Producer
-- `app/systems/data_governance/` - OCR/模板/主数据模块
+- 只处理 OCR 域逻辑，不承载平台认证与 RBAC
+- 上游接收 archive-api 发布的任务，下游向 ocr-worker 分发任务
+- 结果回写与任务状态流转应关注幂等性与重试影响
+- 涉及模板、任务、结果消息体变更时，同时检查 `docs/05-api/` 与 `docs/06-detail-design/`
 
-## 与其他服务的通信
+## 验证
 
-- **接收**: archive-api 通过 MQ 发送的 OCR 任务
-- **发送**: 通过 MQ 向 ocr-worker 分发任务
-- **接收**: ocr-worker 通过 MQ 回传识别结果
+- 接口或消息流变更后，至少验证任务创建、分发与结果回写链路
 
-**全局约定见根目录 CLAUDE.md**
+全局约定见根目录 `CLAUDE.md`。

@@ -1,13 +1,13 @@
 """
 OCR API Pydantic Schemas
 """
-import uuid
 from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, Field
 
 from app.models import (
+    ModelProvider,
     SatisfactionRating,
     SubtaskStatus,
     TaskStatus,
@@ -31,7 +31,7 @@ class OcrReturnFieldCreate(BaseModel):
 class OcrReturnFieldResponse(BaseModel):
     """OCR返回字段响应"""
 
-    id: uuid.UUID
+    id: int
     label: str
     json_key: str
     priority: int
@@ -53,7 +53,7 @@ class TemplateFieldCreate(BaseModel):
 class TemplateFieldResponse(BaseModel):
     """模板字段响应"""
 
-    id: uuid.UUID
+    id: int
     business_field_id: str
     business_field_name: str
     field_type: str
@@ -78,7 +78,7 @@ class TemplateVersionCreate(BaseModel):
 class TemplateVersionResponse(BaseModel):
     """模板版本响应"""
 
-    id: uuid.UUID
+    id: int
     version: str
     change_type: VersionChangeType
     change_description: str | None
@@ -96,6 +96,7 @@ class OcrTemplateCreate(BaseModel):
     archive_type: str = Field(max_length=100)
     description: str | None = None
     model_name: str = Field(default="qwen2-vl", max_length=100)
+    model_provider: ModelProvider = Field(default=ModelProvider.OLLAMA)
     system_prompt: str | None = None
     user_prompt: str | None = None
     output_schema: dict[str, Any] | None = None
@@ -108,6 +109,7 @@ class OcrTemplateUpdate(BaseModel):
     name: str | None = Field(default=None, max_length=255)
     description: str | None = None
     model_name: str | None = Field(default=None, max_length=100)
+    model_provider: ModelProvider | None = None
     system_prompt: str | None = None
     user_prompt: str | None = None
     output_schema: dict[str, Any] | None = None
@@ -117,11 +119,12 @@ class OcrTemplateUpdate(BaseModel):
 class OcrTemplateResponse(BaseModel):
     """OCR模板响应"""
 
-    id: uuid.UUID
+    id: int
     name: str
     archive_type: str
     description: str | None
     model_name: str
+    model_provider: ModelProvider
     status: TemplateStatus
     current_version: int
     created_at: datetime
@@ -145,16 +148,16 @@ class OcrTaskCreate(BaseModel):
 
     task_type: TaskType = TaskType.BATCH
     priority: str = Field(default="NORMAL", pattern="^(HIGH|NORMAL|LOW)$")
-    template_id: uuid.UUID
-    batch_id: uuid.UUID | None = None
-    archive_ids: list[uuid.UUID] | None = None  # 指定档案ID列表，为空则处理整个批次
+    template_id: int
+    batch_id: int | None = None
+    archive_ids: list[int] | None = None  # 指定档案ID列表，为空则处理整个批次
     description: str | None = None
 
 
 class OcrTaskResponse(BaseModel):
     """OCR任务响应"""
 
-    id: uuid.UUID
+    id: int
     task_type: TaskType
     priority: str
     status: TaskStatus
@@ -171,8 +174,8 @@ class OcrTaskResponse(BaseModel):
 class OcrSubtaskResponse(BaseModel):
     """OCR子任务响应"""
 
-    id: uuid.UUID
-    archive_id: uuid.UUID | None
+    id: int
+    archive_id: int | None
     status: SubtaskStatus
     retry_count: int
     error_message: str | None
@@ -186,7 +189,7 @@ class OcrSubtaskResponse(BaseModel):
 class OcrResultResponse(BaseModel):
     """OCR结果响应"""
 
-    id: uuid.UUID
+    id: int
     field_name: str
     field_value: str | None
     confidence: float | None
@@ -205,18 +208,18 @@ class OcrTaskDetailResponse(OcrTaskResponse):
 class TemplateValidationCreate(BaseModel):
     """模板验证创建"""
 
-    template_id: uuid.UUID
-    archive_id: uuid.UUID | None = None
+    template_id: int
+    archive_id: int | None = None
     uploaded_files: list[bytes] | None = None  # 上传的文件内容
 
 
 class TemplateValidationResponse(BaseModel):
     """模板验证响应"""
 
-    id: uuid.UUID
-    template_id: uuid.UUID
-    archive_id: uuid.UUID | None
-    task_id: uuid.UUID | None
+    id: int
+    template_id: int
+    archive_id: int | None
+    task_id: int | None
     status: str
     progress: float
     ocr_result_json: dict[str, Any] | None

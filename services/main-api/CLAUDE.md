@@ -1,53 +1,25 @@
-# Main API 服务
+# Main API
 
-本服务部署于政务云，负责平台认证、RBAC权限管理、非OCR子系统（监控预警、工单、知识库等）。
+负责平台认证、RBAC 与非 OCR 子系统。
 
-## 启动命令
+## 目录锚点
 
-```bash
-# 进入服务目录
-cd services/main-api
+- `app/core/`
+- `app/platform/auth/`
+- `app/platform/rbac/`
+- `app/systems/`
+- `migrations/`
 
-# 安装依赖
-uv sync
+## 本地约束
 
-# 启动开发服务器
-uv run uvicorn app.main:app --reload --port 8000
+- 仅承载平台层与非 OCR 业务，不处理 OCR 任务流转
+- 对外路由主要包含 `/api/v1/auth`、`/api/v1/admin`、`/api/v1/mon`、`/api/v1/wo`、`/api/v1/kb`、`/api/v1/bi`、`/api/v1/hm`、`/api/v1/dp`、`/api/v1/wf`、`/api/v1/tk`
+- 数据库迁移统一由本服务下的 `migrations/` 管理
+- 涉及权限、菜单、认证变更时，同时检查 `docs/05-api/`
 
-# 数据库迁移（仅本服务）
-uv run alembic upgrade head
-uv run alembic revision --autogenerate -m "描述"
+## 验证
 
-# 运行测试
-uv run pytest
-```
+- 运行测试：`uv run pytest`
+- 迁移检查：`uv run alembic upgrade head`
 
-## 关键目录
-
-- `app/core/` - 配置、数据库、Redis、安全模块
-- `app/platform/auth/` - JWT 认证
-- `app/platform/rbac/` - 角色、权限、菜单管理
-- `app/systems/` - 各业务子系统（monitoring/workorder/knowledge 等）
-- `migrations/` - Alembic 数据库迁移（管理全库）
-
-## 与其他服务的通信
-
-- **提供**: REST API 供前端调用
-- **认证**: 验证用户身份并颁发 Token
-- **鉴权**: 校验请求权限
-- **内部**: 不直接与其他后端服务通信（通过前端/API网关）
-
-## API 路由前缀
-
-- `/api/v1/auth` - 认证相关
-- `/api/v1/admin` - 管理员功能
-- `/api/v1/mon` - 监控预警
-- `/api/v1/wo` - 工单管理
-- `/api/v1/kb` - 知识库
-- `/api/v1/bi` - 智能分析
-- `/api/v1/hm` - 主机管理
-- `/api/v1/dp` - 数据处理
-- `/api/v1/wf` - 流程编排
-- `/api/v1/tk` - 效率工具
-
-**全局约定见根目录 CLAUDE.md**
+全局约定见根目录 `CLAUDE.md`。

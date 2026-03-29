@@ -97,6 +97,9 @@ logs/
 .coverage
 .nyc_output
 
+# Claude Code
+.claude/settings.local.json
+
 # Build
 build/
 dist/

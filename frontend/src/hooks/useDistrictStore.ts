@@ -5,14 +5,14 @@
  * @module hooks/useDistrictStore
  */
 
+import { toast } from "sonner"
 import { create } from "zustand"
 import { devtools } from "zustand/middleware"
 import {
-  Rbac权限模块Service,
   type DivisionTreeResponse,
+  Rbac权限模块Service,
   type UserDivisionResponse,
 } from "@/client"
-import { toast } from "sonner"
 
 interface Division {
   id: number

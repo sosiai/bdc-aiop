@@ -50,7 +50,7 @@ class PlatformUser(PlatformUserBase, table=True):
     """
     __tablename__ = "bdc_user"
 
-    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    id: int = Field(default=None, primary_key=True)
     username: str = Field(max_length=50, unique=True, index=True)
     hashed_password: str = Field(max_length=255, description="密码哈希")
     last_login_at: Optional[datetime] = Field(

@@ -90,10 +90,19 @@ export function useOCRRecognition() {
   /** 执行 OCR */
   const executeOcr = useCallback(async () => {
     // 从 store 读取最新状态，避免闭包 stale 值问题
-    const { uploadMode: currentMode, uploadArchiveType: currentArchiveType,
-      selectedArchiveId: currentArchiveId, uploadedFiles: currentFiles } = useTemplateStore.getState()
+    const {
+      uploadMode: currentMode,
+      uploadArchiveType: currentArchiveType,
+      selectedArchiveId: currentArchiveId,
+      uploadedFiles: currentFiles,
+      selectedFieldIds,
+      systemPrompt,
+      userPrompt,
+      templateName,
+    } = useTemplateStore.getState()
 
-    // upload 模式下未选档案类别：自动切换到上传tab并聚焦下拉
+    // ===== 1. 档案类型校验 =====
+    // upload 模式需要档案类别，existing 模式需要从已有档案获取
     if (currentMode === "upload" && !currentArchiveType) {
       setValidationError({
         section: "archive",
@@ -104,8 +113,9 @@ export function useOCRRecognition() {
       return
     }
 
-    // 模式区分校验
+    // ===== 2. 档案文件校验（区分模式） =====
     if (currentMode === "existing") {
+      // 选择已有档案模式
       if (!currentArchiveId) {
         setValidationError({
           section: "archive",
@@ -116,7 +126,7 @@ export function useOCRRecognition() {
         return
       }
     } else {
-      // upload 模式（档案类别已选）
+      // 上传新档案模式
       if (currentFiles.length === 0) {
         setValidationError({
           section: "archive",
@@ -128,6 +138,39 @@ export function useOCRRecognition() {
       }
     }
 
+    // ===== 3. 业务字段校验 =====
+    if (selectedFieldIds.length === 0) {
+      setValidationError({
+        section: "field",
+        message: "请至少选择一个业务字段",
+        targetSelector: "#section-field",
+      })
+      toast.error("请至少选择一个业务字段")
+      return
+    }
+
+    // ===== 4. 系统提示词校验 =====
+    if (!systemPrompt || systemPrompt.trim() === "") {
+      setValidationError({
+        section: "model",
+        message: "系统提示词不能为空",
+        targetSelector: "#section-model",
+      })
+      toast.error("系统提示词不能为空")
+      return
+    }
+
+    // ===== 5. 用户提示词校验 =====
+    if (!userPrompt || userPrompt.trim() === "") {
+      setValidationError({
+        section: "model",
+        message: "用户提示词不能为空",
+        targetSelector: "#section-model",
+      })
+      toast.error("用户提示词不能为空")
+      return
+    }
+
     setProcessState("loading")
     setProgress(0)
     setResult(null)
@@ -136,9 +179,14 @@ export function useOCRRecognition() {
 
     try {
       // 再次从 store 读取最新值（用于实际 API 调用）
-      const { uploadMode: modeForApi, uploadArchiveType: archiveTypeForApi,
-        selectedArchiveId: archiveIdForApi, selectedArchive: archiveForApi,
-        uploadedFiles: filesForUpload, selectedDivisionId } = useTemplateStore.getState()
+      const {
+        uploadMode: modeForApi,
+        uploadArchiveType: archiveTypeForApi,
+        selectedArchiveId: archiveIdForApi,
+        selectedArchive: archiveForApi,
+        uploadedFiles: filesForUpload,
+        selectedDivisionId,
+      } = useTemplateStore.getState()
 
       let finalArchiveId: string | undefined = archiveIdForApi || undefined
 
@@ -155,8 +203,8 @@ export function useOCRRecognition() {
             files: filesForUpload,
           })
           finalArchiveId = String(result.archiveId)
-          store.setUploadedArchiveId(result.archiveId)
-          store.setUploadedPreviewUrls(result.previewUrls)
+          useTemplateStore.getState().setUploadedArchiveId(result.archiveId)
+          useTemplateStore.getState().setUploadedPreviewUrls(result.previewUrls)
         } catch (uploadError) {
           console.error("文件上传失败:", uploadError)
           toast.error("文件上传失败，请重试")
@@ -262,7 +310,10 @@ export function useOCRRecognition() {
             } else if (validation.status === "failed") {
               setProcessState("error")
               setCurrentStep("OCR 处理失败")
-              setValidationError({ section: "result", message: "OCR 处理失败，请重试" })
+              setValidationError({
+                section: "result",
+                message: "OCR 处理失败，请重试",
+              })
               toast.error("OCR 处理失败，请重试")
             }
           }
@@ -284,21 +335,16 @@ export function useOCRRecognition() {
     } catch (error) {
       console.error("OCR 执行失败:", error)
       setProcessState("idle")
-      setValidationError({ section: "archive", message: "OCR 执行失败，请重试" })
+      setValidationError({
+        section: "archive",
+        message: "OCR 执行失败，请重试",
+      })
       toast.error("OCR 执行失败，请重试")
     }
   }, [
-    selectedArchiveId,
-    uploadedFiles,
     buildOutputSchema,
     currentTemplateId,
-    templateName,
-    systemPrompt,
-    userPrompt,
     ocrModel,
-    uploadMode,
-    uploadArchiveType,
-    selectedArchive,
     processState,
     clearPolling,
     setProcessState,

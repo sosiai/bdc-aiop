@@ -1,7 +1,6 @@
 """
 OCR API CRUD Operations
 """
-import uuid
 from datetime import datetime, timezone
 from typing import Any
 
@@ -90,7 +89,7 @@ async def create_template(
 
 async def get_template(
     session: AsyncSession,
-    template_id: uuid.UUID,
+    template_id: int,
 ) -> OcrTemplate | None:
     """获取模板详情"""
     result = await session.execute(
@@ -133,7 +132,7 @@ async def get_templates(
 
 async def update_template(
     session: AsyncSession,
-    template_id: uuid.UUID,
+    template_id: int,
     template_update: dict[str, Any],
 ) -> OcrTemplate | None:
     """更新模板"""
@@ -156,17 +155,39 @@ async def update_template(
             version_data = template_update["version"]
             change_type = version_data.get("change_type", VersionChangeType.MINOR)
 
-        # 更新模板版本号
-        new_version_num = template.current_version + 1
-        if change_type == VersionChangeType.MAJOR:
-            new_version_str = f"{new_version_num}.0.0"
-        elif change_type == VersionChangeType.MINOR:
-            parts = template.current_version.split(".")
-            new_version_str = f"{parts[0]}.{int(parts[1]) + 1}.0"
-        else:
-            parts = template.current_version.split(".")
-            new_version_str = f"{parts[0]}.{parts[1]}.{int(parts[2]) + 1}"
+        # 获取当前正式版本的版本字符串
+        result = await session.execute(
+            model_select(TemplateVersion).where(
+                TemplateVersion.template_id == template_id,
+                TemplateVersion.is_active == True,
+            ).order_by(TemplateVersion.created_at.desc())
+        )
+        current_version_str = result.scalars().first()
 
+        # 解析当前版本字符串，默认为 "1.0.0"
+        if current_version_str:
+            try:
+                parts = current_version_str.version.split(".")
+                major = int(parts[0])
+                minor = int(parts[1])
+                patch = int(parts[2])
+            except (AttributeError, IndexError, ValueError):
+                major, minor, patch = 1, 0, 0
+        else:
+            major, minor, patch = 1, 0, 0
+
+        # 根据变更类型更新版本号
+        if change_type == VersionChangeType.MAJOR:
+            major = template.current_version + 1
+            minor, patch = 0, 0
+        elif change_type == VersionChangeType.MINOR:
+            minor += 1
+            patch = 0
+        else:  # PATCH
+            patch += 1
+
+        new_version_str = f"{major}.{minor}.{patch}"
+        new_version_num = template.current_version + 1
         template.current_version = new_version_num
 
         version = TemplateVersion(
@@ -189,7 +210,7 @@ async def update_template(
 
 async def delete_template(
     session: AsyncSession,
-    template_id: uuid.UUID,
+    template_id: int,
 ) -> bool:
     """删除模板（软删除）"""
     template = await get_template(session, template_id)
@@ -204,7 +225,7 @@ async def delete_template(
 
 async def publish_template(
     session: AsyncSession,
-    template_id: uuid.UUID,
+    template_id: int,
 ) -> OcrTemplate | None:
     """发布模板"""
     template = await get_template(session, template_id)
@@ -244,7 +265,7 @@ async def publish_template(
 
 async def get_template_versions(
     session: AsyncSession,
-    template_id: uuid.UUID,
+    template_id: int,
 ) -> list[TemplateVersion]:
     """获取模板的所有版本"""
     result = await session.execute(
@@ -257,7 +278,7 @@ async def get_template_versions(
 
 async def get_template_version_fields(
     session: AsyncSession,
-    version_id: uuid.UUID,
+    version_id: int,
 ) -> list[TemplateField]:
     """获取版本的字段配置"""
     result = await session.execute(
@@ -284,7 +305,7 @@ async def create_ocr_task(
 
 async def get_ocr_task(
     session: AsyncSession,
-    task_id: uuid.UUID,
+    task_id: int,
 ) -> OcrTask | None:
     """获取 OCR 任务"""
     result = await session.execute(
@@ -325,7 +346,7 @@ async def get_ocr_tasks(
 
 async def update_ocr_task_progress(
     session: AsyncSession,
-    task_id: uuid.UUID,
+    task_id: int,
 ) -> OcrTask | None:
     """更新任务进度"""
     task = await get_ocr_task(session, task_id)
@@ -372,7 +393,7 @@ async def create_ocr_subtask(
 
 async def get_subtask(
     session: AsyncSession,
-    subtask_id: uuid.UUID,
+    subtask_id: int,
 ) -> OcrSubtask | None:
     """获取子任务"""
     result = await session.execute(
@@ -383,7 +404,7 @@ async def get_subtask(
 
 async def update_subtask_result(
     session: AsyncSession,
-    subtask_id: uuid.UUID,
+    subtask_id: int,
     results: list[dict[str, Any]],
 ) -> OcrSubtask | None:
     """更新子任务结果"""
@@ -436,7 +457,7 @@ async def create_template_validation(
 
 async def get_template_validation(
     session: AsyncSession,
-    validation_id: uuid.UUID,
+    validation_id: int,
 ) -> TemplateValidation | None:
     """获取模板验证记录"""
     result = await session.execute(
@@ -450,7 +471,7 @@ async def get_template_validation(
 
 async def update_template_validation_result(
     session: AsyncSession,
-    validation_id: uuid.UUID,
+    validation_id: int,
     result_json: dict[str, Any],
     status: str = "success",
 ) -> TemplateValidation | None:
@@ -469,7 +490,7 @@ async def update_template_validation_result(
 
 async def update_validation_satisfaction(
     session: AsyncSession,
-    validation_id: uuid.UUID,
+    validation_id: int,
     rating: str,
     feedback: str | None,
 ) -> TemplateValidation | None:

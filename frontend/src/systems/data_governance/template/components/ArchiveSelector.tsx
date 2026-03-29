@@ -200,8 +200,14 @@ export function ArchiveSelector({
                 value={selectedBatchId || "all"}
                 onValueChange={(v) => onSetBatchId(v === "all" ? "" : v)}
               >
-                <SelectTrigger className="flex-1 text-xs">
-                  <SelectValue placeholder="档案批次..." />
+                <SelectTrigger
+                  className={`flex-1 text-xs ${
+                    !selectedBatchId
+                      ? "border-red-300 dark:border-red-500/50"
+                      : ""
+                  }`}
+                >
+                  <SelectValue placeholder="档案批次 *" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">全部批次</SelectItem>
@@ -217,8 +223,14 @@ export function ArchiveSelector({
                 value={selectedArchiveType || "all"}
                 onValueChange={(v) => onSetArchiveType(v === "all" ? "" : v)}
               >
-                <SelectTrigger className="flex-1 text-xs">
-                  <SelectValue placeholder="档案类别..." />
+                <SelectTrigger
+                  className={`flex-1 text-xs ${
+                    !selectedArchiveType
+                      ? "border-red-300 dark:border-red-500/50"
+                      : ""
+                  }`}
+                >
+                  <SelectValue placeholder="档案类别 *" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">全部类别</SelectItem>

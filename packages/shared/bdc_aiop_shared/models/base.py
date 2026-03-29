@@ -1,13 +1,12 @@
 """共享基础模型
 
 跨服务共享的 SQLModel 基类，包含：
-- UUID 主键
+- 自增整型主键
 - 软删除字段 (is_deleted, deleted_at)
 - UTC 时间戳 (created_at, updated_at)
 """
 
-import uuid
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import DateTime
@@ -60,15 +59,14 @@ class BaseModel(SQLModel):
     """共享基础模型
 
     包含：
-    - UUID 主键（自动生成）
+    - 自增整型主键
     - 时间戳混入
     - 软删除混入
 
     所有跨服务共享的模型应继承此基类
     """
 
-    id: uuid.UUID = Field(
-        default_factory=uuid.uuid4,
+    id: int | None = Field(
+        default=None,
         primary_key=True,
     )
-

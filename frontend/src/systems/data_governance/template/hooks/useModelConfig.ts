@@ -6,7 +6,7 @@
  */
 
 import { useCallback } from "react"
-import { BUSINESS_FIELDS, useTemplateStore } from "../stores/templateStore"
+import { useTemplateStore } from "../stores/templateStore"
 import {
   generateSystemPrompt,
   generateUserPrompt,
@@ -51,13 +51,14 @@ export function useModelConfig() {
     systemPrompt,
     userPrompt,
     selectedFieldIds,
+    businessFields,
     setOcrModel,
     setSystemPrompt,
     setUserPrompt,
   } = store
 
-  /** 当前选中的字段 */
-  const selectedFields = BUSINESS_FIELDS.filter((f) =>
+  /** 当前选中的字段 - 使用 store 中的 businessFields */
+  const selectedFields = businessFields.filter((f) =>
     selectedFieldIds.includes(f.id),
   )
 

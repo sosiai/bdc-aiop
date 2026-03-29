@@ -66,7 +66,7 @@ POST /archives/upload
 
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
-| file | File | Yes | 档案文件（jpg/png/pdf，最大2MB） |
+| file | File | Yes | 档案文件（jpg/png/pdf，最大20MB） |
 | archiveTypeId | string | Yes | 档案类别ID |
 
 **Response** (201 Created):

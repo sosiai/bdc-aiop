@@ -343,7 +343,7 @@ class ConflictSelectReason(str, Enum):
 | 模板版本管理 | 新增 `bdc_template_version` 表，支持版本回滚、列表查询、编辑查看 | 已确认 |
 | 档案类型优先级 | 新增 `bdc_archive_type.priority` + `bdc_template_field.archive_type_priority`，界面增加优先级配置图标 | 已确认 |
 | BBox坐标系统 | 采用**相对坐标(0-1)**，格式 `{"x": 0.15, "y": 0.25, "width": 0.30, "height": 0.10, "page": 1}` | 已确认 |
-| UUID主键 | 业务表使用 BIGINT，配置表可用 BIGINT 自增 | 已确认 |
+| 表主键类型 | 所有业务表与配置表主键统一使用 BIGINT 自增，禁止使用 UUID 作为主键 | 已确认 |
 | 满意度数据 | 新增 `bdc_template_validation` 表存储 | 已确认 |
 
 ### 5.2 BBox坐标系统详细设计

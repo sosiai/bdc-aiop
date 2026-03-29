@@ -1,7 +1,6 @@
 """
 API 依赖注入
 """
-import uuid
 from typing import Annotated, AsyncGenerator
 
 from fastapi import Depends, Header, HTTPException, status

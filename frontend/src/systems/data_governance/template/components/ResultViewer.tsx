@@ -36,6 +36,8 @@ export interface ResultViewerProps {
   estimatedTime?: number
   /** OCR 结果 */
   result: OcrResult | null
+  /** 当前高亮的标注ID（点击图片标注时设置） */
+  highlightedAnnotationId?: string | null
   /** 满意度评分 */
   satisfactionRating?: "satisfied" | "neutral" | "unsatisfied"
   /** 满意度反馈 */
@@ -61,6 +63,7 @@ export function ResultViewer({
   currentStep = "正在处理...",
   estimatedTime,
   result,
+  highlightedAnnotationId,
   satisfactionRating,
   satisfactionFeedback = "",
   onExecute,
@@ -156,7 +159,14 @@ export function ResultViewer({
                     </TableHeader>
                     <TableBody>
                       {result.fields.map((field, index) => (
-                        <TableRow key={index}>
+                        <TableRow
+                          key={index}
+                          className={
+                            highlightedAnnotationId === field.name
+                              ? "bg-yellow-100 dark:bg-yellow-900/30 transition-colors"
+                              : ""
+                          }
+                        >
                           <TableCell className="text-xs font-medium">
                             {field.name}
                           </TableCell>

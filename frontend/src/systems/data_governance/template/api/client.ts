@@ -97,10 +97,10 @@ export const archiveApi = {
     batch_id?: number
     datasource?: string
   }): Promise<{ id: number; business_id: string }> {
-    const { data } = await archiveApiClient.post<{ id: number; business_id: string }>(
-      `${ARCHIVE_API_BASE}`,
-      params,
-    )
+    const { data } = await archiveApiClient.post<{
+      id: number
+      business_id: string
+    }>(`${ARCHIVE_API_BASE}`, params)
     return data
   },
 

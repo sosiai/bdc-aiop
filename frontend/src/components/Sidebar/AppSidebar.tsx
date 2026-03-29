@@ -2,15 +2,11 @@ import { Link as RouterLink, useRouterState } from "@tanstack/react-router"
 import {
   ChevronDown,
   ChevronRight,
-  FileText,
-  Home,
-  Layers,
+  LucideIcon,
   Menu,
-  Settings,
-  Shield,
-  Users,
 } from "lucide-react"
-import { useState } from "react"
+import { Suspense, useState } from "react"
+import { useSuspenseQuery } from "@tanstack/react-query"
 
 import { SidebarAppearance } from "@/components/Common/Appearance"
 import { Logo } from "@/components/Common/Logo"
@@ -27,38 +23,325 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar"
+import { Skeleton } from "@/components/ui/skeleton"
+import { cn } from "@/lib/utils"
+import { 菜单管理模块Service, type MenuTreeResponse } from "@/client"
 import useAuth from "@/hooks/useAuth"
-import { type Item, Main } from "./Main"
 import { User } from "./User"
 
-const baseItems: Item[] = [{ icon: Home, title: "首页", path: "/" }]
+// Lucide icon components
+import { Home, Users, Shield, Layers, FileText, Settings } from "lucide-react"
 
-const dataGovernanceItems: Item[] = [
-  { icon: Layers, title: "模板管理", path: "/data-governance/template" },
-  { icon: FileText, title: "档案管理", path: "/data-governance/archive" },
-]
+// Icon name to LucideIcon mapping (from API)
+const iconMap: Record<string, LucideIcon> = {
+  Home: Home,
+  Users: Users,
+  Shield: Shield,
+  Menu: Menu,
+  Layers: Layers,
+  FileText: FileText,
+  Settings: Settings,
+}
 
-const systemAdminItems: Item[] = [
-  { icon: Users, title: "用户管理", path: "/admin" },
-  { icon: Shield, title: "角色管理", path: "/admin/roles" },
-  { icon: Menu, title: "菜单管理", path: "/admin/menus" },
-]
+const DefaultIcon: LucideIcon = Menu
 
-export function AppSidebar() {
-  const { user: currentUser } = useAuth()
+function getIcon(iconName?: string | null): LucideIcon {
+  if (!iconName) return DefaultIcon
+  return iconMap[iconName] || DefaultIcon
+}
+
+// Query options for fetching menu tree
+function getMenuTreeQueryOptions() {
+  return {
+    queryFn: () => 菜单管理模块Service.getMenuTree(),
+    queryKey: ["menu-tree"],
+  }
+}
+
+// Menu item type for sidebar
+interface SidebarItem {
+  id: number
+  icon: LucideIcon
+  title: string
+  path: string
+  children?: SidebarItem[]
+}
+
+// Convert API menu tree to sidebar items
+// API already returns nested tree structure with children populated
+// Recursively sort both top-level and children by order_num
+function convertMenuToItems(menus: MenuTreeResponse[]): SidebarItem[] {
+  return menus
+    .filter((menu) => menu.is_visible && menu.menu_type !== "button")
+    .sort((a, b) => a.order_num - b.order_num) // Sort by order_num ascending
+    .map((menu) => ({
+      id: menu.id,
+      icon: getIcon(menu.icon),
+      title: menu.name,
+      path: menu.path || "#",
+      children: menu.children && menu.children.length > 0
+        ? convertMenuToItems(menu.children) // Recursively sort children
+        : undefined,
+    }))
+}
+
+// Check if path matches current route - uses exact match for menu items
+function isPathActive(currentPath: string, targetPath: string): boolean {
+  if (!targetPath || targetPath === "#") return false
+  return currentPath === targetPath
+}
+
+// Check if a group's child is active (for group highlighting)
+function isGroupActive(currentPath: string, groupPath: string): boolean {
+  if (!groupPath || groupPath === "#" || groupPath === "/") return false
+  return currentPath === groupPath || currentPath.startsWith(`${groupPath}/`)
+}
+
+// Single menu item button
+function MenuItemButton({
+  item,
+  isActive,
+  onClick,
+}: {
+  item: SidebarItem
+  isActive: boolean
+  onClick?: () => void
+}) {
   const { isMobile, setOpenMobile } = useSidebar()
-  const router = useRouterState()
-  const currentPath = router.location.pathname
-  const [isDataGovOpen, setIsDataGovOpen] = useState(true)
-  const [isSystemAdminOpen, setIsSystemAdminOpen] = useState(true)
 
-  const items = currentUser?.is_superuser ? [...baseItems] : baseItems
+  const handleClick = () => {
+    if (isMobile) {
+      setOpenMobile(false)
+    }
+    onClick?.()
+  }
 
-  const handleMenuClick = () => {
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        isActive={isActive}
+        tooltip={item.title}
+        onClick={handleClick}
+        className={cn(
+          isActive
+            ? "!bg-primary !text-primary-foreground !font-semibold"
+            : "hover:!bg-muted/50"
+        )}
+        asChild
+      >
+        <RouterLink to={item.path}>
+          <item.icon />
+          <span>{item.title}</span>
+        </RouterLink>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  )
+}
+
+// Collapsible menu group
+function MenuGroup({
+  group,
+  isOpen,
+  onToggle,
+  currentPath,
+}: {
+  group: SidebarItem
+  isOpen: boolean
+  onToggle: () => void
+  currentPath: string
+}) {
+  const { isMobile, setOpenMobile } = useSidebar()
+
+  // Check if any child is active - use exact match only for menu items
+  const hasActiveChild = group.children?.some(
+    (child) => isPathActive(currentPath, child.path)
+  ) ?? false
+
+  // Group label highlights if any child is active (using group path for prefix match)
+  const isGroupLabelActive = hasActiveChild || isGroupActive(currentPath, group.path)
+
+  const GroupIcon = group.icon || group.children?.[0]?.icon || DefaultIcon
+
+  const handleGroupClick = () => {
+    onToggle()
     if (isMobile) {
       setOpenMobile(false)
     }
   }
+
+  return (
+    <SidebarGroup>
+      {/* Group label - clickable to toggle */}
+      <SidebarGroupLabel
+        className={cn(
+          "flex items-center gap-2 text-sm cursor-pointer rounded-md transition-colors",
+          "hover:bg-muted/50",
+          isGroupLabelActive && "bg-primary/20 text-primary font-semibold"
+        )}
+        onClick={handleGroupClick}
+      >
+        <GroupIcon className="h-4 w-4 shrink-0" />
+        <span className="flex-1 truncate">{group.title}</span>
+        <ChevronDown
+          className={cn(
+            "h-3 w-3 shrink-0 transition-transform duration-200",
+            !isOpen && "rotate-[-90deg]"
+          )}
+        />
+      </SidebarGroupLabel>
+
+      {/* Group content - collapsible */}
+      <SidebarGroupContent className={cn(!isOpen && "hidden")}>
+        <SidebarMenu>
+          {group.children?.map((child) => {
+            const childActive = isPathActive(currentPath, child.path)
+
+            if (child.children && child.children.length > 0) {
+              // Nested group
+              return (
+                <MenuGroup
+                  key={child.id}
+                  group={child}
+                  isOpen={isOpen}
+                  onToggle={onToggle}
+                  currentPath={currentPath}
+                />
+              )
+            }
+
+            return (
+              <MenuItemButton
+                key={child.id}
+                item={child}
+                isActive={childActive}
+              />
+            )
+          })}
+        </SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
+  )
+}
+
+// Standalone menu item (no children)
+function StandaloneMenuItem({
+  item,
+  currentPath,
+}: {
+  item: SidebarItem
+  currentPath: string
+}) {
+  const isActive = isPathActive(currentPath, item.path)
+
+  return (
+    <SidebarGroup>
+      <SidebarMenu>
+        <MenuItemButton item={item} isActive={isActive} />
+      </SidebarMenu>
+    </SidebarGroup>
+  )
+}
+
+// All menu groups and standalone items rendered in correct order
+function MenuGroups({
+  items,
+  currentPath,
+}: {
+  items: SidebarItem[]
+  currentPath: string
+}) {
+  // Track which groups are expanded
+  const [openGroups, setOpenGroups] = useState<Set<number>>(() => {
+    // Initially open groups that contain active items
+    const initial = new Set<number>()
+    items.forEach((item) => {
+      if (item.children?.some((child) => isPathActive(currentPath, child.path))) {
+        initial.add(item.id)
+      }
+    })
+    // If no active items, open first group
+    if (initial.size === 0 && items.length > 0) {
+      initial.add(items[0].id)
+    }
+    return initial
+  })
+
+  const toggleGroup = (groupId: number) => {
+    setOpenGroups((prev) => {
+      const next = new Set(prev)
+      if (next.has(groupId)) {
+        next.delete(groupId)
+      } else {
+        next.add(groupId)
+      }
+      return next
+    })
+  }
+
+  // Render items in order (both groups with children and standalone items)
+  return (
+    <>
+      {items.map((item) => {
+        if (item.children && item.children.length > 0) {
+          // Render as collapsible group
+          return (
+            <MenuGroup
+              key={item.id}
+              group={item}
+              isOpen={openGroups.has(item.id)}
+              onToggle={() => toggleGroup(item.id)}
+              currentPath={currentPath}
+            />
+          )
+        } else {
+          // Render as standalone item
+          return (
+            <StandaloneMenuItem
+              key={item.id}
+              item={item}
+              currentPath={currentPath}
+            />
+          )
+        }
+      })}
+    </>
+  )
+}
+
+function AppSidebarContent() {
+  const { data: menuTree } = useSuspenseQuery(getMenuTreeQueryOptions())
+  const menus = menuTree || []
+  const router = useRouterState()
+  const currentPath = router.location.pathname
+
+  // Convert API response to sidebar items (flatten the tree structure)
+  const sidebarItems = convertMenuToItems(menus)
+
+  return <MenuGroups items={sidebarItems} currentPath={currentPath} />
+}
+
+// Loading skeleton for menu items
+function MenuSkeleton() {
+  return (
+    <SidebarGroup>
+      <SidebarGroupContent>
+        <SidebarMenu>
+          {[1, 2, 3, 4, 5].map((i) => (
+            <SidebarMenuItem key={i}>
+              <SidebarMenuButton disabled>
+                <Skeleton className="h-4 w-4 mr-2" />
+                <Skeleton className="h-4 w-20" />
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          ))}
+        </SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
+  )
+}
+
+export function AppSidebar() {
+  const { user: currentUser } = useAuth()
 
   return (
     <Sidebar collapsible="icon">
@@ -66,85 +349,9 @@ export function AppSidebar() {
         <Logo variant="responsive" />
       </SidebarHeader>
       <SidebarContent>
-        <Main items={items} />
-
-        {/* 系统管理菜单组 - 仅超级管理员可见 */}
-        {currentUser?.is_superuser && (
-          <SidebarGroup>
-            <SidebarGroupLabel
-              className="flex items-center gap-1 text-sm cursor-pointer"
-              onClick={() => setIsSystemAdminOpen(!isSystemAdminOpen)}
-            >
-              <Settings className="h-4 w-4" />
-              <span>系统管理</span>
-              {isSystemAdminOpen ? (
-                <ChevronDown className="h-3 w-3 ml-auto group-data-[collapsible=icon]:hidden" />
-              ) : (
-                <ChevronRight className="h-3 w-3 ml-auto group-data-[collapsible=icon]:hidden" />
-              )}
-            </SidebarGroupLabel>
-            <SidebarGroupContent className={isSystemAdminOpen ? "" : "hidden"}>
-              <SidebarMenu>
-                {systemAdminItems.map((item) => {
-                  const isActive =
-                    currentPath === item.path ||
-                    currentPath.startsWith(`${item.path}/`)
-                  return (
-                    <SidebarMenuItem key={item.title}>
-                      <SidebarMenuButton
-                        tooltip={item.title}
-                        isActive={isActive}
-                        asChild
-                      >
-                        <RouterLink to={item.path} onClick={handleMenuClick}>
-                          <item.icon />
-                          <span>{item.title}</span>
-                        </RouterLink>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  )
-                })}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        )}
-
-        {/* 业务治理菜单组 */}
-        <SidebarGroup>
-          <SidebarGroupLabel
-            className="flex items-center gap-1 text-sm cursor-pointer"
-            onClick={() => setIsDataGovOpen(!isDataGovOpen)}
-          >
-            <Layers className="h-4 w-4" />
-            <span>业务治理</span>
-            {isDataGovOpen ? (
-              <ChevronDown className="h-3 w-3 ml-auto group-data-[collapsible=icon]:hidden" />
-            ) : (
-              <ChevronRight className="h-3 w-3 ml-auto group-data-[collapsible=icon]:hidden" />
-            )}
-          </SidebarGroupLabel>
-          <SidebarGroupContent className={isDataGovOpen ? "" : "hidden"}>
-            <SidebarMenu>
-              {dataGovernanceItems.map((item) => {
-                const isActive = currentPath === item.path
-                return (
-                  <SidebarMenuItem key={item.title}>
-                    <SidebarMenuButton
-                      tooltip={item.title}
-                      isActive={isActive}
-                      asChild
-                    >
-                      <RouterLink to={item.path} onClick={handleMenuClick}>
-                        <item.icon />
-                        <span>{item.title}</span>
-                      </RouterLink>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                )
-              })}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+        <Suspense fallback={<MenuSkeleton />}>
+          <AppSidebarContent />
+        </Suspense>
       </SidebarContent>
       <SidebarFooter>
         <SidebarAppearance />

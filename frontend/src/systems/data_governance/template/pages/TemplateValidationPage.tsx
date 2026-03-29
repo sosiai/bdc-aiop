@@ -71,12 +71,14 @@ export function TemplateValidationPage() {
     zoom,
     rotation,
     showAnnotations,
+    highlightedAnnotationId,
     archiveFiles,
     uploadedPreviewUrls,
     setPreviewPage,
     setZoom,
     setRotation,
     setShowAnnotations,
+    setHighlightedAnnotationId,
     setArchiveFiles,
     setUploadedPreviewUrls,
     // Template
@@ -200,10 +202,15 @@ export function TemplateValidationPage() {
     setTemplateName,
   ])
 
-  // ===== 编辑模式：加载已有模板数据 =====
+  // ===== 编辑/新建模式初始化 =====
   useEffect(() => {
     if (templateId) {
+      // 编辑模式：加载已有模板数据
       loadTemplate(templateId)
+    } else {
+      // 新建模式：重置所有状态
+      // 使用 getState() 避免 store 引用作为依赖项导致无限循环
+      useTemplateStore.getState().resetAll()
     }
   }, [templateId, loadTemplate])
 
@@ -426,6 +433,7 @@ export function TemplateValidationPage() {
                   currentStep={currentStep}
                   estimatedTime={estimatedTime}
                   result={result}
+                  highlightedAnnotationId={highlightedAnnotationId}
                   satisfactionRating={store.satisfactionRating}
                   satisfactionFeedback={store.satisfactionFeedback}
                   onExecute={executeOcr}
@@ -466,18 +474,26 @@ export function TemplateValidationPage() {
           {/* 上方：图片预览 */}
           <Card className="flex-1 overflow-hidden">
             <ImagePreview
-              imageUrl={uploadedPreviewUrls[previewPage - 1] || undefined}
+              imageUrls={uploadedPreviewUrls}
               currentPage={previewPage}
               totalPages={previewTotalPages}
               zoom={zoom}
               rotation={rotation}
               showAnnotations={showAnnotations}
-              annotations={[]}
+              annotations={result?.fields.map((f) => ({
+                id: f.name,
+                label: f.name,
+                confidence: f.confidence,
+                bbox: { x: 0, y: 0, width: 0, height: 0, page: 1 },
+              })) ?? []}
+              archiveFiles={archiveFiles}
               onPrevPage={() => setPreviewPage(previewPage - 1)}
               onNextPage={() => setPreviewPage(previewPage + 1)}
+              onGoToPage={setPreviewPage}
               onZoom={setZoom}
               onRotate={() => setRotation((rotation + 90) % 360)}
               onToggleAnnotations={() => setShowAnnotations(!showAnnotations)}
+              onAnnotationClick={(id) => setHighlightedAnnotationId(id)}
             />
           </Card>
 

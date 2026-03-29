@@ -135,7 +135,10 @@ export function FieldConfiguration({
                     <div
                       key={field.id}
                       className="flex items-center space-x-2 p-2 hover:bg-slate-50 dark:hover:bg-slate-700 rounded cursor-pointer"
-                      onClick={() => onToggleField(field.id)}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        onToggleField(field.id)
+                      }}
                     >
                       <Checkbox
                         checked={selectedFieldIds.includes(field.id)}

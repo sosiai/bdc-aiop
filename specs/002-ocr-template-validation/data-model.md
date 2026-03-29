@@ -262,7 +262,7 @@ interface TemplateValidationState {
 ### Archive Upload Validation
 
 - 文件类型: jpg, png, pdf
-- 文件大小: 最大2MB
+- 文件大小: 最大20MB
 - `archiveTypeId`: 上传时必填
 
 ---

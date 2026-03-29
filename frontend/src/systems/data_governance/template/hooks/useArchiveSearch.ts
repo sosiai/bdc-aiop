@@ -5,7 +5,7 @@
  * @module systems/data_governance/template/hooks/useArchiveSearch
  */
 
-import { useCallback, useEffect } from "react"
+import { useCallback, useEffect, useRef } from "react"
 import { archiveApi } from "../api"
 import { useTemplateStore } from "../stores/templateStore"
 import type { Archive, ArchiveBatch } from "../types"
@@ -60,7 +60,6 @@ export function useArchiveSearch() {
     selectedBatchId,
     selectedArchiveType,
     archiveKeyword,
-    archivePage,
     loadingBatches,
     loadingArchives,
     setArchiveBatches,
@@ -155,9 +154,31 @@ export function useArchiveSearch() {
   // 批次变化时自动加载档案
   useEffect(() => {
     if (selectedBatchId && uploadMode === "existing") {
-      loadArchives(1)
+      // 直接调用，避免 useCallback 循环依赖问题
+      const load = async () => {
+        const store = useTemplateStore.getState()
+        store.setLoadingArchives(true)
+        try {
+          const response = await archiveApi.listArchives({
+            page: 1,
+            page_size: 20,
+            batch_id: selectedBatchId ? Number(selectedBatchId) : undefined,
+            archive_type: selectedArchiveType || undefined,
+          })
+          store.setArchives(response.items.map(convertArchive))
+          store.setArchivePage(1)
+          store.setArchiveTotal(response.total)
+          store.setArchiveTotalPages(response.total_pages)
+        } catch (error) {
+          console.error("加载档案失败:", error)
+        } finally {
+          store.setLoadingArchives(false)
+        }
+      }
+      load()
     }
-  }, [selectedBatchId, uploadMode, loadArchives])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedBatchId, uploadMode, selectedArchiveType])
 
   return {
     loadBatches,

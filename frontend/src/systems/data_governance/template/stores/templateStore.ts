@@ -6,7 +6,6 @@
  */
 
 import { create } from "zustand"
-import { devtools } from "zustand/middleware"
 import type {
   Archive,
   ArchiveBatch,
@@ -41,6 +40,8 @@ interface ArchiveState {
   loadingArchives: boolean
   /** 上传模式下的档案ID（创建档案后设置） */
   uploadedArchiveId: number | null
+  /** 档案类型名称到 code 的映射 */
+  archiveTypeNameToCode: Record<string, string>
 }
 
 /** 字段配置状态 */
@@ -76,6 +77,7 @@ interface PreviewState {
   zoom: number
   rotation: number
   showAnnotations: boolean
+  highlightedAnnotationId: string | null
   archiveFiles: {
     id: number
     file_path?: string
@@ -119,7 +121,11 @@ interface UIState {
 interface SystemDataState {
   businessFields: BusinessField[]
   archiveTypes: string[]
-  ocrModels: Array<{ id: string; name: string; provider: "internal" | "ollama" | "custom" }>
+  ocrModels: Array<{
+    id: string
+    name: string
+    provider: "internal" | "ollama" | "custom"
+  }>
   loadingBusinessFields: boolean
   loadingArchiveTypes: boolean
   loadingOcrModels: boolean
@@ -160,11 +166,13 @@ export interface TemplateStore
   setLoadingBatches: (loading: boolean) => void
   setLoadingArchives: (loading: boolean) => void
   setUploadedArchiveId: (id: number | null) => void
+  setArchiveTypeNameToCode: (map: Record<string, string>) => void
   resetArchiveSearch: () => void
   loadArchives: (page?: number) => Promise<void>
 
   // ===== 字段 Actions =====
   toggleFieldSelection: (fieldId: string) => void
+  setSelectedFieldIds: (ids: string[]) => void
   setFieldMappings: (mappings: Record<string, OcrReturnField[]>) => void
   addMapping: (fieldId: string) => void
   removeMapping: (fieldId: string, mappingId: string) => void
@@ -204,6 +212,7 @@ export interface TemplateStore
   setZoom: (zoom: number) => void
   setRotation: (rotation: number) => void
   setShowAnnotations: (show: boolean) => void
+  setHighlightedAnnotationId: (id: string | null) => void
   setArchiveFiles: (
     files: {
       id: number
@@ -240,7 +249,13 @@ export interface TemplateStore
   // ===== 主数据 Actions =====
   setBusinessFields: (fields: BusinessField[]) => void
   setArchiveTypes: (types: string[]) => void
-  setOcrModels: (models: Array<{ id: string; name: string; provider: "internal" | "ollama" | "custom" }>) => void
+  setOcrModels: (
+    models: Array<{
+      id: string
+      name: string
+      provider: "internal" | "ollama" | "custom"
+    }>,
+  ) => void
   setLoadingBusinessFields: (loading: boolean) => void
   setLoadingArchiveTypes: (loading: boolean) => void
   setLoadingOcrModels: (loading: boolean) => void
@@ -251,7 +266,7 @@ export interface TemplateStore
 }
 
 /** 创建默认字段映射 */
-function createDefaultMappings(
+function _createDefaultMappings(
   fields: BusinessField[],
 ): Record<string, OcrReturnField[]> {
   return fields.reduce<Record<string, OcrReturnField[]>>((acc, field) => {
@@ -294,12 +309,14 @@ const initialArchiveState: ArchiveState = {
   loadingBatches: false,
   loadingArchives: false,
   uploadedArchiveId: null,
+  archiveTypeNameToCode: {},
 }
 
 const initialFieldState: FieldState = {
-  selectedFieldIds: BUSINESS_FIELDS.slice(0, 3).map((f) => f.id),
-  fieldMappings: createDefaultMappings(BUSINESS_FIELDS),
-  expandedFieldIds: new Set(BUSINESS_FIELDS.map((f) => f.id)),
+  // 初始为空，等 useSystemData 加载业务字段后再设置默认值
+  selectedFieldIds: [],
+  fieldMappings: {},
+  expandedFieldIds: new Set(),
 }
 
 const initialModelState: ModelState = {
@@ -325,12 +342,13 @@ const initialPreviewState: PreviewState = {
   zoom: 1,
   rotation: 0,
   showAnnotations: true,
+  highlightedAnnotationId: null,
   archiveFiles: [],
   uploadedPreviewUrls: [],
 }
 
 const initialTemplateState: TemplateState = {
-  templateName: "买卖合同 OCR 模板 v1.0",
+  templateName: "",
   templateStatus: "draft",
   changeDescription: "",
   currentTemplateId: null,
@@ -359,8 +377,7 @@ const initialSystemDataState: SystemDataState = {
 }
 
 export const useTemplateStore = create<TemplateStore>()(
-  devtools(
-    (set, get) => ({
+  (set, get) => ({
       // ===== 初始状态 =====
       ...initialArchiveState,
       ...initialFieldState,
@@ -415,6 +432,7 @@ export const useTemplateStore = create<TemplateStore>()(
       setLoadingBatches: (loading) => set({ loadingBatches: loading }),
       setLoadingArchives: (loading) => set({ loadingArchives: loading }),
       setUploadedArchiveId: (id) => set({ uploadedArchiveId: id }),
+      setArchiveTypeNameToCode: (map) => set({ archiveTypeNameToCode: map }),
 
       resetArchiveSearch: () =>
         set({
@@ -443,11 +461,13 @@ export const useTemplateStore = create<TemplateStore>()(
           return { selectedFieldIds: newIds }
         }),
 
+      setSelectedFieldIds: (ids) => set({ selectedFieldIds: ids }),
+
       setFieldMappings: (mappings) => set({ fieldMappings: mappings }),
 
       addMapping: (fieldId) =>
         set((s) => {
-          const businessField = BUSINESS_FIELDS.find((f) => f.id === fieldId)
+          const businessField = s.businessFields.find((f) => f.id === fieldId)
           const list = [...(s.fieldMappings[fieldId] ?? [])]
           list.push({
             id: `${fieldId}-${Date.now()}`,
@@ -521,6 +541,7 @@ export const useTemplateStore = create<TemplateStore>()(
       setZoom: (zoom) => set({ zoom }),
       setRotation: (rotation) => set({ rotation }),
       setShowAnnotations: (show) => set({ showAnnotations: show }),
+      setHighlightedAnnotationId: (id) => set({ highlightedAnnotationId: id }),
       setArchiveFiles: (files) => set({ archiveFiles: files }),
       setUploadedPreviewUrls: (urls) => set({ uploadedPreviewUrls: urls }),
       rotateImage: () => set((s) => ({ rotation: (s.rotation + 90) % 360 })),
@@ -553,8 +574,10 @@ export const useTemplateStore = create<TemplateStore>()(
       setBusinessFields: (fields) => set({ businessFields: fields }),
       setArchiveTypes: (types) => set({ archiveTypes: types }),
       setOcrModels: (models) => set({ ocrModels: models }),
-      setLoadingBusinessFields: (loading) => set({ loadingBusinessFields: loading }),
-      setLoadingArchiveTypes: (loading) => set({ loadingArchiveTypes: loading }),
+      setLoadingBusinessFields: (loading) =>
+        set({ loadingBusinessFields: loading }),
+      setLoadingArchiveTypes: (loading) =>
+        set({ loadingArchiveTypes: loading }),
       setLoadingOcrModels: (loading) => set({ loadingOcrModels: loading }),
 
       // ===== 初始化 Actions =====
@@ -576,6 +599,4 @@ export const useTemplateStore = create<TemplateStore>()(
         set({ currentTemplateId: templateId })
       },
     }),
-    { name: "template-store" },
-  ),
 )

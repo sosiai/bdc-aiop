@@ -1,13 +1,13 @@
 """
 OCR 任务管理 API 路由
 """
-import uuid
 from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, status
 
 from app import crud
 from app.api.deps import DBSession
+from app.core.archive_client import archive_client
 from app.core.config import settings
 from app.core.mq import mq_producer
 from app.models import (
@@ -79,8 +79,46 @@ async def create_task(
     current_version = versions[0]
 
     # 获取档案列表
-    # TODO: 从 archive-api 获取档案列表，这里暂时模拟
     archive_ids = task_data.archive_ids or []
+
+    # 如果没有指定 archive_ids，但指定了 batch_id，从 archive-api 获取
+    if not archive_ids and task_data.batch_id:
+        archives = await archive_client.get_archives_by_batch(
+            batch_id=task_data.batch_id,
+            division_id=template.division_id,
+        )
+        archive_ids = [a["id"] for a in archives if a.get("has_file")]
+
+    if not archive_ids:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="没有可处理的档案，请指定 archive_ids 或有效的 batch_id",
+        )
+
+    # 验证档案存在并获取文件路径
+    archive_files: dict[int, list[str]] = {}  # archive_id -> [file_path, ...]
+    for archive_id in archive_ids:
+        archive = await archive_client.get_archive(archive_id)
+        if not archive:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"档案 {archive_id} 不存在",
+            )
+        if not archive.get("has_file"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"档案 {archive_id} 没有关联文件",
+            )
+
+        # 获取文件路径
+        files = await archive_client.get_archive_files(archive_id)
+        file_paths = [f["file_path"] for f in files if f.get("file_path")]
+        if not file_paths:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"档案 {archive_id} 没有可用的文件路径",
+            )
+        archive_files[archive_id] = file_paths
 
     # 创建任务
     task_dict = {
@@ -112,6 +150,9 @@ async def create_task(
         }
         subtask = await crud.create_ocr_subtask(session, subtask_dict)
 
+        # 获取该档案的文件路径
+        file_paths = archive_files.get(archive_id, [])
+
         # 构建 MQ 消息体
         payload = {
             "subtask_id": str(subtask.id),
@@ -119,6 +160,9 @@ async def create_task(
             "archive_id": str(archive_id),
             "template_version_id": str(current_version.id),
             "archive_type": template.archive_type,
+            "model_provider": template.model_provider.value,  # internal/ollama/custom
+            "model_name": template.model_name,  # 模型名称
+            "file_paths": file_paths,  # MinIO 文件路径列表，Worker 直接下载
             "output_schema": current_version.output_schema,
             "system_prompt": current_version.system_prompt,
             "user_prompt": current_version.user_prompt,
@@ -186,7 +230,7 @@ async def list_tasks(
 @router.get("/{task_id}", response_model=OcrTaskDetailResponse)
 async def get_task(
     session: DBSession,
-    task_id: uuid.UUID,
+    task_id: int,
 ) -> OcrTaskDetailResponse:
     """
     获取任务详情
@@ -234,7 +278,7 @@ async def get_task(
 @router.post("/{task_id}/pause", response_model=MessageResponse)
 async def pause_task(
     session: DBSession,
-    task_id: uuid.UUID,
+    task_id: int,
 ) -> MessageResponse:
     """
     暂停任务
@@ -266,7 +310,7 @@ async def pause_task(
 @router.post("/{task_id}/resume", response_model=MessageResponse)
 async def resume_task(
     session: DBSession,
-    task_id: uuid.UUID,
+    task_id: int,
 ) -> MessageResponse:
     """
     恢复任务
@@ -298,7 +342,7 @@ async def resume_task(
 @router.post("/{task_id}/cancel", response_model=MessageResponse)
 async def cancel_task(
     session: DBSession,
-    task_id: uuid.UUID,
+    task_id: int,
 ) -> MessageResponse:
     """
     取消任务

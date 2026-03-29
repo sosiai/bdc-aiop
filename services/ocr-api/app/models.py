@@ -1,4 +1,3 @@
-import uuid
 from datetime import datetime, timezone
 from enum import Enum
 from typing import Any
@@ -32,7 +31,7 @@ class User(SQLModel, table=True):
     """简化用户模型，仅用于外键引用"""
     __tablename__ = "bdc_user"
 
-    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    id: int = Field(default=None, primary_key=True)
     email: str = Field(max_length=255)
     is_active: bool = Field(default=True)
     is_superuser: bool = Field(default=False)
@@ -94,6 +93,13 @@ class SatisfactionRating(str, Enum):
     UNSATISFIED = "unsatisfied"
 
 
+class ModelProvider(str, Enum):
+    """OCR 模型提供者类型"""
+    INTERNAL = "internal"  # 院内 OCR 模型 (HTTP 接口)
+    OLLAMA = "ollama"  # 本地 Ollama 模型
+    CUSTOM = "custom"  # 自定义模型
+
+
 # ===== 基础模型 =====
 
 
@@ -127,6 +133,7 @@ class OcrTemplateBase(SQLModel):
     archive_type: str = Field(max_length=100, nullable=False)  # 档案类型: 买卖合同/产权证等
     description: str | None = Field(default=None, max_length=500)
     model_name: str = Field(default="qwen2-vl", max_length=100)  # 模型名称
+    model_provider: ModelProvider = Field(default=ModelProvider.OLLAMA)  # 模型提供者: internal/ollama/custom
     system_prompt: str | None = Field(default=None)
     user_prompt: str | None = Field(default=None)
     output_schema: dict[str, Any] | None = Field(default=None, sa_type=JSONType)  # JSON Schema
@@ -138,9 +145,9 @@ class OcrTemplate(OcrTemplateBase, TimestampMixin, SoftDeleteMixin, table=True):
 
     __tablename__ = "bdc_ocr_template"
 
-    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    id: int = Field(default=None, primary_key=True)
     current_version: int = Field(default=1, nullable=False)
-    created_by: uuid.UUID | None = Field(default=None, foreign_key="bdc_user.id")
+    created_by: int | None = Field(default=None, nullable=True)
     versions: list["TemplateVersion"] = Relationship(
         back_populates="template",
         sa_relationship_kwargs={"cascade": "all, delete-orphan"},
@@ -156,8 +163,8 @@ class TemplateVersion(TimestampMixin, table=True):
 
     __tablename__ = "bdc_template_version"
 
-    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
-    template_id: uuid.UUID = Field(
+    id: int = Field(default=None, primary_key=True)
+    template_id: int = Field(
         default=None, foreign_key="bdc_ocr_template.id", nullable=False
     )
     version: str = Field(max_length=20, nullable=False)  # e.g. "1.0.0"
@@ -180,8 +187,8 @@ class TemplateField(TimestampMixin, table=True):
 
     __tablename__ = "bdc_template_field"
 
-    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
-    version_id: uuid.UUID = Field(
+    id: int = Field(default=None, primary_key=True)
+    version_id: int = Field(
         default=None, foreign_key="bdc_template_version.id", nullable=False
     )
     business_field_id: str = Field(max_length=100, nullable=False)  # 业务字段ID
@@ -204,8 +211,8 @@ class OcrReturnField(TimestampMixin, table=True):
 
     __tablename__ = "bdc_ocr_return_field"
 
-    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
-    template_field_id: uuid.UUID = Field(
+    id: int = Field(default=None, primary_key=True)
+    template_field_id: int = Field(
         default=None, foreign_key="bdc_template_field.id", nullable=False
     )
     label: str = Field(max_length=100, nullable=False)  # 字段标签
@@ -223,8 +230,8 @@ class OcrTaskBase(SQLModel):
 
     task_type: TaskType
     priority: str = Field(default="NORMAL", max_length=20)  # HIGH/NORMAL/LOW
-    template_id: uuid.UUID | None = Field(default=None)
-    batch_id: uuid.UUID | None = Field(default=None)  # 批次ID
+    template_id: int | None = Field(default=None)
+    batch_id: int | None = Field(default=None)  # 批次ID
     description: str | None = Field(default=None, max_length=500)
 
 
@@ -233,13 +240,13 @@ class OcrTask(OcrTaskBase, TimestampMixin, SoftDeleteMixin, table=True):
 
     __tablename__ = "bdc_ocr_task"
 
-    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    id: int = Field(default=None, primary_key=True)
     status: TaskStatus = Field(default=TaskStatus.PENDING, nullable=False)
     total_count: int = Field(default=0, nullable=False)  # 子任务总数
     completed_count: int = Field(default=0, nullable=False)  # 已完成数
     failed_count: int = Field(default=0, nullable=False)  # 失败数
     progress: float = Field(default=0.0, nullable=False)  # 进度百分比
-    created_by: uuid.UUID | None = Field(default=None, foreign_key="bdc_user.id")
+    created_by: int | None = Field(default=None, nullable=True)
     started_at: datetime | None = Field(default=None)
     completed_at: datetime | None = Field(default=None)
 
@@ -254,13 +261,13 @@ class OcrSubtask(TimestampMixin, SoftDeleteMixin, table=True):
 
     __tablename__ = "bdc_ocr_subtask"
 
-    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
-    task_id: uuid.UUID = Field(
+    id: int = Field(default=None, primary_key=True)
+    task_id: int = Field(
         default=None, foreign_key="bdc_ocr_task.id", nullable=False
     )
     # 注意：不使用外键约束，因为 archive_id 在 archive-api 中是 integer 类型
     archive_id: int | None = Field(default=None)
-    template_version_id: uuid.UUID | None = Field(default=None)
+    template_version_id: int | None = Field(default=None)
     status: SubtaskStatus = Field(default=SubtaskStatus.PENDING, nullable=False)
     retry_count: int = Field(default=0, nullable=False)
     error_message: str | None = Field(default=None, max_length=500)
@@ -282,8 +289,8 @@ class OcrResult(TimestampMixin, table=True):
 
     __tablename__ = "bdc_ocr_result"
 
-    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
-    subtask_id: uuid.UUID = Field(
+    id: int = Field(default=None, primary_key=True)
+    subtask_id: int = Field(
         default=None, foreign_key="bdc_ocr_subtask.id", nullable=False
     )
     field_name: str = Field(max_length=100, nullable=False)
@@ -300,19 +307,19 @@ class TemplateValidation(TimestampMixin, SoftDeleteMixin, table=True):
 
     __tablename__ = "bdc_template_validation"
 
-    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
-    template_id: uuid.UUID = Field(
+    id: int = Field(default=None, primary_key=True)
+    template_id: int = Field(
         default=None, foreign_key="bdc_ocr_template.id", nullable=False
     )
     # 注意：不使用外键约束，因为 archive_id 在 archive-api 中是 integer 类型
     archive_id: int | None = Field(default=None)
-    task_id: uuid.UUID | None = Field(default=None, foreign_key="bdc_ocr_task.id")
+    task_id: int | None = Field(default=None, nullable=True)
     status: str = Field(default="pending", max_length=20)  # pending/processing/success/failed
     progress: float = Field(default=0.0)
     ocr_result_json: dict[str, Any] | None = Field(default=None, sa_type=JSONType)
     satisfaction_rating: SatisfactionRating | None = Field(default=None)
     satisfaction_feedback: str | None = Field(default=None, max_length=1000)
-    validated_by: uuid.UUID | None = Field(default=None, foreign_key="bdc_user.id")
+    validated_by: int | None = Field(default=None, nullable=True)
 
     template: OcrTemplate | None = Relationship(back_populates="validations")
 
@@ -322,8 +329,8 @@ class FieldConflict(TimestampMixin, table=True):
 
     __tablename__ = "bdc_field_conflict"
 
-    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
-    subtask_id: uuid.UUID = Field(
+    id: int = Field(default=None, primary_key=True)
+    subtask_id: int = Field(
         default=None, foreign_key="bdc_ocr_subtask.id", nullable=False
     )
     field_name: str = Field(max_length=100, nullable=False)

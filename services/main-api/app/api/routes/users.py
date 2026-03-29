@@ -16,7 +16,6 @@ from app.models import (
     Item,
     Message,
     UpdatePassword,
-    User,
     UserCreate,
     UserPublic,
     UserRegister,
@@ -24,6 +23,7 @@ from app.models import (
     UserUpdate,
     UserUpdateMe,
 )
+from app.platform.auth.models import PlatformUser, PlatformUserPublic
 from app.utils import generate_new_account_email, send_email
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -39,11 +39,11 @@ def read_users(session: SessionDep, skip: int = 0, limit: int = 100) -> Any:
     Retrieve users.
     """
 
-    count_statement = select(func.count()).select_from(User)
+    count_statement = select(func.count()).select_from(PlatformUser)
     count = session.exec(count_statement).one()
 
     statement = (
-        select(User).order_by(col(User.created_at).desc()).offset(skip).limit(limit)
+        select(PlatformUser).order_by(col(PlatformUser.created_at).desc()).offset(skip).limit(limit)
     )
     users = session.exec(statement).all()
 
@@ -120,12 +120,23 @@ def update_password_me(
     return Message(message="Password updated successfully")
 
 
-@router.get("/me", response_model=UserPublic)
+@router.get("/me", response_model=PlatformUserPublic)
 def read_user_me(current_user: CurrentUser) -> Any:
     """
     Get current user.
     """
-    return current_user
+    return PlatformUserPublic(
+        id=current_user.id,
+        username=current_user.username,
+        real_name=current_user.real_name,
+        email=current_user.email,
+        phone=current_user.phone,
+        avatar_url=current_user.avatar_url,
+        is_active=current_user.is_active,
+        is_superuser=current_user.is_superuser,
+        last_login_at=current_user.last_login_at,
+        created_at=current_user.created_at,
+    )
 
 
 @router.delete("/me", response_model=Message)

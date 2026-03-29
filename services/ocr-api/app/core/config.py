@@ -82,5 +82,8 @@ class Settings(BaseSettings):
     OCR_QUEUE_HEALTH: str = "ocr.worker.health"
     OCR_QUEUE_DLQ: str = "ocr.dlq"
 
+    # Archive API (for cross-service communication)
+    ARCHIVE_API_URL: str = "http://localhost:8002"
+
 
 settings = Settings()

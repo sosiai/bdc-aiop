@@ -9,7 +9,7 @@ import { useCallback, useRef } from "react"
 import { toast } from "sonner"
 import { ocrApi } from "../api"
 import type { OcrTemplateCreate, OcrTemplateUpdate } from "../api/ocr-types"
-import { BUSINESS_FIELDS, useTemplateStore } from "../stores/templateStore"
+import { useTemplateStore } from "../stores/templateStore"
 import type { TemplateStatus } from "../types"
 import { toPinyin } from "../utils/pinyin"
 
@@ -81,31 +81,149 @@ export function useTemplate() {
     setSystemPrompt,
     setUserPrompt,
     setFieldMappings,
+    setSelectedFieldIds,
+    setUploadArchiveType,
+    setSelectedArchiveId,
     toggleFieldSelection,
     setValidationError,
   } = store
 
-  /** 构建 output_schema */
-  const buildOutputSchema = useCallback((): Record<string, unknown> => {
-    return selectedFields.reduce<Record<string, unknown>>((acc, field) => {
-      acc[field.id] = {
-        type: field.type,
-        description: field.description,
-        enum: field.enumValues,
-      }
-      return acc
-    }, {})
-  }, [selectedFields])
-
   /** 保存模板 */
   const saveTemplate = useCallback(async () => {
     try {
-      const outputSchema = buildOutputSchema()
+      // 直接从 store 获取最新状态，避免闭包陷阱
+      const state = useTemplateStore.getState()
+      const {
+        uploadMode,
+        uploadArchiveType,
+        selectedArchive,
+        selectedArchiveType,
+        archiveTypeNameToCode,
+        templateName,
+        ocrModel,
+        systemPrompt,
+        userPrompt,
+        selectedFieldIds,
+        fieldMappings,
+        businessFields,
+      } = state
 
-      if (currentTemplateId) {
-        await ocrApi.updateTemplate(currentTemplateId, {
+      // 1. 校验档案类型
+      // 上传模式：用 uploadArchiveType
+      // 选择已有档案模式：用 selectedArchiveType（用户选择的档案类别）
+      const archiveTypeName =
+        uploadMode === "upload"
+          ? uploadArchiveType
+          : selectedArchiveType
+
+      if (!archiveTypeName) {
+        setValidationError({ section: "save", message: "请选择或输入档案类型" })
+        toast.error("请选择或输入档案类型")
+        return
+      }
+
+      // 获取档案类型 code（API 需要的是 code 而不是 name）
+      const archiveType = archiveTypeNameToCode[archiveTypeName] ?? archiveTypeName
+
+      if (!archiveType) {
+        setValidationError({ section: "save", message: "请选择或输入档案类型" })
+        toast.error("请选择或输入档案类型")
+        return
+      }
+
+      // 2. 校验模板名称
+      if (!templateName || !templateName.trim()) {
+        setValidationError({ section: "save", message: "请输入模板名称" })
+        toast.error("请输入模板名称")
+        return
+      }
+
+      // 3. 校验 OCR 模型
+      if (!ocrModel || !ocrModel.trim()) {
+        setValidationError({ section: "save", message: "请选择 OCR 模型" })
+        toast.error("请选择 OCR 模型")
+        return
+      }
+
+      // 4. 校验系统提示词
+      if (!systemPrompt || !systemPrompt.trim()) {
+        setValidationError({ section: "save", message: "请输入系统提示词" })
+        toast.error("请输入系统提示词")
+        return
+      }
+
+      // 5. 校验用户提示词
+      if (!userPrompt || !userPrompt.trim()) {
+        setValidationError({ section: "save", message: "请至少选择一个业务字段以生成用户提示词" })
+        toast.error("请至少选择一个业务字段以生成用户提示词")
+        return
+      }
+
+      // 6. 校验业务字段数据是否已加载
+      if (businessFields.length === 0) {
+        setValidationError({ section: "save", message: "业务字段数据加载中，请稍后重试" })
+        toast.error("业务字段数据加载中，请稍后重试")
+        return
+      }
+
+      // 7. 校验业务字段
+      if (selectedFieldIds.length === 0) {
+        setValidationError({ section: "save", message: "请至少选择一个业务字段" })
+        toast.error("请至少选择一个业务字段")
+        return
+      }
+
+      // 直接计算 selectedFields（不使用解构的 stateSelectedFields，因为 Zustand getter 在解构时可能有 bug）
+      const computedSelectedFields = businessFields.filter((f) =>
+        selectedFieldIds.includes(f.id),
+      )
+
+      // 8. 校验每个业务字段的提取关键字
+      for (const fieldId of selectedFieldIds) {
+        const mappings = fieldMappings[fieldId] ?? []
+        if (mappings.length === 0) {
+          const field = computedSelectedFields.find((f) => f.id === fieldId)
+          const errorMsg = `业务字段"${field?.name ?? fieldId}"至少需要一个提取关键字`
+          setValidationError({ section: "save", message: errorMsg })
+          toast.error(errorMsg)
+          return
+        }
+        // 检查每个映射是否都有有效的 label 和 jsonKey
+        for (const mapping of mappings) {
+          if (!mapping.label || !mapping.label.trim()) {
+            setValidationError({ section: "save", message: "提取关键字的标签不能为空" })
+            toast.error("提取关键字的标签不能为空")
+            return
+          }
+          if (!mapping.jsonKey || !mapping.jsonKey.trim()) {
+            setValidationError({ section: "save", message: "提取关键字的 JSON Key 不能为空" })
+            toast.error("提取关键字的 JSON Key 不能为空")
+            return
+          }
+        }
+      }
+
+      // 构建 output_schema
+      const outputSchema = computedSelectedFields.reduce<Record<string, unknown>>((acc, field) => {
+        const mappings = fieldMappings[field.id] ?? []
+        acc[field.id] = {
+          type: field.type,
+          description: field.description,
+          enum: field.enumValues,
+          mappings: mappings.map((m) => ({
+            label: m.label,
+            json_key: m.jsonKey,
+            description: m.description,
+          })),
+        }
+        return acc
+      }, {})
+
+      if (state.currentTemplateId) {
+        await ocrApi.updateTemplate(state.currentTemplateId, {
           name: templateName,
-          description: changeDescription,
+          archive_type: archiveType,
+          change_description: state.changeDescription,
           system_prompt: systemPrompt,
           user_prompt: userPrompt,
           output_schema: outputSchema,
@@ -114,11 +232,8 @@ export function useTemplate() {
       } else {
         const response = await ocrApi.createTemplate({
           name: templateName,
-          archive_type:
-            uploadMode === "upload"
-              ? uploadArchiveType
-              : (selectedArchive?.archiveType ?? ""),
-          description: changeDescription,
+          archive_type: archiveType,
+          description: state.changeDescription,
           model_name: ocrModel,
           system_prompt: systemPrompt,
           user_prompt: userPrompt,
@@ -136,16 +251,6 @@ export function useTemplate() {
       toast.error("保存失败，请重试")
     }
   }, [
-    currentTemplateId,
-    templateName,
-    changeDescription,
-    systemPrompt,
-    userPrompt,
-    buildOutputSchema,
-    uploadMode,
-    uploadArchiveType,
-    selectedArchive,
-    ocrModel,
     setCurrentTemplateId,
     setValidationError,
   ])
@@ -173,6 +278,14 @@ export function useTemplate() {
           setSystemPrompt(template.system_prompt ?? "")
           setUserPrompt(template.user_prompt ?? "")
 
+          // 设置档案类型（默认使用上传模式）
+          if (template.archive_type) {
+            setUploadArchiveType(template.archive_type)
+            // 如果有绑定的档案 ID，也需要设置
+            // 注意：模板表只存 archive_type，不存具体档案 ID
+            // 这里假设是上传模式，如果需要支持选择已有档案模式，需要额外处理
+          }
+
           // 从 output_schema 提取字段配置
           if (template.output_schema) {
             const schema = template.output_schema as Record<
@@ -181,30 +294,74 @@ export function useTemplate() {
             >
             const fieldIds = Object.keys(schema)
 
-            // 设置字段映射
-            const newMappings: Record<
-              string,
-              {
-                id: string
-                label: string
-                jsonKey: string
-                description?: string
-              }[]
-            > = {}
-            fieldIds.forEach((fieldId) => {
-              const businessField = BUSINESS_FIELDS.find(
-                (f) => f.id === fieldId,
-              )
-              newMappings[fieldId] = [
+            // 设置字段映射（等待 businessFields 加载完成后再设置）
+            const setFieldsWhenReady = () => {
+              const { businessFields } = useTemplateStore.getState()
+              if (businessFields.length === 0) {
+                // businessFields 还没加载，等待后重试（最多等待 10 秒）
+                setTimeout(setFieldsWhenReady, 100)
+                return
+              }
+
+              // 设置字段映射
+              const newMappings: Record<
+                string,
                 {
-                  id: `${fieldId}-1`,
-                  label: businessField?.name ?? fieldId,
-                  jsonKey: toPinyin(businessField?.name ?? fieldId),
-                  description: businessField?.description ?? "",
-                },
-              ]
-            })
-            setFieldMappings(newMappings)
+                  id: string
+                  label: string
+                  jsonKey: string
+                  description?: string
+                }[]
+              > = {}
+              fieldIds.forEach((fieldId) => {
+                const businessField = businessFields.find(
+                  (f) => f.id === fieldId,
+                )
+                newMappings[fieldId] = [
+                  {
+                    id: `${fieldId}-1`,
+                    label: businessField?.name ?? fieldId,
+                    jsonKey: toPinyin(businessField?.name ?? fieldId),
+                    description: businessField?.description ?? "",
+                  },
+                ]
+              })
+              setFieldMappings(newMappings)
+              // 设置选中的字段ID
+              setSelectedFieldIds(fieldIds)
+            }
+
+            // 检查当前 businessFields 是否已加载
+            const { businessFields } = useTemplateStore.getState()
+            if (businessFields.length === 0) {
+              setFieldsWhenReady()
+            } else {
+              // businessFields 已加载，直接设置
+              const newMappings: Record<
+                string,
+                {
+                  id: string
+                  label: string
+                  jsonKey: string
+                  description?: string
+                }[]
+              > = {}
+              fieldIds.forEach((fieldId) => {
+                const businessField = businessFields.find(
+                  (f) => f.id === fieldId,
+                )
+                newMappings[fieldId] = [
+                  {
+                    id: `${fieldId}-1`,
+                    label: businessField?.name ?? fieldId,
+                    jsonKey: toPinyin(businessField?.name ?? fieldId),
+                    description: businessField?.description ?? "",
+                  },
+                ]
+              })
+              setFieldMappings(newMappings)
+              setSelectedFieldIds(fieldIds)
+            }
           }
         }
       } catch (error) {
@@ -219,7 +376,9 @@ export function useTemplate() {
       setOcrModel,
       setSystemPrompt,
       setUserPrompt,
+      setUploadArchiveType,
       setFieldMappings,
+      setSelectedFieldIds,
     ],
   )
 

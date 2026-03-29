@@ -6,7 +6,7 @@
  */
 
 import { useCallback } from "react"
-import { BUSINESS_FIELDS, useTemplateStore } from "../stores/templateStore"
+import { useTemplateStore } from "../stores/templateStore"
 import type { OcrReturnField } from "../types"
 import { toPinyin } from "../utils/pinyin"
 
@@ -39,6 +39,7 @@ export function useFieldMapping() {
     selectedFieldIds,
     fieldMappings,
     expandedFieldIds,
+    businessFields,
     toggleFieldSelection,
     setFieldMappings,
     addMapping,
@@ -50,16 +51,34 @@ export function useFieldMapping() {
   } = store
 
   /** 获取已选字段 */
-  const selectedFields = BUSINESS_FIELDS.filter((f) =>
+  const selectedFields = businessFields.filter((f) =>
     selectedFieldIds.includes(f.id),
   )
 
-  /** 切换字段选择 */
+  /** 切换字段选择 - 选择时自动添加映射并展开 */
   const toggleField = useCallback(
     (fieldId: string) => {
+      const isCurrentlySelected = selectedFieldIds.includes(fieldId)
       toggleFieldSelection(fieldId)
+
+      // 如果是选中操作，自动添加一个默认映射并展开
+      if (!isCurrentlySelected) {
+        addMapping(fieldId)
+        // 展开该字段的卡片
+        const businessField = businessFields.find((f) => f.id === fieldId)
+        if (businessField && !expandedFieldIds.has(fieldId)) {
+          toggleExpand(fieldId)
+        }
+      }
     },
-    [toggleFieldSelection],
+    [
+      toggleFieldSelection,
+      addMapping,
+      toggleExpand,
+      selectedFieldIds,
+      businessFields,
+      expandedFieldIds,
+    ],
   )
 
   /** 生成赋值逻辑说明 */
@@ -123,7 +142,7 @@ export function useFieldMapping() {
     (select: boolean) => {
       if (select) {
         setFieldMappings(
-          BUSINESS_FIELDS.reduce<Record<string, OcrReturnField[]>>(
+          businessFields.reduce<Record<string, OcrReturnField[]>>(
             (acc, field) => {
               acc[field.id] = [
                 {
@@ -142,13 +161,13 @@ export function useFieldMapping() {
         setFieldMappings({})
       }
     },
-    [setFieldMappings],
+    [setFieldMappings, businessFields],
   )
 
   /** 展开所有字段 */
   const expandAll = useCallback(() => {
-    setExpandedFieldIds(new Set(BUSINESS_FIELDS.map((f) => f.id)))
-  }, [setExpandedFieldIds])
+    setExpandedFieldIds(new Set(businessFields.map((f) => f.id)))
+  }, [setExpandedFieldIds, businessFields])
 
   /** 折叠所有字段 */
   const collapseAll = useCallback(() => {
@@ -160,7 +179,7 @@ export function useFieldMapping() {
     selectedFieldIds,
     fieldMappings,
     expandedFieldIds,
-    businessFields: BUSINESS_FIELDS,
+    businessFields,
     selectedFields,
     // Actions
     toggleField,

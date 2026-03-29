@@ -1,28 +1,22 @@
-# Frontend 前端
+# Frontend
 
-React + Vite + TypeScript + Shadcn/UI 前端应用。
+React + Vite + TypeScript 前端应用。
 
-## 启动命令
+## 目录锚点
 
-```bash
-pnpm install
-pnpm dev          # 开发服务器
-pnpm build        # 生产构建
-pnpm lint         # 代码检查
-pnpm type-check   # 类型检查
-pnpm run generate-client  # 生成 API 客户端（后端变更后执行）
-```
+- `src/platform/`
+- `src/systems/`
+- `src/routes/`
 
-## 关键目录
+## 本地约束
 
-- `src/platform/` - 布局、公共组件、Hooks、Store、API Client
-- `src/systems/` - 各子系统模块
-- `src/routes/` - TanStack Router 路由
+- 菜单、导航、下拉选项与业务字典禁止硬编码，必须来自 API 或配置源
+- 路由按 TanStack Router 组织，服务端数据获取优先使用 TanStack Query
+- 后端 Schema 变更后必须执行 `pnpm run generate-client`
+- 涉及原型、交互或视觉实现时，优先查 `docs/02-design/`
 
-## 与服务端通信
+## 验证
 
-- **API 调用**: 通过 TanStack Query 调用后端服务
-- **文件上传**: 调用 archive-api
-- **状态管理**: Zustand
+- 提交前至少执行 `pnpm build` 或 `pnpm type-check`
 
-**全局约定见根目录 CLAUDE.md**
+全局约定见根目录 `CLAUDE.md`。

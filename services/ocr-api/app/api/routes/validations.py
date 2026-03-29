@@ -1,7 +1,6 @@
 """
 模板验证 API 路由
 """
-import uuid
 from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, status
@@ -129,7 +128,7 @@ async def create_validation(
 @router.get("/{validation_id}", response_model=TemplateValidationResponse)
 async def get_validation(
     session: DBSession,
-    validation_id: uuid.UUID,
+    validation_id: int,
 ) -> TemplateValidationResponse:
     """
     获取验证状态和结果
@@ -160,7 +159,7 @@ async def get_validation(
 @router.post("/{validation_id}/feedback", response_model=MessageResponse)
 async def submit_feedback(
     session: DBSession,
-    validation_id: uuid.UUID,
+    validation_id: int,
     feedback: SatisfactionFeedbackCreate,
 ) -> MessageResponse:
     """
