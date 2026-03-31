@@ -5,12 +5,20 @@
  */
 
 import { useNavigate } from "@tanstack/react-router"
-import { Pencil, Plus, Trash2 } from "lucide-react"
+import { Pencil, Plus, Search, Trash2 } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import {
   Table,
   TableBody,
@@ -21,6 +29,14 @@ import {
 } from "@/components/ui/table"
 import { ocrApi } from "../api/ocr-client"
 import type { OcrTemplateResponse } from "../api/ocr-types"
+
+/** 档案类型选项 */
+const ARCHIVE_TYPES = [
+  "MAINTENANCE_CONTRACT",
+  "SALES_CONTRACT",
+  "ID_CARD",
+  "REGISTRATION_FORM",
+]
 
 /** 状态徽章映射 */
 const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
@@ -52,6 +68,11 @@ export function TemplateListPage() {
   const [totalPages, setTotalPages] = useState(1)
   const [total, setTotal] = useState(0)
 
+  // 筛选条件
+  const [statusFilter, setStatusFilter] = useState<string>("all")
+  const [archiveTypeFilter, setArchiveTypeFilter] = useState<string>("all")
+  const [keyword, setKeyword] = useState("")
+
   // 加载模板列表
   const loadTemplates = useCallback(async (pageNum = 1) => {
     setLoading(true)
@@ -59,9 +80,21 @@ export function TemplateListPage() {
       const response = await ocrApi.listTemplates({
         page: pageNum,
         page_size: 10,
+        status: statusFilter === "all" ? undefined : statusFilter,
+        archive_type: archiveTypeFilter === "all" ? undefined : archiveTypeFilter,
       })
       if (response.success && response.data) {
-        setTemplates(response.data)
+        // 前端关键词筛选
+        let filtered = response.data
+        if (keyword.trim()) {
+          const kw = keyword.toLowerCase()
+          filtered = filtered.filter(
+            (t) =>
+              t.name.toLowerCase().includes(kw) ||
+              t.description?.toLowerCase().includes(kw)
+          )
+        }
+        setTemplates(filtered)
         setTotal(response.total)
         setPage(response.page)
         setTotalPages(response.total_pages)
@@ -71,7 +104,12 @@ export function TemplateListPage() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [statusFilter, archiveTypeFilter, keyword])
+
+  // 筛选条件变化时重新加载
+  useEffect(() => {
+    loadTemplates(1)
+  }, [statusFilter, archiveTypeFilter])
 
   // 初始化加载
   useEffect(() => {
@@ -112,6 +150,65 @@ export function TemplateListPage() {
           新建模板
         </Button>
       </header>
+
+      {/* 筛选区域 */}
+      <div className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 py-3">
+        <div className="flex items-center gap-3">
+          {/* 状态筛选 */}
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger className="w-[120px] text-xs">
+              <SelectValue placeholder="状态" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">全部状态</SelectItem>
+              <SelectItem value="draft">草稿</SelectItem>
+              <SelectItem value="official">正式</SelectItem>
+              <SelectItem value="deprecated">已废弃</SelectItem>
+            </SelectContent>
+          </Select>
+
+          {/* 档案类型筛选 */}
+          <Select value={archiveTypeFilter} onValueChange={setArchiveTypeFilter}>
+            <SelectTrigger className="w-[180px] text-xs">
+              <SelectValue placeholder="档案类型" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">全部类型</SelectItem>
+              <SelectItem value="MAINTENANCE_CONTRACT">维护合同</SelectItem>
+              <SelectItem value="SALES_CONTRACT">销售合同</SelectItem>
+              <SelectItem value="ID_CARD">身份证</SelectItem>
+              <SelectItem value="REGISTRATION_FORM">登记申请表</SelectItem>
+            </SelectContent>
+          </Select>
+
+          {/* 关键词搜索 */}
+          <div className="relative flex-1 max-w-[300px]">
+            <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+            <Input
+              placeholder="搜索模板名称..."
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+              className="pl-8 text-xs"
+            />
+          </div>
+
+          {/* 重置按钮 */}
+          {(statusFilter !== "all" || archiveTypeFilter !== "all" || keyword) && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setStatusFilter("all")
+                setArchiveTypeFilter("all")
+                setKeyword("")
+              }}
+              className="text-xs"
+            >
+              重置
+            </Button>
+          )}
+        </div>
+      </div>
 
       {/* 主内容区 */}
       <div className="flex-1 p-4 overflow-auto">
@@ -166,7 +263,7 @@ export function TemplateListPage() {
                       onClick={() =>
                         navigate({
                           to: "/data-governance/template/$id/edit",
-                          params: { id: template.id },
+                          params: { id: template.id.toString() },
                         })
                       }
                     >
@@ -214,7 +311,7 @@ export function TemplateListPage() {
                             onClick={() =>
                               navigate({
                                 to: "/data-governance/template/$id/edit",
-                                params: { id: template.id },
+                                params: { id: template.id.toString() },
                               })
                             }
                           >
@@ -224,7 +321,7 @@ export function TemplateListPage() {
                             variant="ghost"
                             size="icon"
                             className="h-7 w-7 text-red-500 hover:text-red-600"
-                            onClick={() => handleDelete(template.id)}
+                            onClick={() => handleDelete(template.id.toString())}
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </Button>
