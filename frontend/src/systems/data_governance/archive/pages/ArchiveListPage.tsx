@@ -28,6 +28,7 @@ import { archiveApi } from "@/systems/data_governance/template/api"
 import type {
   ArchiveBatchResponse,
   ArchiveResponse,
+  PaginatedArchiveResponse,
 } from "@/systems/data_governance/template/api/types"
 
 /** 档案类型选项 */
@@ -94,17 +95,19 @@ export function ArchiveListPage() {
     async (pageNum = 1) => {
       setLoading(true)
       try {
-        const response = await archiveApi.listArchives({
+        const rawResponse = (await archiveApi.listArchives({
           page: pageNum,
           page_size: 20,
           batch_id: selectedBatchId ? Number(selectedBatchId) : undefined,
           archive_type: selectedArchiveType || undefined,
           business_id: keyword || undefined,
-        })
-        setArchives(response.items)
-        setTotal(response.total)
-        setPage(response.page)
-        setTotalPages(response.total_pages)
+        }) as unknown as { success: boolean; data?: PaginatedArchiveResponse })
+        // 响应是 WrappedPaginatedResponse 格式
+        const data = rawResponse.success && rawResponse.data ? rawResponse.data : (rawResponse as unknown as PaginatedArchiveResponse)
+        setArchives(data.items)
+        setTotal(data.total)
+        setPage(data.page)
+        setTotalPages(data.total_pages)
       } catch (error) {
         console.error("加载档案列表失败:", error)
       } finally {

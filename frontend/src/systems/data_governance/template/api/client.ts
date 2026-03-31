@@ -45,6 +45,7 @@ import type {
   ArchiveResponse,
   PaginatedArchiveBatchResponse,
   PaginatedArchiveResponse,
+  WrappedPaginatedResponse,
 } from "./types"
 
 export const archiveApi = {
@@ -84,8 +85,8 @@ export const archiveApi = {
     archive_type?: string
     business_id?: string
     has_file?: boolean
-  }): Promise<PaginatedArchiveResponse> {
-    const { data } = await archiveApiClient.get<PaginatedArchiveResponse>(
+  }): Promise<WrappedPaginatedResponse> {
+    const { data } = await archiveApiClient.get<WrappedPaginatedResponse>(
       `${ARCHIVE_API_BASE}`,
       { params },
     )

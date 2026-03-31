@@ -5,10 +5,14 @@
  * @module systems/data_governance/template/hooks/useArchiveSearch
  */
 
-import { useCallback, useEffect, useRef } from "react"
+import { useCallback, useEffect } from "react"
 import { archiveApi } from "../api"
 import { useTemplateStore } from "../stores/templateStore"
 import type { Archive, ArchiveBatch } from "../types"
+import type {
+  WrappedPaginatedResponse,
+  PaginatedArchiveResponse,
+} from "../api/types"
 
 function convertBatch(apiBatch: {
   id: number
@@ -21,16 +25,27 @@ function convertArchive(apiArchive: {
   id: number
   business_id: string
   archive_type: string
-  page_count: number
+  page_count?: number
   division_id: number
+  has_file?: boolean
 }): Archive {
   return {
     id: String(apiArchive.id),
     businessId: apiArchive.business_id,
     archiveType: apiArchive.archive_type,
-    pages: apiArchive.page_count,
+    // page_count 可能不存在，使用 has_file 估算
+    pages: apiArchive.page_count ?? (apiArchive.has_file ? 1 : 0),
     dataSourceId: String(apiArchive.division_id),
   }
+}
+
+/** 从包装响应中提取 data 字段 */
+function unwrapResponse(response: WrappedPaginatedResponse): PaginatedArchiveResponse {
+  if (response.success && response.data) {
+    return response.data
+  }
+  // 兼容未包装的响应（理论上不会出现）
+  throw new Error("Invalid response format: missing success or data")
 }
 
 /**
@@ -89,16 +104,17 @@ export function useArchiveSearch() {
     async (page = 1) => {
       setLoadingArchives(true)
       try {
-        const response = await archiveApi.listArchives({
+        const rawResponse = await archiveApi.listArchives({
           page,
           page_size: 20,
           batch_id: selectedBatchId ? Number(selectedBatchId) : undefined,
           archive_type: selectedArchiveType || undefined,
         })
-        setArchives(response.items.map(convertArchive))
+        const data = unwrapResponse(rawResponse)
+        setArchives(data.items.map(convertArchive))
         setArchivePage(page)
-        setArchiveTotal(response.total)
-        setArchiveTotalPages(response.total_pages)
+        setArchiveTotal(data.total)
+        setArchiveTotalPages(data.total_pages)
       } catch (error) {
         console.error("加载档案失败:", error)
       } finally {
@@ -123,17 +139,18 @@ export function useArchiveSearch() {
     }
     setLoadingArchives(true)
     try {
-      const response = await archiveApi.listArchives({
+      const rawResponse = await archiveApi.listArchives({
         page: 1,
         page_size: 20,
         batch_id: selectedBatchId ? Number(selectedBatchId) : undefined,
         archive_type: selectedArchiveType || undefined,
         business_id: archiveKeyword,
       })
-      setArchives(response.items.map(convertArchive))
+      const data = unwrapResponse(rawResponse)
+      setArchives(data.items.map(convertArchive))
       setArchivePage(1)
-      setArchiveTotal(response.total)
-      setArchiveTotalPages(response.total_pages)
+      setArchiveTotal(data.total)
+      setArchiveTotalPages(data.total_pages)
     } catch (error) {
       console.error("搜索档案失败:", error)
     } finally {
@@ -159,16 +176,17 @@ export function useArchiveSearch() {
         const store = useTemplateStore.getState()
         store.setLoadingArchives(true)
         try {
-          const response = await archiveApi.listArchives({
+          const rawResponse = await archiveApi.listArchives({
             page: 1,
             page_size: 20,
             batch_id: selectedBatchId ? Number(selectedBatchId) : undefined,
             archive_type: selectedArchiveType || undefined,
           })
-          store.setArchives(response.items.map(convertArchive))
+          const data = unwrapResponse(rawResponse)
+          store.setArchives(data.items.map(convertArchive))
           store.setArchivePage(1)
-          store.setArchiveTotal(response.total)
-          store.setArchiveTotalPages(response.total_pages)
+          store.setArchiveTotal(data.total)
+          store.setArchiveTotalPages(data.total_pages)
         } catch (error) {
           console.error("加载档案失败:", error)
         } finally {
