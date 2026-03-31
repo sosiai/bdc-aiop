@@ -28,12 +28,12 @@ import { ocrApi } from "@/systems/data_governance/template/api"
 import type { OcrTaskResponse } from "@/systems/data_governance/template/api/ocr-types"
 
 const statusMap: Record<string, { label: string; variant: "default" | "secondary" | "outline" | "destructive" }> = {
-  PENDING: { label: "待处理", variant: "secondary" },
-  PROCESSING: { label: "处理中", variant: "default" },
-  COMPLETED: { label: "已完成", variant: "default" },
-  FAILED: { label: "失败", variant: "destructive" },
-  PAUSED: { label: "已暂停", variant: "secondary" },
-  CANCELLED: { label: "已取消", variant: "destructive" },
+  pending: { label: "待处理", variant: "secondary" },
+  processing: { label: "处理中", variant: "default" },
+  completed: { label: "已完成", variant: "default" },
+  failed: { label: "失败", variant: "destructive" },
+  paused: { label: "已暂停", variant: "secondary" },
+  cancelled: { label: "已取消", variant: "destructive" },
 }
 
 const priorityMap: Record<string, { label: string; color: string }> = {
@@ -65,7 +65,7 @@ function TaskList({ tasks }: { tasks: OcrTaskResponse[] }) {
           return (
             <TableRow key={task.id}>
               <TableCell className="font-mono text-sm">{task.id}</TableCell>
-              <TableCell>{task.task_type === "BATCH" ? "批量任务" : "单档案任务"}</TableCell>
+              <TableCell>{task.task_type === "batch" ? "批量任务" : "验证任务"}</TableCell>
               <TableCell className={priority.color}>{priority.label}</TableCell>
               <TableCell>
                 <Badge variant={status.variant}>{status.label}</Badge>
@@ -143,16 +143,16 @@ export function TaskListPage() {
               )}
             </TabsContent>
             <TabsContent value="pending" className="mt-4">
-              <TaskList tasks={data.data.filter((t) => t.status === "PENDING")} />
+              <TaskList tasks={data.data.filter((t) => t.status === "pending")} />
             </TabsContent>
             <TabsContent value="processing" className="mt-4">
-              <TaskList tasks={data.data.filter((t) => t.status === "PROCESSING")} />
+              <TaskList tasks={data.data.filter((t) => t.status === "processing")} />
             </TabsContent>
             <TabsContent value="completed" className="mt-4">
-              <TaskList tasks={data.data.filter((t) => t.status === "COMPLETED")} />
+              <TaskList tasks={data.data.filter((t) => t.status === "completed")} />
             </TabsContent>
             <TabsContent value="failed" className="mt-4">
-              <TaskList tasks={data.data.filter((t) => t.status === "FAILED")} />
+              <TaskList tasks={data.data.filter((t) => t.status === "failed")} />
             </TabsContent>
           </Tabs>
         </CardContent>

@@ -26,7 +26,22 @@ ocrApiClient.interceptors.request.use((config) => {
   return config
 })
 
+// 响应拦截器 - 处理 401 未授权，自动退出登录
+ocrApiClient.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      localStorage.removeItem("access_token")
+      window.location.href = "/login"
+    }
+    return Promise.reject(error)
+  }
+)
+
 import type {
+  BatchConflictResolveRequest,
+  ConflictResolveRequest,
+  FieldConflictResponse,
   MessageResponse,
   OcrTaskCreate,
   OcrTaskDetailResponse,
@@ -39,6 +54,7 @@ import type {
   SatisfactionRating,
   TemplateValidationResponse,
   ValidationCreate,
+  ValidationResultResponse,
 } from "./ocr-types"
 
 export const ocrApi = {
@@ -142,6 +158,8 @@ export const ocrApi = {
     page?: number
     page_size?: number
     template_id?: string
+    status?: string
+    division_id?: string
   }): Promise<PaginatedResponse<TemplateValidationResponse>> {
     const { data } = await ocrApiClient.get<
       PaginatedResponse<TemplateValidationResponse>
@@ -159,15 +177,30 @@ export const ocrApi = {
     return data
   },
 
+  /** 获取验证结果详情（包含任务、子任务、字段结果） */
+  async getValidationResults(
+    validationId: string,
+  ): Promise<ValidationResultResponse> {
+    const { data } = await ocrApiClient.get<ValidationResultResponse>(
+      `${OCR_API_BASE}/validations/${validationId}/results`,
+    )
+    return data
+  },
+
   /** 提交满意度反馈 */
   async submitFeedback(
     validationId: string,
     rating: SatisfactionRating,
     feedback?: string,
+    validatedBy?: string,
   ): Promise<MessageResponse> {
     const { data } = await ocrApiClient.post<MessageResponse>(
       `${OCR_API_BASE}/validations/${validationId}/feedback`,
-      { satisfaction_rating: rating, satisfaction_feedback: feedback },
+      {
+        satisfaction_rating: rating,
+        satisfaction_feedback: feedback,
+        validated_by: validatedBy,
+      },
     )
     return data
   },
@@ -179,6 +212,44 @@ export const ocrApi = {
     const { data } = await ocrApiClient.post<MessageResponse>(
       `${OCR_API_BASE}/validations`,
       validation,
+    )
+    return data
+  },
+
+  // ===== 冲突管理 =====
+
+  /** 获取验证记录的冲突列表 */
+  async listValidationConflicts(
+    validationId: string,
+    params?: { page?: number; page_size?: number },
+  ): Promise<PaginatedResponse<FieldConflictResponse>> {
+    const { data } = await ocrApiClient.get<
+      PaginatedResponse<FieldConflictResponse>
+    >(`${OCR_API_BASE}/validations/${validationId}/conflicts`, { params })
+    return data
+  },
+
+  /** 解决单个冲突 */
+  async resolveConflict(
+    validationId: string,
+    conflictId: string,
+    resolveData: ConflictResolveRequest,
+  ): Promise<MessageResponse> {
+    const { data } = await ocrApiClient.post<MessageResponse>(
+      `${OCR_API_BASE}/validations/${validationId}/conflicts/${conflictId}/resolve`,
+      resolveData,
+    )
+    return data
+  },
+
+  /** 批量解决冲突 */
+  async batchResolveConflicts(
+    validationId: string,
+    resolveData: BatchConflictResolveRequest,
+  ): Promise<MessageResponse> {
+    const { data } = await ocrApiClient.post<MessageResponse>(
+      `${OCR_API_BASE}/validations/${validationId}/conflicts/batch-resolve`,
+      resolveData,
     )
     return data
   },

@@ -65,7 +65,8 @@ class RabbitMQConsumer:
                 durable=True,
                 arguments={
                     "x-dead-letter-exchange": "",
-                    "x-dead-letter-routing-key": settings.OCR_QUEUE_RESULT,
+                    "x-dead-letter-routing-key": settings.OCR_QUEUE_DLQ,
+                    "x-message-ttl": 86400000,  # 24小时
                 },
             )
             await queue.consume(self._process_message, no_ack=False)

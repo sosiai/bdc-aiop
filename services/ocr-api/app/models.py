@@ -138,6 +138,7 @@ class OcrTemplateBase(SQLModel):
     user_prompt: str | None = Field(default=None)
     output_schema: dict[str, Any] | None = Field(default=None, sa_type=JSONType)  # JSON Schema
     status: TemplateStatus = Field(default=TemplateStatus.DRAFT)
+    division_id: int | None = Field(default=None, index=True)  # 区县ID，用于数据隔离
 
 
 class OcrTemplate(OcrTemplateBase, TimestampMixin, SoftDeleteMixin, table=True):
@@ -228,11 +229,13 @@ class OcrReturnField(TimestampMixin, table=True):
 class OcrTaskBase(SQLModel):
     """OCR任务基础字段"""
 
+    task_no: str = Field(default=None, max_length=50)  # 任务编号
     task_type: TaskType
     priority: str = Field(default="NORMAL", max_length=20)  # HIGH/NORMAL/LOW
     template_id: int | None = Field(default=None)
     batch_id: int | None = Field(default=None)  # 批次ID
     description: str | None = Field(default=None, max_length=500)
+    division_id: int | None = Field(default=None, index=True)  # 区县ID，用于数据隔离
 
 
 class OcrTask(OcrTaskBase, TimestampMixin, SoftDeleteMixin, table=True):
@@ -265,8 +268,10 @@ class OcrSubtask(TimestampMixin, SoftDeleteMixin, table=True):
     task_id: int = Field(
         default=None, foreign_key="bdc_ocr_task.id", nullable=False
     )
-    # 注意：不使用外键约束，因为 archive_id 在 archive-api 中是 integer 类型
+    subtask_no: str = Field(default=None, max_length=50)  # 子任务编号
+    business_id: str = Field(default=None, max_length=100)  # 业务ID
     archive_id: int | None = Field(default=None)
+    archive_type: str = Field(default=None, max_length=50)  # 档案类型
     template_version_id: int | None = Field(default=None)
     status: SubtaskStatus = Field(default=SubtaskStatus.PENDING, nullable=False)
     retry_count: int = Field(default=0, nullable=False)
@@ -320,6 +325,7 @@ class TemplateValidation(TimestampMixin, SoftDeleteMixin, table=True):
     satisfaction_rating: SatisfactionRating | None = Field(default=None)
     satisfaction_feedback: str | None = Field(default=None, max_length=1000)
     validated_by: int | None = Field(default=None, nullable=True)
+    division_id: int | None = Field(default=None, index=True)  # 区县ID，用于数据隔离
 
     template: OcrTemplate | None = Relationship(back_populates="validations")
 

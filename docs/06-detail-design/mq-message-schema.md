@@ -4,8 +4,9 @@
 
 | 项 | 内容 |
 |---|---|
-| **版本** | 1.0 |
+| **版本** | 2.0 |
 | **创建时间** | 2026-03-22 |
+| **更新时间** | 2026-03-31 |
 
 ---
 
@@ -48,22 +49,90 @@ Routing Key: bdc_ocr.{archive_type}.routing
     "division_id": 1,
     "archive_id": 789,
     "archive_type": "MAINTENANCE_CONTRACT",
-    "file_uuids": ["uuid1", "uuid2"],
-    "template_version_id": 100,
-    "output_schema": {
-      "type": "object",
-      "properties": {
-        "registration_date": {
-          "type": "string",
-          "description": "登记时间"
-        }
-      }
+    "imgno": 1001,
+    "img_type": "CONTRACT",
+    "img_uuids": ["uuid1", "uuid2"],
+    "file_paths": ["minio://bucket/path/to/file.jpg"],
+
+    "model_provider": "ollama",
+
+    "ollama_config": {
+      "model_name": "qwen2-vl",
+      "system_prompt": "你是 OCR 识别专家...",
+      "user_prompt": "提取以下字段...",
+      "timeout": 120
     },
-    "system_prompt": "你是 OCR 识别专家...",
-    "user_prompt": "提取以下字段..."
+
+    "ocr_flow_config": {
+      "api_url": "http://ocr-flow-service/flow/execute",
+      "bearer_token": "xxx",
+      "flow_id": "contract_ocr_flow_v1",
+      "system_env": {
+        "appId": "bdc_app",
+        "tenantId": "tenant_001",
+        "systemId": "archive_system"
+      },
+      "timeout": 60,
+      "max_retries": 3,
+      "retry_delay": 2,
+      "heartbeat_enabled": true,
+      "heartbeat_url": "http://ocr-flow-service/health"
+    },
+
+    "rate_limit": {
+      "batch_size": 10,
+      "enable_concurrent_push": false,
+      "concurrent_workers": 5
+    }
   }
 }
 ```
+
+#### payload 字段说明
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| task_id | int | 主任务 ID |
+| subtask_id | int | 子任务 ID |
+| division_id | int | 区县 ID |
+| archive_id | int | 档案 ID |
+| archive_type | string | 档案类型 |
+| imgno | int | 图像编号（file_id） |
+| img_type | string | OCR 图像类型 |
+| img_uuids | List[str] | 图片 UUID 列表 |
+| file_paths | List[str] | MinIO 文件路径列表 |
+| model_provider | string | OCR 提供者：`ollama` 或 `internal` |
+
+#### ollama_config 字段说明（model_provider=ollama 时使用）
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| model_name | string | 模型名称（如 `qwen2-vl`） |
+| system_prompt | string | 系统提示词 |
+| user_prompt | string | 用户提示词（含字段提取指令） |
+| timeout | int | 请求超时（秒） |
+
+#### ocr_flow_config 字段说明（model_provider=internal 时使用）
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| api_url | string | OCR 流程 API 地址 |
+| bearer_token | string | 认证 Bearer Token |
+| flow_id | string | 流程 ID |
+| system_env | dict | 系统环境变量（appId、tenantId、systemId 等） |
+| timeout | int | 单次请求超时时间（秒），默认 60 |
+| max_retries | int | 最大重试次数，默认 3 |
+| retry_delay | int | 重试延迟（秒），默认 2 |
+| heartbeat_enabled | bool | 是否启用心跳保活 |
+| heartbeat_url | string | 心跳 URL |
+
+#### rate_limit 字段说明
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| batch_size | int | 批量大小 |
+| enable_concurrent_push | bool | 是否启用并发推送 |
+| concurrent_workers | int | 并发工作数 |
 
 ### 2.2 OCR 结果消息 (ResultMessage)
 
@@ -74,6 +143,7 @@ Routing Key: bdc_ocr.{archive_type}.routing
   "timestamp": "2026-03-22T10:01:00Z",
   "payload": {
     "subtask_id": 456,
+    "task_id": 123,
     "status": "SUCCESS",
     "ocr_result_json": {
       "registration_date": "2024-01-10",
@@ -172,7 +242,57 @@ consumers:
 
 ---
 
-## 5. 相关文档
+## 5. OCR 调用模式
+
+Worker 支持两种 OCR 调用模式，通过 `model_provider` 字段区分：
+
+| model_provider | 使用的配置 | Worker 行为 |
+|----------------|------------|-------------|
+| `ollama` | `ollama_config` | 调用 OllamaClient（本地 Ollama 服务） |
+| `internal` | `ocr_flow_config` | 调用 HttpOCRClient（外部 OCR Flow API） |
+
+### 5.1 Ollama 模式
+
+直接调用本地 Ollama 多模态模型，适用于内部部署场景。
+
+请求格式：
+```json
+{
+  "model": "qwen2-vl",
+  "messages": [
+    {"role": "system", "content": "你是 OCR 识别专家..."},
+    {"role": "user", "content": "提取以下字段...", "images": ["base64..."]}
+  ],
+  "stream": false
+}
+```
+
+### 5.2 OCR Flow 模式
+
+调用外部 OCR 流程编排 HTTP 接口，适用于对接政务云 OCR 能力。
+
+请求格式：
+```json
+{
+  "flowId": "contract_ocr_flow_v1",
+  "context": {
+    "imgUuid": "uuid",
+    "imgType": "CONTRACT",
+    "CONTRACT": ["minio://bucket/path/to/file.jpg"]
+  }
+}
+```
+
+请求头：
+```
+Authorization: Bearer {bearer_token}
+Content-Type: application/json
+systemEnv: {"appId":"bdc_app","tenantId":"tenant_001","systemId":"archive_system"}
+```
+
+---
+
+## 6. 相关文档
 
 | 文档 | 路径 |
 |------|------|
@@ -181,5 +301,5 @@ consumers:
 
 ---
 
-**文档版本**: 1.0
-**创建时间**: 2026-03-22
+**文档版本**: 2.0
+**更新时间**: 2026-03-31

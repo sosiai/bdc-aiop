@@ -1,0 +1,12 @@
+[project]
+name = "mock-ocr-server"
+version = "0.1.0"
+description = "Mock OCR Server for testing OCR Worker"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.109.0",
+    "uvicorn[standard]>=0.27.0",
+]
+
+[tool.uv]
+dev-dependencies = []

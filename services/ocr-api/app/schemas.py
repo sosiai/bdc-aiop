@@ -100,6 +100,7 @@ class OcrTemplateCreate(BaseModel):
     system_prompt: str | None = None
     user_prompt: str | None = None
     output_schema: dict[str, Any] | None = None
+    division_id: int | None = None
     version: TemplateVersionCreate | None = None
 
 
@@ -127,6 +128,7 @@ class OcrTemplateResponse(BaseModel):
     model_provider: ModelProvider
     status: TemplateStatus
     current_version: int
+    division_id: int | None
     created_at: datetime
     updated_at: datetime
 
@@ -152,20 +154,26 @@ class OcrTaskCreate(BaseModel):
     batch_id: int | None = None
     archive_ids: list[int] | None = None  # 指定档案ID列表，为空则处理整个批次
     description: str | None = None
+    division_id: int | None = None
 
 
 class OcrTaskResponse(BaseModel):
     """OCR任务响应"""
 
     id: int
+    task_no: str | None
     task_type: TaskType
     priority: str
     status: TaskStatus
+    template_id: int | None
+    batch_id: int | None
     total_count: int
     completed_count: int
     failed_count: int
     progress: float
     description: str | None
+    division_id: int | None
+    created_by: int | None
     created_at: datetime
     started_at: datetime | None
     completed_at: datetime | None
@@ -175,11 +183,17 @@ class OcrSubtaskResponse(BaseModel):
     """OCR子任务响应"""
 
     id: int
+    task_id: int
+    subtask_no: str | None
+    business_id: str | None
     archive_id: int | None
+    archive_type: str | None
+    template_version_id: int | None
     status: SubtaskStatus
     retry_count: int
     error_message: str | None
     queue_name: str | None
+    message_id: str | None
     processing_time_ms: int | None
     created_at: datetime
     started_at: datetime | None
@@ -194,6 +208,24 @@ class OcrResultResponse(BaseModel):
     field_value: str | None
     confidence: float | None
     source_field_id: str | None
+
+
+class SubtaskResultRequest(BaseModel):
+    """Worker 回调子任务结果"""
+
+    status: str = Field(..., description="处理状态 SUCCESS/FAILED")
+    result_json: dict[str, Any] | None = Field(default=None, description="OCR 结果 JSON")
+    error_message: str | None = Field(default=None, description="错误信息")
+    processing_time_ms: int | None = Field(default=None, description="处理耗时(ms)")
+
+
+class SubtaskResultResponse(BaseModel):
+    """子任务结果响应"""
+
+    success: bool
+    message: str
+    task_status: str | None = None
+    task_progress: float | None = None
 
 
 class OcrTaskDetailResponse(OcrTaskResponse):
@@ -211,6 +243,7 @@ class TemplateValidationCreate(BaseModel):
     template_id: int
     archive_id: int | None = None
     uploaded_files: list[bytes] | None = None  # 上传的文件内容
+    division_id: int | None = None
 
 
 class TemplateValidationResponse(BaseModel):
@@ -222,10 +255,13 @@ class TemplateValidationResponse(BaseModel):
     task_id: int | None
     status: str
     progress: float
+    division_id: int | None
     ocr_result_json: dict[str, Any] | None
     satisfaction_rating: SatisfactionRating | None
     satisfaction_feedback: str | None
+    validated_by: int | None
     created_at: datetime
+    updated_at: datetime | None
 
 
 class SatisfactionFeedbackCreate(BaseModel):
@@ -233,6 +269,16 @@ class SatisfactionFeedbackCreate(BaseModel):
 
     satisfaction_rating: SatisfactionRating
     satisfaction_feedback: str | None = Field(default=None, max_length=1000)
+    validated_by: int | None = None
+
+
+class ValidationResultResponse(BaseModel):
+    """验证结果详情响应"""
+
+    validation: TemplateValidationResponse
+    task: "OcrTaskDetailResponse"
+    subtask_results: list["OcrSubtaskResponse"]
+    field_results: list["OcrResultResponse"]
 
 
 # ===== 通用响应 =====
@@ -255,3 +301,33 @@ class PaginatedResponse(BaseModel):
     page: int
     page_size: int
     total_pages: int
+
+
+# ===== 冲突相关 Schemas =====
+
+
+class FieldConflictResponse(BaseModel):
+    """字段冲突响应"""
+
+    id: int
+    subtask_id: int
+    field_name: str
+    conflict_values: list[dict[str, Any]] | None
+    resolved_value: str | None
+    resolution: str | None  # manual/auto
+    created_at: datetime
+    updated_at: datetime | None
+
+
+class ConflictResolveRequest(BaseModel):
+    """冲突解决请求"""
+
+    resolved_value: str
+    resolution: str = Field(default="manual", pattern="^(manual|auto)$")
+
+
+class BatchConflictResolveRequest(BaseModel):
+    """批量冲突解决请求"""
+
+    conflicts: list[ConflictResolveRequest]
+

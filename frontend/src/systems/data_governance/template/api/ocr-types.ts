@@ -4,17 +4,18 @@
  */
 
 export type TemplateStatus = "draft" | "official" | "deprecated"
+export type ModelProvider = "ollama" | "internal" | "custom"
 export type VersionChangeType = "create" | "update" | "publish" | "deprecate"
 
 export interface OcrReturnFieldResponse {
-  id: string
+  id: number
   label: string
   json_key: string
   priority: number
 }
 
 export interface TemplateVersionResponse {
-  id: string
+  id: number
   version: string
   change_type: VersionChangeType
   change_description?: string
@@ -26,13 +27,15 @@ export interface TemplateVersionResponse {
 }
 
 export interface OcrTemplateResponse {
-  id: string
+  id: number
   name: string
   archive_type: string
   description?: string
   model_name: string
+  model_provider: ModelProvider
   status: TemplateStatus
   current_version: number
+  division_id?: number
   created_at: string
   updated_at: string
 }
@@ -92,42 +95,53 @@ export interface OcrTemplateUpdate {
 }
 
 export type TaskStatus =
-  | "PENDING"
-  | "PROCESSING"
-  | "COMPLETED"
-  | "FAILED"
-  | "CANCELLED"
+  | "pending"
+  | "processing"
+  | "completed"
+  | "failed"
+  | "cancelled"
 export type SubtaskStatus =
-  | "PENDING"
-  | "PROCESSING"
-  | "COMPLETED"
-  | "FAILED"
-  | "SKIPPED"
-export type TaskType = "SINGLE" | "BATCH"
+  | "pending"
+  | "processing"
+  | "completed"
+  | "failed"
+  | "skipped"
+export type TaskType = "validation" | "batch"
 export type SatisfactionRating = "satisfied" | "neutral" | "unsatisfied"
 
 export interface OcrTaskResponse {
-  id: string
+  id: number
+  task_no?: string
   task_type: TaskType
   priority: string
   status: TaskStatus
+  template_id?: number
+  batch_id?: number
   total_count: number
   completed_count: number
   failed_count: number
   progress: number
   description?: string
+  division_id?: number
+  created_by?: number
   created_at: string
   started_at?: string
   completed_at?: string
 }
 
 export interface OcrSubtaskResponse {
-  id: string
-  archive_id?: string
+  id: number
+  task_id: number
+  subtask_no?: string
+  business_id?: string
+  archive_id?: number
+  archive_type?: string
+  template_version_id?: number
   status: SubtaskStatus
   retry_count: number
   error_message?: string
   queue_name?: string
+  message_id?: string
   processing_time_ms?: number
   created_at: string
   started_at?: string
@@ -135,7 +149,7 @@ export interface OcrSubtaskResponse {
 }
 
 export interface OcrResultResponse {
-  id: string
+  id: number
   field_name: string
   field_value?: string
   confidence?: number
@@ -147,21 +161,25 @@ export interface OcrTaskDetailResponse extends OcrTaskResponse {
 }
 
 export interface TemplateValidationResponse {
-  id: string
-  template_id: string
-  archive_id?: string
-  task_id?: string
+  id: number
+  template_id: number
+  archive_id?: number
+  task_id?: number
   status: string
   progress: number
+  division_id?: number
   ocr_result_json?: Record<string, unknown>
   satisfaction_rating?: SatisfactionRating
   satisfaction_feedback?: string
+  validated_by?: number
   created_at: string
+  updated_at?: string
 }
 
 export interface ValidationCreate {
-  template_id: string
-  archive_id?: string
+  template_id: number
+  archive_id?: number
+  division_id?: number
 }
 
 export interface OcrTaskCreate {
@@ -171,6 +189,34 @@ export interface OcrTaskCreate {
   batch_id?: number
   archive_ids?: number[]
   description?: string
+  division_id?: number
+}
+
+export interface ValidationResultResponse {
+  validation: TemplateValidationResponse
+  task: OcrTaskDetailResponse
+  subtask_results: OcrSubtaskResponse[]
+  field_results: OcrResultResponse[]
+}
+
+export interface FieldConflictResponse {
+  id: number
+  subtask_id: number
+  field_name: string
+  conflict_values?: Record<string, unknown>[]
+  resolved_value?: string
+  resolution?: string
+  created_at: string
+  updated_at?: string
+}
+
+export interface ConflictResolveRequest {
+  resolved_value: string
+  resolution?: "manual" | "auto"
+}
+
+export interface BatchConflictResolveRequest {
+  conflicts: ConflictResolveRequest[]
 }
 
 export interface MessageResponse {

@@ -13,7 +13,7 @@ from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
 revision: str = '001_initial_ocr_tables'
-down_revision: Union[str, None] = 'fe56fa70289e'
+down_revision: Union[str, None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
@@ -24,7 +24,7 @@ def upgrade() -> None:
     # Create bdc_ocr_template table
     op.create_table(
         'bdc_ocr_template',
-        sa.Column('id', sa.UUID(), nullable=False),
+        sa.Column('id', sa.Integer(), nullable=False, autoincrement=True),
         sa.Column('name', sa.String(length=255), nullable=False),
         sa.Column('archive_type', sa.String(length=100), nullable=False),
         sa.Column('description', sa.String(length=500), nullable=True),
@@ -34,7 +34,7 @@ def upgrade() -> None:
         sa.Column('output_schema', postgresql.JSON(astext_type=sa.Text()), nullable=True),
         sa.Column('status', sa.String(length=20), nullable=False),
         sa.Column('current_version', sa.Integer(), nullable=False),
-        sa.Column('created_by', sa.UUID(), nullable=True),
+        sa.Column('created_by', sa.Integer(), nullable=True),
         sa.Column('created_at', sa.DateTime(), nullable=False),
         sa.Column('updated_at', sa.DateTime(), nullable=False),
         sa.Column('is_deleted', sa.Boolean(), nullable=False),
@@ -46,8 +46,8 @@ def upgrade() -> None:
     # Create bdc_template_version table
     op.create_table(
         'bdc_template_version',
-        sa.Column('id', sa.UUID(), nullable=False),
-        sa.Column('template_id', sa.UUID(), nullable=False),
+        sa.Column('id', sa.Integer(), nullable=False, autoincrement=True),
+        sa.Column('template_id', sa.Integer(), nullable=False),
         sa.Column('version', sa.String(length=20), nullable=False),
         sa.Column('change_type', sa.String(length=20), nullable=False),
         sa.Column('change_description', sa.String(length=500), nullable=True),
@@ -64,8 +64,8 @@ def upgrade() -> None:
     # Create bdc_template_field table
     op.create_table(
         'bdc_template_field',
-        sa.Column('id', sa.UUID(), nullable=False),
-        sa.Column('version_id', sa.UUID(), nullable=False),
+        sa.Column('id', sa.Integer(), nullable=False, autoincrement=True),
+        sa.Column('version_id', sa.Integer(), nullable=False),
         sa.Column('business_field_id', sa.String(length=100), nullable=False),
         sa.Column('business_field_name', sa.String(length=100), nullable=False),
         sa.Column('field_type', sa.String(length=50), nullable=False),
@@ -82,8 +82,8 @@ def upgrade() -> None:
     # Create bdc_ocr_return_field table
     op.create_table(
         'bdc_ocr_return_field',
-        sa.Column('id', sa.UUID(), nullable=False),
-        sa.Column('template_field_id', sa.UUID(), nullable=False),
+        sa.Column('id', sa.Integer(), nullable=False, autoincrement=True),
+        sa.Column('template_field_id', sa.Integer(), nullable=False),
         sa.Column('label', sa.String(length=100), nullable=False),
         sa.Column('json_key', sa.String(length=100), nullable=False),
         sa.Column('priority', sa.Integer(), nullable=False),
@@ -96,18 +96,19 @@ def upgrade() -> None:
     # Create bdc_ocr_task table
     op.create_table(
         'bdc_ocr_task',
-        sa.Column('id', sa.UUID(), nullable=False),
+        sa.Column('id', sa.Integer(), nullable=False, autoincrement=True),
+        sa.Column('task_no', sa.String(length=50), nullable=True),
         sa.Column('task_type', sa.String(length=20), nullable=False),
         sa.Column('priority', sa.String(length=20), nullable=False),
-        sa.Column('template_id', sa.UUID(), nullable=True),
-        sa.Column('batch_id', sa.UUID(), nullable=True),
+        sa.Column('template_id', sa.Integer(), nullable=True),
+        sa.Column('batch_id', sa.Integer(), nullable=True),
         sa.Column('description', sa.String(length=500), nullable=True),
         sa.Column('status', sa.String(length=20), nullable=False),
         sa.Column('total_count', sa.Integer(), nullable=False),
         sa.Column('completed_count', sa.Integer(), nullable=False),
         sa.Column('failed_count', sa.Integer(), nullable=False),
         sa.Column('progress', sa.Float(), nullable=False),
-        sa.Column('created_by', sa.UUID(), nullable=True),
+        sa.Column('created_by', sa.Integer(), nullable=True),
         sa.Column('started_at', sa.DateTime(), nullable=True),
         sa.Column('completed_at', sa.DateTime(), nullable=True),
         sa.Column('created_at', sa.DateTime(), nullable=False),
@@ -121,10 +122,13 @@ def upgrade() -> None:
     # Create bdc_ocr_subtask table
     op.create_table(
         'bdc_ocr_subtask',
-        sa.Column('id', sa.UUID(), nullable=False),
-        sa.Column('task_id', sa.UUID(), nullable=False),
+        sa.Column('id', sa.Integer(), nullable=False, autoincrement=True),
+        sa.Column('task_id', sa.Integer(), nullable=False),
+        sa.Column('subtask_no', sa.String(length=50), nullable=True),
+        sa.Column('business_id', sa.String(length=100), nullable=True),
         sa.Column('archive_id', sa.Integer(), nullable=True),
-        sa.Column('template_version_id', sa.UUID(), nullable=True),
+        sa.Column('archive_type', sa.String(length=50), nullable=True),
+        sa.Column('template_version_id', sa.Integer(), nullable=True),
         sa.Column('status', sa.String(length=20), nullable=False),
         sa.Column('retry_count', sa.Integer(), nullable=False),
         sa.Column('error_message', sa.String(length=500), nullable=True),
@@ -144,8 +148,8 @@ def upgrade() -> None:
     # Create bdc_ocr_result table
     op.create_table(
         'bdc_ocr_result',
-        sa.Column('id', sa.UUID(), nullable=False),
-        sa.Column('subtask_id', sa.UUID(), nullable=False),
+        sa.Column('id', sa.Integer(), nullable=False, autoincrement=True),
+        sa.Column('subtask_id', sa.Integer(), nullable=False),
         sa.Column('field_name', sa.String(length=100), nullable=False),
         sa.Column('field_value', sa.Text(), nullable=True),
         sa.Column('field_bbox', postgresql.JSON(astext_type=sa.Text()), nullable=True),
@@ -160,16 +164,16 @@ def upgrade() -> None:
     # Create bdc_template_validation table
     op.create_table(
         'bdc_template_validation',
-        sa.Column('id', sa.UUID(), nullable=False),
-        sa.Column('template_id', sa.UUID(), nullable=False),
+        sa.Column('id', sa.Integer(), nullable=False, autoincrement=True),
+        sa.Column('template_id', sa.Integer(), nullable=False),
         sa.Column('archive_id', sa.Integer(), nullable=True),
-        sa.Column('task_id', sa.UUID(), nullable=True),
+        sa.Column('task_id', sa.Integer(), nullable=True),
         sa.Column('status', sa.String(length=20), nullable=False),
         sa.Column('progress', sa.Float(), nullable=False),
         sa.Column('ocr_result_json', postgresql.JSON(astext_type=sa.Text()), nullable=True),
         sa.Column('satisfaction_rating', sa.String(length=20), nullable=True),
         sa.Column('satisfaction_feedback', sa.String(length=1000), nullable=True),
-        sa.Column('validated_by', sa.UUID(), nullable=True),
+        sa.Column('validated_by', sa.Integer(), nullable=True),
         sa.Column('created_at', sa.DateTime(), nullable=False),
         sa.Column('updated_at', sa.DateTime(), nullable=False),
         sa.Column('is_deleted', sa.Boolean(), nullable=False),
@@ -183,8 +187,8 @@ def upgrade() -> None:
     # Create bdc_field_conflict table
     op.create_table(
         'bdc_field_conflict',
-        sa.Column('id', sa.UUID(), nullable=False),
-        sa.Column('subtask_id', sa.UUID(), nullable=False),
+        sa.Column('id', sa.Integer(), nullable=False, autoincrement=True),
+        sa.Column('subtask_id', sa.Integer(), nullable=False),
         sa.Column('field_name', sa.String(length=100), nullable=False),
         sa.Column('conflict_values', postgresql.JSON(astext_type=sa.Text()), nullable=True),
         sa.Column('resolved_value', sa.Text(), nullable=True),

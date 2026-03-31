@@ -13,12 +13,16 @@ dependencies = [
     "pydantic>=2.0",
     "pydantic-settings>=2.0",
     "pillow>=10.0",
+    "pdf2image>=1.17.0",
     "bdc-aiop-shared",
 ]
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["worker"]
 
 [tool.uv.sources]
 bdc-aiop-shared = { path = "../../packages/shared" }

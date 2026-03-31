@@ -33,6 +33,7 @@ def _template_to_response(template: OcrTemplate) -> OcrTemplateResponse:
         model_provider=template.model_provider,
         status=template.status,
         current_version=template.current_version,
+        division_id=template.division_id,
         created_at=template.created_at,
         updated_at=template.updated_at,
     )
@@ -125,8 +126,10 @@ async def get_template(
         archive_type=template.archive_type,
         description=template.description,
         model_name=template.model_name,
+        model_provider=template.model_provider,
         status=template.status,
         current_version=template.current_version,
+        division_id=template.division_id,
         created_at=template.created_at,
         updated_at=template.updated_at,
         system_prompt=template.system_prompt,

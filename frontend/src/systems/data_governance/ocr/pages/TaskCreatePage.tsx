@@ -32,8 +32,8 @@ const PRIORITY_OPTIONS = [
 ]
 
 const TASK_TYPE_OPTIONS = [
-  { value: "BATCH", label: "批量任务" },
-  { value: "SINGLE", label: "单档案任务" },
+  { value: "batch", label: "批量任务" },
+  { value: "validation", label: "验证任务" },
 ]
 
 export function TaskCreatePage() {
@@ -44,7 +44,7 @@ export function TaskCreatePage() {
   const [submitting, setSubmitting] = useState(false)
 
   // Form state
-  const [taskType, setTaskType] = useState<"BATCH" | "SINGLE">("BATCH")
+  const [taskType, setTaskType] = useState<"batch" | "validation">("batch")
   const [priority, setPriority] = useState<"HIGH" | "NORMAL" | "LOW">("NORMAL")
   const [templateId, setTemplateId] = useState<number | null>(null)
   const [batchId, setBatchId] = useState<string>("")
@@ -82,7 +82,7 @@ export function TaskCreatePage() {
         return
       }
 
-      if (taskType === "BATCH" && !batchId) {
+      if (taskType === "batch" && !batchId) {
         toast.error("请输入批次ID")
         return
       }
@@ -96,7 +96,7 @@ export function TaskCreatePage() {
           description: description || undefined,
         }
 
-        if (taskType === "BATCH") {
+        if (taskType === "batch") {
           taskData.batch_id = parseInt(batchId, 10)
         }
 
@@ -141,7 +141,7 @@ export function TaskCreatePage() {
               <label className="text-sm font-medium">任务类型</label>
               <Select
                 value={taskType}
-                onValueChange={(v) => setTaskType(v as "BATCH" | "SINGLE")}
+                onValueChange={(v) => setTaskType(v as "batch" | "validation")}
               >
                 <SelectTrigger>
                   <SelectValue />
@@ -185,7 +185,7 @@ export function TaskCreatePage() {
             </div>
 
             {/* 批次ID (批量任务) */}
-            {taskType === "BATCH" && (
+            {taskType === "batch" && (
               <div className="space-y-2">
                 <label className="text-sm font-medium">
                   批次 ID <span className="text-red-500">*</span>

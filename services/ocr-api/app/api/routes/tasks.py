@@ -10,6 +10,7 @@ from app.api.deps import DBSession
 from app.core.archive_client import archive_client
 from app.core.config import settings
 from app.core.mq import mq_producer
+from app.core.interface_config_client import get_ocr_flow_config
 from app.models import (
     OcrTask,
     SubtaskStatus,
@@ -23,6 +24,8 @@ from app.schemas import (
     OcrTaskResponse,
     OcrSubtaskResponse,
     PaginatedResponse,
+    SubtaskResultRequest,
+    SubtaskResultResponse,
 )
 
 router = APIRouter(prefix="/dg/ocr/tasks", tags=["OCR Tasks"])
@@ -32,14 +35,19 @@ def _task_to_response(task: OcrTask) -> OcrTaskResponse:
     """转换任务模型到响应"""
     return OcrTaskResponse(
         id=task.id,
+        task_no=task.task_no,
         task_type=task.task_type,
         priority=task.priority,
         status=task.status,
+        template_id=task.template_id,
+        batch_id=task.batch_id,
         total_count=task.total_count,
         completed_count=task.completed_count,
         failed_count=task.failed_count,
         progress=task.progress,
         description=task.description,
+        division_id=task.division_id,
+        created_by=task.created_by,
         created_at=task.created_at,
         started_at=task.started_at,
         completed_at=task.completed_at,
@@ -69,14 +77,15 @@ async def create_task(
             detail="模板不存在",
         )
 
-    # 获取最新版本
-    versions = await crud.get_template_versions(session, task_data.template_id)
-    if not versions:
+    # 获取最新版本（优先使用激活版本，否则使用最新版本）
+    current_version = await crud.get_active_template_version(session, task_data.template_id)
+    if not current_version:
+        current_version = await crud.get_latest_template_version(session, task_data.template_id)
+    if not current_version:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="模板没有可用版本",
         )
-    current_version = versions[0]
 
     # 获取档案列表
     archive_ids = task_data.archive_ids or []
@@ -127,6 +136,7 @@ async def create_task(
         "template_id": task_data.template_id,
         "batch_id": task_data.batch_id,
         "description": task_data.description,
+        "division_id": task_data.division_id,
         "status": TaskStatus.PENDING,
         "total_count": len(archive_ids),
     }
@@ -147,25 +157,50 @@ async def create_task(
             "template_version_id": current_version.id,
             "status": SubtaskStatus.PENDING,
             "queue_name": queue_name,
+            "subtask_no": f"SUB-{task.id}-{archive_id}",
+            "business_id": f"BIZ-{archive_id}",
+            "archive_type": template.archive_type,
         }
         subtask = await crud.create_ocr_subtask(session, subtask_dict)
 
         # 获取该档案的文件路径
         file_paths = archive_files.get(archive_id, [])
 
-        # 构建 MQ 消息体
+        # 获取档案信息
+        archive = await archive_client.get_archive(archive_id)
+        division_id = archive.get("division_id", 0) if archive else 0
+
+        # 获取 OCR Flow 配置（仅当 model_provider=internal 时使用）
+        ocr_flow_config = None
+        if template.model_provider.value == "internal":
+            ocr_flow_config = await get_ocr_flow_config(session)
+            if not ocr_flow_config:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"未找到 OCR Flow 接口配置，请检查 bdc_interface_config 表",
+                )
+
+        # 构建 MQ 消息体 - 根据 model_provider 选择配置
         payload = {
-            "subtask_id": str(subtask.id),
             "task_id": str(task.id),
+            "subtask_id": str(subtask.id),
+            "division_id": division_id,
             "archive_id": str(archive_id),
-            "template_version_id": str(current_version.id),
             "archive_type": template.archive_type,
-            "model_provider": template.model_provider.value,  # internal/ollama/custom
-            "model_name": template.model_name,  # 模型名称
-            "file_paths": file_paths,  # MinIO 文件路径列表，Worker 直接下载
+            "imgno": archive_id,  # 图像编号
+            "img_type": template.archive_type,  # OCR 图像类型
+            "file_paths": file_paths,  # MinIO 文件路径列表
+            "model_provider": template.model_provider.value,  # ollama / internal / custom
+            # Ollama 配置（model_provider=ollama 时使用）
+            "ollama_config": {
+                "model_name": template.model_name,
+                "system_prompt": current_version.system_prompt or "",
+                "user_prompt": current_version.user_prompt or "",
+                "timeout": 120,
+            },
+            # OCR Flow 配置（model_provider=internal 时使用，从 interface_config 获取）
+            "ocr_flow_config": ocr_flow_config,
             "output_schema": current_version.output_schema,
-            "system_prompt": current_version.system_prompt,
-            "user_prompt": current_version.user_prompt,
         }
 
         # 发送 MQ 消息
@@ -246,25 +281,36 @@ async def get_task(
 
     return OcrTaskDetailResponse(
         id=task.id,
+        task_no=task.task_no,
         task_type=task.task_type,
         priority=task.priority,
         status=task.status,
+        template_id=task.template_id,
+        batch_id=task.batch_id,
         total_count=task.total_count,
         completed_count=task.completed_count,
         failed_count=task.failed_count,
         progress=task.progress,
         description=task.description,
+        division_id=task.division_id,
+        created_by=task.created_by,
         created_at=task.created_at,
         started_at=task.started_at,
         completed_at=task.completed_at,
         subtasks=[
             OcrSubtaskResponse(
                 id=s.id,
+                task_id=s.task_id,
+                subtask_no=s.subtask_no,
+                business_id=s.business_id,
                 archive_id=s.archive_id,
+                archive_type=s.archive_type,
+                template_version_id=s.template_version_id,
                 status=s.status,
                 retry_count=s.retry_count,
                 error_message=s.error_message,
                 queue_name=s.queue_name,
+                message_id=s.message_id,
                 processing_time_ms=s.processing_time_ms,
                 created_at=s.created_at,
                 started_at=s.started_at,
@@ -368,4 +414,42 @@ async def cancel_task(
     return MessageResponse(
         success=True,
         message="任务已取消",
+    )
+
+
+@router.post("/subtasks/{subtask_id}/result", response_model=SubtaskResultResponse)
+async def update_subtask_result(
+    session: DBSession,
+    subtask_id: int,
+    result_data: SubtaskResultRequest,
+) -> SubtaskResultResponse:
+    """
+    Worker 回调更新子任务结果
+
+    - **subtask_id**: 子任务ID
+    - **status**: 处理状态 SUCCESS/FAILED
+    - **result_json**: OCR 结果 JSON
+    - **error_message**: 错误信息
+    - **processing_time_ms**: 处理耗时
+    """
+    subtask, task = await crud.update_subtask_from_worker_result(
+        session=session,
+        subtask_id=subtask_id,
+        status=result_data.status,
+        result_json=result_data.result_json,
+        error_message=result_data.error_message,
+        processing_time_ms=result_data.processing_time_ms,
+    )
+
+    if not subtask:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="子任务不存在",
+        )
+
+    return SubtaskResultResponse(
+        success=True,
+        message="结果已更新",
+        task_status=task.status.value if task else None,
+        task_progress=float(task.progress) if task else None,
     )

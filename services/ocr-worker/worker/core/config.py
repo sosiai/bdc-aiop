@@ -65,6 +65,19 @@ class Settings(BaseSettings):
     MINIO_BUCKET: str = "archives"
     MINIO_SECURE: bool = False
 
+    # Image Compression
+    IMAGE_COMPRESS_ENABLED: bool = True
+    IMAGE_RESIZE_THRESHOLD: int = 0  # 0 表示不缩小
+    IMAGE_RESIZE_RATIO: float = 0.5
+    IMAGE_TARGET_REDUCTION: float = 0.5
+    IMAGE_JPEG_QUALITY: int = 85
+
+    # PDF Conversion
+    PDF_DPI: int = 300
+    PDF_FORMAT: str = "PNG"
+    PDF_JPEG_QUALITY: int = 95
+    PDF_TIMEOUT: int = 60
+
     # OCR API (for result callback)
     OCR_API_URL: str = "http://localhost:8001"
 

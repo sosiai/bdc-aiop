@@ -30,10 +30,10 @@ class Database:
             await self._pool.close()
             self._pool = None
 
-    async def acquire(self):
+    def acquire(self):
         """获取数据库连接"""
         if self._pool is None:
-            await self.connect()
+            raise RuntimeError("Database not connected. Call connect() first.")
         return self._pool.acquire()
 
     async def release(self, conn) -> None:

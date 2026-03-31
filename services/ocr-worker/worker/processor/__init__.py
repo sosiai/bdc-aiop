@@ -5,144 +5,113 @@ OCR 处理器
 """
 import json
 import time
+import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-import httpx
+import aio_pika
+from aio_pika import Message
 
 from worker.core.config import settings
 from worker.core.db import db
 from worker.ollama import get_ocr_client, OCRError, OCRTimeoutError
+from worker.ollama.http_client import get_http_ocr_client
 
 
-class ResultHandler:
-    """OCR 结果处理器"""
+class ResultPublisher:
+    """MQ 结果发布器"""
 
-    async def update_subtask_start(self, subtask_id: int) -> None:
-        """更新子任务开始处理"""
-        await db.execute(
-            """
-            UPDATE ocr_subtasks
-            SET status = 'PROCESSING', started_at = $1
-            WHERE id = $2
-            """,
-            datetime.now(timezone.utc),
-            subtask_id,
-        )
+    def __init__(self):
+        self._connection: aio_pika.Connection | None = None
+        self._channel: aio_pika.Channel | None = None
+        self._exchange: aio_pika.Exchange | None = None
 
-    async def update_subtask_success(
+    async def connect(self) -> None:
+        """连接 RabbitMQ"""
+        if self._connection is None or self._connection.is_closed:
+            self._connection = await aio_pika.connect_robust(settings.RABBITMQ_URL)
+            self._channel = await self._connection.channel()
+            # 声明与 Producer 相同的交换机
+            self._exchange = await self._channel.declare_exchange(
+                "bdc_ocr",
+                aio_pika.ExchangeType.DIRECT,
+                durable=True,
+            )
+
+    async def disconnect(self) -> None:
+        """断开 RabbitMQ 连接"""
+        if self._connection and not self._connection.is_closed:
+            await self._connection.close()
+            self._connection = None
+            self._channel = None
+
+    async def publish_result(
         self,
         subtask_id: int,
-        result_json: dict[str, Any],
-        processing_time_ms: int,
-    ) -> None:
-        """更新子任务成功完成"""
-        await db.execute(
-            """
-            UPDATE ocr_subtasks
-            SET status = 'COMPLETED', completed_at = $1,
-                processing_time_ms = $2, result_json = $3,
-                error_message = NULL
-            WHERE id = $4
-            """,
-            datetime.now(timezone.utc),
-            processing_time_ms,
-            json.dumps(result_json),
-            subtask_id,
-        )
-        await self._update_task_progress(subtask_id)
-
-    async def update_subtask_failure(
-        self,
-        subtask_id: int,
-        error_message: str,
-        processing_time_ms: int,
-        retry_count: int,
-    ) -> None:
-        """更新子任务失败"""
-        status = "FAILED" if retry_count >= settings.OCR_MAX_RETRIES else "PENDING"
-        await db.execute(
-            """
-            UPDATE ocr_subtasks
-            SET status = $1, completed_at = $2,
-                processing_time_ms = $3, error_message = $4,
-                retry_count = $5
-            WHERE id = $6
-            """,
-            status,
-            datetime.now(timezone.utc),
-            processing_time_ms,
-            error_message,
-            retry_count,
-            subtask_id,
-        )
-        if status == "FAILED":
-            await self._update_task_progress(subtask_id)
-
-    async def _update_task_progress(self, subtask_id: int) -> None:
-        """更新主任务的完成进度"""
-        row = await db.fetchrow(
-            "SELECT task_id FROM ocr_subtasks WHERE id = $1", subtask_id
-        )
-        if not row:
-            return
-
-        task_id = row["task_id"]
-
-        completed = await db.fetchval(
-            "SELECT COUNT(*) FROM ocr_subtasks WHERE task_id = $1 AND status = 'COMPLETED'",
-            task_id,
-        )
-        failed = await db.fetchval(
-            "SELECT COUNT(*) FROM ocr_subtasks WHERE task_id = $1 AND status = 'FAILED'",
-            task_id,
-        )
-        total = await db.fetchval(
-            "SELECT COUNT(*) FROM ocr_subtasks WHERE task_id = $1", task_id
-        )
-
-        progress = int(((completed + failed) / total) * 100) if total > 0 else 0
-
-        if completed + failed == total:
-            status = "COMPLETED" if failed == 0 else "COMPLETED_WITH_ERRORS"
-            completed_at = datetime.now(timezone.utc)
-        else:
-            status = "PROCESSING"
-            completed_at = None
-
-        await db.execute(
-            """
-            UPDATE ocr_tasks
-            SET completed_count = $1, failed_count = $2,
-                progress = $3, status = $4, completed_at = $5
-            WHERE id = $6
-            """,
-            completed, failed, progress, status, completed_at, task_id,
-        )
-
-    async def notify_result(
-        self,
-        subtask_id: int,
+        task_id: int,
         status: str,
         result_json: dict[str, Any] | None = None,
+        processing_time_ms: int | None = None,
         error_message: str | None = None,
-    ) -> None:
-        """通知 OCR-API 结果"""
-        try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
-                await client.post(
-                    f"{settings.OCR_API_URL}/api/v1/dg/ocr/tasks/subtasks/{subtask_id}/result",
-                    json={
-                        "status": status,
-                        "result_json": result_json,
-                        "error_message": error_message,
-                    },
-                )
-        except httpx.HTTPError:
-            pass
+    ) -> str:
+        """
+        发布 OCR 结果到 MQ 队列
+
+        Args:
+            subtask_id: 子任务ID
+            task_id: 主任务ID
+            status: 处理状态 SUCCESS/FAILED
+            result_json: OCR 结果 JSON
+            processing_time_ms: 处理耗时
+            error_message: 错误信息
+
+        Returns:
+            message_id: 消息唯一ID
+        """
+        await self.connect()
+
+        message_id = str(uuid.uuid4())
+        timestamp = datetime.now(timezone.utc).isoformat()
+
+        payload = {
+            "subtask_id": subtask_id,
+            "task_id": task_id,
+            "status": status,
+            "ocr_result_json": result_json,
+            "processing_time_ms": processing_time_ms,
+            "error_message": error_message,
+        }
+
+        message_body = {
+            "message_id": message_id,
+            "message_type": "RESULT",
+            "timestamp": timestamp,
+            "payload": payload,
+        }
+
+        queue = await self._channel.declare_queue(
+            settings.OCR_QUEUE_RESULT,
+            durable=True,
+        )
+
+        await queue.bind(
+            self._exchange,
+            routing_key=settings.OCR_QUEUE_RESULT,
+        )
+
+        await self._exchange.publish(
+            Message(
+                body=json.dumps(message_body, ensure_ascii=False).encode(),
+                content_type="application/json",
+                message_id=message_id,
+            ),
+            routing_key=settings.OCR_QUEUE_RESULT,
+        )
+
+        return message_id
 
 
-result_handler = ResultHandler()
+result_publisher = ResultPublisher()
 
 
 class OCRProcessor:
@@ -153,53 +122,107 @@ class OCRProcessor:
         处理 OCR 任务
 
         Args:
-            payload: MQ 消息 payload，包含：
-                - subtask_id: 子任务ID
-                - file_paths: MinIO 文件路径列表
-                - model_provider: 模型提供者 (internal/ollama/custom)
-                - model_name: 模型名称
-                - system_prompt: 系统提示词
-                - user_prompt: 用户提示词
+            payload: MQ 消息 payload，支持两种模式：
+
+                Ollama 模式 (model_provider=ollama):
+                {
+                    "task_id": ...,
+                    "subtask_id": ...,
+                    "file_paths": [...],
+                    "model_provider": "ollama",
+                    "ollama_config": {
+                        "model_name": "qwen2-vl",
+                        "system_prompt": "...",
+                        "user_prompt": "...",
+                        "timeout": 120
+                    }
+                }
+
+                OCR Flow 模式 (model_provider=internal):
+                {
+                    "task_id": ...,
+                    "subtask_id": ...,
+                    "file_paths": [...],
+                    "model_provider": "internal",
+                    "img_type": "CONTRACT",
+                    "ocr_flow_config": {
+                        "api_url": "http://...",
+                        "bearer_token": "...",
+                        "flow_id": "...",
+                        "timeout": 60,
+                        "max_retries": 3,
+                        "system_env": {...}
+                    }
+                }
         """
         subtask_id = int(payload["subtask_id"])
+        task_id = int(payload.get("task_id", 0))
         file_paths = payload.get("file_paths", [])
-        model_provider = payload.get("model_provider", "ollama")  # 默认使用 ollama
-        model_name = payload.get("model_name", "qwen2-vl")
-        system_prompt = payload.get("system_prompt", "")
-        user_prompt = payload.get("user_prompt", "")
+        model_provider = payload.get("model_provider", "ollama")
+        img_type = payload.get("img_type", "DEFAULT")
 
         start_time = time.time()
 
+        # 获取重试次数
         row = await db.fetchrow(
-            "SELECT retry_count FROM ocr_subtasks WHERE id = $1", subtask_id
+            "SELECT retry_count FROM bdc_ocr_subtask WHERE id = $1", subtask_id
         )
         retry_count = row["retry_count"] or 0 if row else 0
 
-        await result_handler.update_subtask_start(subtask_id)
+        # 根据 model_provider 获取对应的 OCR 客户端
+        if model_provider == "internal":
+            # OCR Flow 模式
+            ocr_flow_config = payload.get("ocr_flow_config", {})
+            if not ocr_flow_config.get("api_url"):
+                raise OCRError("OCR Flow 配置缺少 api_url")
 
-        # 根据 provider 获取对应的 OCR 客户端
-        ocr_client = get_ocr_client(model_provider)
+            ocr_client = get_http_ocr_client(
+                api_url=ocr_flow_config.get("api_url", ""),
+                bearer_token=ocr_flow_config.get("bearer_token", ""),
+                flow_id=ocr_flow_config.get("flow_id", ""),
+                timeout=ocr_flow_config.get("timeout", 60),
+                max_retries=ocr_flow_config.get("max_retries", 3),
+                retry_delay=2,
+                system_env=ocr_flow_config.get("system_env"),
+                heartbeat_enabled=ocr_flow_config.get("heartbeat_enabled", False),
+                heartbeat_url=ocr_flow_config.get("heartbeat_url", ""),
+            )
+        else:
+            # Ollama 模式（默认）
+            ollama_config = payload.get("ollama_config", {})
+            ocr_client = get_ocr_client(model_provider)
 
         last_error = None
-        for attempt in range(retry_count, settings.OCR_MAX_RETRIES):
+        max_retries = settings.OCR_MAX_RETRIES
+
+        for attempt in range(retry_count, max_retries):
             try:
-                ocr_result = await ocr_client.recognize(
-                    image_paths=file_paths,
-                    system_prompt=system_prompt,
-                    user_prompt=user_prompt,
-                    model_name=model_name,
-                )
+                if model_provider == "internal":
+                    # OCR Flow 模式调用
+                    ocr_result = await ocr_client.recognize(
+                        image_paths=file_paths,
+                        img_uuid=None,
+                        img_type=img_type,
+                    )
+                else:
+                    # Ollama 模式调用
+                    ollama_config = payload.get("ollama_config", {})
+                    ocr_result = await ocr_client.recognize(
+                        image_paths=file_paths,
+                        system_prompt=ollama_config.get("system_prompt", ""),
+                        user_prompt=ollama_config.get("user_prompt", ""),
+                        model_name=ollama_config.get("model_name", "qwen2-vl"),
+                    )
 
                 processing_time_ms = int((time.time() - start_time) * 1000)
-                await result_handler.update_subtask_success(
+
+                # 通过 MQ 发布成功结果
+                await result_publisher.publish_result(
                     subtask_id=subtask_id,
-                    result_json=ocr_result,
-                    processing_time_ms=processing_time_ms,
-                )
-                await result_handler.notify_result(
-                    subtask_id=subtask_id,
+                    task_id=task_id,
                     status="SUCCESS",
                     result_json=ocr_result,
+                    processing_time_ms=processing_time_ms,
                 )
                 return
 
@@ -213,27 +236,23 @@ class OCRProcessor:
             retry_count = attempt + 1
             await db.execute(
                 """
-                UPDATE ocr_subtasks
+                UPDATE bdc_ocr_subtask
                 SET retry_count = $1, error_message = $2
                 WHERE id = $3
                 """,
                 retry_count,
-                f"重试 {retry_count}/{settings.OCR_MAX_RETRIES}: {last_error}",
+                f"重试 {retry_count}/{max_retries}: {last_error}",
                 subtask_id,
             )
 
-        # 超过最大重试次数
+        # 超过最大重试次数，发布失败结果
         processing_time_ms = int((time.time() - start_time) * 1000)
-        await result_handler.update_subtask_failure(
+        await result_publisher.publish_result(
             subtask_id=subtask_id,
+            task_id=task_id,
+            status="FAILED",
             error_message=f"超过最大重试次数. 最后错误: {last_error}",
             processing_time_ms=processing_time_ms,
-            retry_count=retry_count,
-        )
-        await result_handler.notify_result(
-            subtask_id=subtask_id,
-            status="FAILED",
-            error_message=last_error,
         )
 
 
