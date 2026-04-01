@@ -194,19 +194,39 @@ export function useOCRRecognition() {
       if (modeForApi === "upload" && filesForUpload.length > 0) {
         setCurrentStep("正在上传档案文件...")
         try {
+          // 将 archive_type 从 name 转换为 code
+          const { archiveTypeNameToCode } = useTemplateStore.getState()
+          const archiveTypeCode = archiveTypeNameToCode[archiveTypeForApi] ?? archiveTypeForApi
+
+          console.log("[OCR] 创建档案请求:", {
+            business_id: `TMP_${Date.now()}`,
+            business_type: "临时档案",
+            division_id: selectedDivisionId ?? 1,
+            archive_type: archiveTypeCode,
+            datasource: "1100",
+            files_count: filesForUpload.length,
+          })
+
           const result = await archiveApi.createArchiveWithFiles({
             business_id: `TMP_${Date.now()}`,
             business_type: "临时档案",
             division_id: selectedDivisionId ?? 1,
-            archive_type: archiveTypeForApi,
+            archive_type: archiveTypeCode,
             datasource: "1100",
             files: filesForUpload,
           })
+          console.log("[OCR] 创建档案成功:", result)
           finalArchiveId = String(result.archiveId)
           useTemplateStore.getState().setUploadedArchiveId(result.archiveId)
           useTemplateStore.getState().setUploadedPreviewUrls(result.previewUrls)
-        } catch (uploadError) {
-          console.error("文件上传失败:", uploadError)
+        } catch (uploadError: unknown) {
+          // 详细错误日志
+          const errorMessage = uploadError instanceof Error ? uploadError.message : String(uploadError)
+          const errorResponse = (uploadError as { response?: { data?: unknown } })?.response?.data
+          console.error("[OCR] 文件上传失败:", {
+            error: errorMessage,
+            response: errorResponse,
+          })
           toast.error("文件上传失败，请重试")
           setProcessState("idle")
           return
@@ -227,12 +247,16 @@ export function useOCRRecognition() {
         } as OcrTemplateUpdate)
       } else {
         // 创建新模板
+        // 将 archive_type 从 name 转换为 code（upload 模式下 archiveTypeForApi 是 name）
+        const { archiveTypeNameToCode } = useTemplateStore.getState()
+        const archiveTypeCodeForTemplate =
+          modeForApi === "upload"
+            ? (archiveTypeNameToCode[archiveTypeForApi] ?? archiveTypeForApi)
+            : (archiveForApi?.archiveType ?? "")
+
         const createResponse = await ocrApi.createTemplate({
           name: templateName,
-          archive_type:
-            modeForApi === "upload"
-              ? archiveTypeForApi
-              : (archiveForApi?.archiveType ?? ""),
+          archive_type: archiveTypeCodeForTemplate,
           model_name: ocrModel,
           system_prompt: systemPrompt,
           user_prompt: userPrompt,

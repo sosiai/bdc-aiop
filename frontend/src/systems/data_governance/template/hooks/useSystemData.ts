@@ -107,14 +107,18 @@ export function useSystemData() {
       setArchiveTypes(types.map((t) => t.type_name))
       // 构建 type_name -> type_code 的映射（用于保存时获取 code）
       const nameToCode: Record<string, string> = {}
+      // 构建 type_code -> type_name 的反向映射（用于从模板加载时反查）
+      const codeToName: Record<string, string> = {}
       types.forEach((t) => {
         nameToCode[t.type_name] = t.type_code
+        codeToName[t.type_code] = t.type_name
       })
       setArchiveTypeNameToCode(nameToCode)
 
       // 同步到 store
       const store = useTemplateStore.getState()
       store.setArchiveTypeNameToCode(nameToCode)
+      store.setArchiveTypeCodeToName(codeToName)
     } catch (error) {
       console.error("加载档案类型失败:", error)
       setArchiveTypesError("加载档案类型失败")

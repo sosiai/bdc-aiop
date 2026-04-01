@@ -30,6 +30,7 @@ export interface OcrTemplateResponse {
   id: number
   name: string
   archive_type: string
+  archive_id?: number
   description?: string
   model_name: string
   model_provider: ModelProvider
@@ -50,6 +51,7 @@ export interface OcrTemplateDetailResponse extends OcrTemplateResponse {
 export interface OcrTemplateCreate {
   name: string
   archive_type: string
+  archive_id?: number
   description?: string
   model_name?: string
   system_prompt?: string
@@ -86,6 +88,7 @@ export interface OcrReturnFieldCreate {
 
 export interface OcrTemplateUpdate {
   name?: string
+  archive_id?: number
   description?: string
   model_name?: string
   system_prompt?: string

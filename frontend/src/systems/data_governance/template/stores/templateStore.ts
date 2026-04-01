@@ -42,6 +42,8 @@ interface ArchiveState {
   uploadedArchiveId: number | null
   /** 档案类型名称到 code 的映射 */
   archiveTypeNameToCode: Record<string, string>
+  /** 档案类型 code 到名称的映射（用于从模板加载时反查） */
+  archiveTypeCodeToName: Record<string, string>
 }
 
 /** 字段配置状态 */
@@ -167,6 +169,7 @@ export interface TemplateStore
   setLoadingArchives: (loading: boolean) => void
   setUploadedArchiveId: (id: number | null) => void
   setArchiveTypeNameToCode: (map: Record<string, string>) => void
+  setArchiveTypeCodeToName: (map: Record<string, string>) => void
   resetArchiveSearch: () => void
   loadArchives: (page?: number) => Promise<void>
 
@@ -310,6 +313,7 @@ const initialArchiveState: ArchiveState = {
   loadingArchives: false,
   uploadedArchiveId: null,
   archiveTypeNameToCode: {},
+  archiveTypeCodeToName: {},
 }
 
 const initialFieldState: FieldState = {
@@ -433,6 +437,7 @@ export const useTemplateStore = create<TemplateStore>()(
       setLoadingArchives: (loading) => set({ loadingArchives: loading }),
       setUploadedArchiveId: (id) => set({ uploadedArchiveId: id }),
       setArchiveTypeNameToCode: (map) => set({ archiveTypeNameToCode: map }),
+      setArchiveTypeCodeToName: (map) => set({ archiveTypeCodeToName: map }),
 
       resetArchiveSearch: () =>
         set({

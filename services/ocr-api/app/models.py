@@ -131,6 +131,7 @@ class OcrTemplateBase(SQLModel):
 
     name: str = Field(max_length=255, nullable=False)
     archive_type: str = Field(max_length=100, nullable=False)  # 档案类型: 买卖合同/产权证等
+    archive_id: int | None = Field(default=None)  # 关联的档案ID（上传模式）
     description: str | None = Field(default=None, max_length=500)
     model_name: str = Field(default="qwen2-vl", max_length=100)  # 模型名称
     model_provider: ModelProvider = Field(default=ModelProvider.OLLAMA)  # 模型提供者: internal/ollama/custom

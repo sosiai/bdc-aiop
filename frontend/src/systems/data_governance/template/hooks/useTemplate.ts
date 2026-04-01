@@ -7,7 +7,7 @@
 
 import { useCallback, useRef } from "react"
 import { toast } from "sonner"
-import { ocrApi } from "../api"
+import { archiveApi, ocrApi } from "../api"
 import type { OcrTemplateCreate, OcrTemplateUpdate } from "../api/ocr-types"
 import { useTemplateStore } from "../stores/templateStore"
 import type { TemplateStatus } from "../types"
@@ -98,6 +98,7 @@ export function useTemplate() {
         uploadArchiveType,
         selectedArchive,
         selectedArchiveType,
+        uploadedArchiveId,
         archiveTypeNameToCode,
         templateName,
         ocrModel,
@@ -223,6 +224,7 @@ export function useTemplate() {
         await ocrApi.updateTemplate(state.currentTemplateId, {
           name: templateName,
           archive_type: archiveType,
+          archive_id: uploadedArchiveId ?? undefined,
           change_description: state.changeDescription,
           system_prompt: systemPrompt,
           user_prompt: userPrompt,
@@ -233,6 +235,7 @@ export function useTemplate() {
         const response = await ocrApi.createTemplate({
           name: templateName,
           archive_type: archiveType,
+          archive_id: uploadedArchiveId ?? undefined,
           description: state.changeDescription,
           model_name: ocrModel,
           system_prompt: systemPrompt,
@@ -280,10 +283,27 @@ export function useTemplate() {
 
           // 设置档案类型（默认使用上传模式）
           if (template.archive_type) {
-            setUploadArchiveType(template.archive_type)
-            // 如果有绑定的档案 ID，也需要设置
-            // 注意：模板表只存 archive_type，不存具体档案 ID
-            // 这里假设是上传模式，如果需要支持选择已有档案模式，需要额外处理
+            // 从 store 获取 code -> name 的反向映射
+            const { archiveTypeCodeToName, setUploadMode, setUploadedArchiveId } = useTemplateStore.getState()
+            // template.archive_type 存储的是 code，需要转换为 name 才能在下拉框显示
+            const archiveTypeName = archiveTypeCodeToName[template.archive_type] ?? template.archive_type
+            setUploadArchiveType(archiveTypeName)
+
+            // 如果有绑定的档案 ID，恢复上传模式和档案 ID
+            if (template.archive_id) {
+              setUploadMode("upload")
+              setUploadedArchiveId(template.archive_id)
+              // 加载档案文件预览
+              try {
+                const archiveFiles = await archiveApi.getArchiveFiles(template.archive_id)
+                const previewUrls = archiveFiles.map(
+                  (f) => `/api/v1/dg/archive/files/${f.id}/preview`,
+                )
+                useTemplateStore.getState().setUploadedPreviewUrls(previewUrls)
+              } catch (e) {
+                console.warn("加载档案预览失败:", e)
+              }
+            }
           }
 
           // 从 output_schema 提取字段配置

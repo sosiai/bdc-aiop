@@ -94,6 +94,7 @@ class OcrTemplateCreate(BaseModel):
 
     name: str = Field(max_length=255)
     archive_type: str = Field(max_length=100)
+    archive_id: int | None = None  # 关联的档案ID
     description: str | None = None
     model_name: str = Field(default="qwen2-vl", max_length=100)
     model_provider: ModelProvider = Field(default=ModelProvider.OLLAMA)
@@ -108,6 +109,7 @@ class OcrTemplateUpdate(BaseModel):
     """OCR模板更新"""
 
     name: str | None = Field(default=None, max_length=255)
+    archive_id: int | None = None  # 关联的档案ID
     description: str | None = None
     model_name: str | None = Field(default=None, max_length=100)
     model_provider: ModelProvider | None = None
@@ -123,6 +125,7 @@ class OcrTemplateResponse(BaseModel):
     id: int
     name: str
     archive_type: str
+    archive_id: int | None  # 关联的档案ID
     description: str | None
     model_name: str
     model_provider: ModelProvider

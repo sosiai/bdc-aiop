@@ -111,18 +111,26 @@ export const archiveApi = {
     datasource?: string
   }): Promise<{ id: number; business_id: string }> {
     const { data } = await archiveApiClient.post<{
-      id: number
-      business_id: string
+      success: boolean
+      data?: { id: number; business_id: string }
+      id?: number
+      business_id?: string
     }>(`${ARCHIVE_API_BASE}`, params)
-    return data
+    // 兼容包装格式 {success, data: {id, business_id}} 或直接返回 {id, business_id}
+    if (data.data) {
+      return data.data
+    }
+    return { id: data.id!, business_id: data.business_id! }
   },
 
   /** 获取档案文件列表 */
   async getArchiveFiles(archiveId: number): Promise<ArchiveFileResponse[]> {
-    const { data } = await archiveApiClient.get<ArchiveFileResponse[]>(
-      `${ARCHIVE_API_BASE}/${archiveId}/files`,
-    )
-    return data
+    const response = await archiveApiClient.get<{
+      success: boolean
+      data?: ArchiveFileResponse[]
+    }>(`${ARCHIVE_API_BASE}/${archiveId}/files`)
+    // 兼容包装格式
+    return response.data?.data ?? (response.data as unknown as ArchiveFileResponse[])
   },
 
   // ===== 文件上传 =====
@@ -135,7 +143,10 @@ export const archiveApi = {
     const formData = new FormData()
     formData.append("file", file)
 
-    const { data } = await archiveApiClient.post<ArchiveFileUploadResponse>(
+    const response = await archiveApiClient.post<{
+      success: boolean
+      data?: ArchiveFileUploadResponse
+    }>(
       `${ARCHIVE_API_BASE}/upload?archive_id=${archiveId}`,
       formData,
       {
@@ -144,7 +155,11 @@ export const archiveApi = {
         },
       },
     )
-    return data
+    // 兼容包装格式
+    if (response.data.data) {
+      return response.data.data
+    }
+    return response.data as unknown as ArchiveFileUploadResponse
   },
 
   /** 上传多个档案文件并返回文件信息 */

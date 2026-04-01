@@ -106,9 +106,10 @@ export function useArchiveSearch() {
       try {
         const rawResponse = await archiveApi.listArchives({
           page,
-          page_size: 20,
+          page_size: 5,
           batch_id: selectedBatchId ? Number(selectedBatchId) : undefined,
           archive_type: selectedArchiveType || undefined,
+          business_id: archiveKeyword || undefined,
         })
         const data = unwrapResponse(rawResponse)
         setArchives(data.items.map(convertArchive))
@@ -124,6 +125,7 @@ export function useArchiveSearch() {
     [
       selectedBatchId,
       selectedArchiveType,
+      archiveKeyword,
       setArchives,
       setArchivePage,
       setArchiveTotal,
@@ -141,7 +143,7 @@ export function useArchiveSearch() {
     try {
       const rawResponse = await archiveApi.listArchives({
         page: 1,
-        page_size: 20,
+        page_size: 5,
         batch_id: selectedBatchId ? Number(selectedBatchId) : undefined,
         archive_type: selectedArchiveType || undefined,
         business_id: archiveKeyword,
@@ -178,9 +180,10 @@ export function useArchiveSearch() {
         try {
           const rawResponse = await archiveApi.listArchives({
             page: 1,
-            page_size: 20,
+            page_size: 5,
             batch_id: selectedBatchId ? Number(selectedBatchId) : undefined,
             archive_type: selectedArchiveType || undefined,
+            business_id: store.archiveKeyword || undefined,
           })
           const data = unwrapResponse(rawResponse)
           store.setArchives(data.items.map(convertArchive))

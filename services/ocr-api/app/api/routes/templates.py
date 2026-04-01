@@ -28,6 +28,7 @@ def _template_to_response(template: OcrTemplate) -> OcrTemplateResponse:
         id=template.id,
         name=template.name,
         archive_type=template.archive_type,
+        archive_id=template.archive_id,
         description=template.description,
         model_name=template.model_name,
         model_provider=template.model_provider,
