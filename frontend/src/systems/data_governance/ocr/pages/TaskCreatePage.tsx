@@ -2,6 +2,7 @@
  * OCR 任务创建页面
  */
 import { useNavigate } from "@tanstack/react-router"
+import { ArrowLeft } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 
@@ -118,23 +119,38 @@ export function TaskCreatePage() {
   )
 
   return (
-    <div className="container mx-auto py-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold">新建 OCR 任务</h1>
-          <p className="text-muted-foreground">创建 OCR 批量识别任务</p>
+    <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-900">
+      {/* 页面标题 */}
+      <header className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 flex items-center justify-between sticky top-0 z-20 shadow-sm">
+        <div className="flex items-center gap-2 text-sm">
+          <span className="text-slate-400 dark:text-slate-500 font-bold">
+            业务治理
+          </span>
+          <span className="text-slate-300 dark:text-slate-600">/</span>
+          <span className="text-slate-900 dark:text-slate-100 font-black">
+            OCR 任务创建
+          </span>
         </div>
-        <Button variant="outline" onClick={() => navigate({ to: "/data-governance/ocr/tasks" })}>
+        <Button
+          variant="default"
+          size="sm"
+          onClick={() => navigate({ to: "/data-governance/ocr/tasks" })}
+          className="text-xs gap-1"
+        >
+          <ArrowLeft className="h-4 w-4" />
           返回列表
         </Button>
-      </div>
+      </header>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>任务配置</CardTitle>
-          <CardDescription>填写任务参数以创建新的 OCR 识别任务</CardDescription>
-        </CardHeader>
-        <CardContent>
+      {/* 主内容区 */}
+      <div className="flex-1 overflow-auto p-6">
+        <div className="max-w-2xl mx-auto">
+          <Card>
+            <CardHeader>
+              <CardTitle>任务配置</CardTitle>
+              <CardDescription>填写任务参数以创建新的 OCR 识别任务</CardDescription>
+            </CardHeader>
+            <CardContent>
           <form onSubmit={handleSubmit} className="space-y-6">
             {/* 任务类型 */}
             <div className="space-y-2">
@@ -250,6 +266,8 @@ export function TaskCreatePage() {
           </form>
         </CardContent>
       </Card>
+        </div>
+      </div>
     </div>
   )
 }
