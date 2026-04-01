@@ -249,8 +249,8 @@ export function useOCRRecognition() {
       setCurrentStep("正在创建验证任务...")
 
       const validationResponse = await ocrApi.createValidation({
-        template_id: templateId,
-        archive_id: finalArchiveId,
+        template_id: parseInt(templateId, 10),
+        archive_id: finalArchiveId ? parseInt(finalArchiveId, 10) : undefined,
       })
 
       if (!validationResponse.data?.validation_id)

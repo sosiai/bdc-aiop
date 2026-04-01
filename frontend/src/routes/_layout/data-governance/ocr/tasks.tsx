@@ -1,10 +1,13 @@
 /**
- * OCR 任务列表页面路由
+ * OCR 任务路由布局
+ * 提供 /data-governance/ocr/tasks 下的子路由布局
  */
-import { createFileRoute } from "@tanstack/react-router"
-
-import { TaskListPage } from "@/systems/data_governance/ocr/pages/TaskListPage"
+import { createFileRoute, Outlet } from "@tanstack/react-router"
 
 export const Route = createFileRoute("/_layout/data-governance/ocr/tasks")({
-  component: TaskListPage,
+  component: TasksLayout,
 })
+
+function TasksLayout() {
+  return <Outlet />
+}

@@ -46,7 +46,7 @@ export function TaskCreatePage() {
   // Form state
   const [taskType, setTaskType] = useState<"batch" | "validation">("batch")
   const [priority, setPriority] = useState<"HIGH" | "NORMAL" | "LOW">("NORMAL")
-  const [templateId, setTemplateId] = useState<number | null>(null)
+  const [templateId, setTemplateId] = useState<string | null>(null)
   const [batchId, setBatchId] = useState<string>("")
   const [description, setDescription] = useState("")
 
@@ -92,7 +92,7 @@ export function TaskCreatePage() {
         const taskData: OcrTaskCreate = {
           task_type: taskType,
           priority: priority,
-          template_id: templateId,
+          template_id: parseInt(templateId!, 10),
           description: description || undefined,
         }
 
@@ -162,8 +162,8 @@ export function TaskCreatePage() {
                 OCR 模板 <span className="text-red-500">*</span>
               </label>
               <Select
-                value={templateId?.toString() || ""}
-                onValueChange={(v) => setTemplateId(parseInt(v, 10))}
+                value={templateId || ""}
+                onValueChange={(v) => setTemplateId(v)}
                 disabled={loading}
               >
                 <SelectTrigger>
@@ -171,7 +171,7 @@ export function TaskCreatePage() {
                 </SelectTrigger>
                 <SelectContent>
                   {templates.map((t) => (
-                    <SelectItem key={t.id} value={t.id}>
+                    <SelectItem key={t.id} value={t.id.toString()}>
                       {t.name} ({t.archive_type})
                     </SelectItem>
                   ))}

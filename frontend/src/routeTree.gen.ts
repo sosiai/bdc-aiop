@@ -28,6 +28,7 @@ import { Route as LayoutDataGovernanceTemplateIndexRouteImport } from './routes/
 import { Route as LayoutDataGovernanceArchiveIndexRouteImport } from './routes/_layout/data-governance/archive/index'
 import { Route as LayoutDataGovernanceTemplateNewRouteImport } from './routes/_layout/data-governance/template/new'
 import { Route as LayoutDataGovernanceOcrTasksRouteImport } from './routes/_layout/data-governance/ocr/tasks'
+import { Route as LayoutDataGovernanceOcrTasksIndexRouteImport } from './routes/_layout/data-governance/ocr/tasks/index'
 import { Route as LayoutDataGovernanceTemplateIdEditRouteImport } from './routes/_layout/data-governance/template/$id/edit'
 import { Route as LayoutDataGovernanceOcrTasksNewRouteImport } from './routes/_layout/data-governance/ocr/tasks/new'
 
@@ -131,6 +132,12 @@ const LayoutDataGovernanceOcrTasksRoute =
     path: '/tasks',
     getParentRoute: () => LayoutDataGovernanceOcrRoute,
   } as any)
+const LayoutDataGovernanceOcrTasksIndexRoute =
+  LayoutDataGovernanceOcrTasksIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => LayoutDataGovernanceOcrTasksRoute,
+  } as any)
 const LayoutDataGovernanceTemplateIdEditRoute =
   LayoutDataGovernanceTemplateIdEditRouteImport.update({
     id: '/$id/edit',
@@ -165,6 +172,7 @@ export interface FileRoutesByFullPath {
   '/data-governance/template/': typeof LayoutDataGovernanceTemplateIndexRoute
   '/data-governance/ocr/tasks/new': typeof LayoutDataGovernanceOcrTasksNewRoute
   '/data-governance/template/$id/edit': typeof LayoutDataGovernanceTemplateIdEditRoute
+  '/data-governance/ocr/tasks/': typeof LayoutDataGovernanceOcrTasksIndexRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
@@ -179,12 +187,12 @@ export interface FileRoutesByTo {
   '/data-governance/ocr': typeof LayoutDataGovernanceOcrRouteWithChildren
   '/data-governance/template-validation': typeof LayoutDataGovernanceTemplateValidationRoute
   '/admin': typeof LayoutAdminIndexRoute
-  '/data-governance/ocr/tasks': typeof LayoutDataGovernanceOcrTasksRouteWithChildren
   '/data-governance/template/new': typeof LayoutDataGovernanceTemplateNewRoute
   '/data-governance/archive': typeof LayoutDataGovernanceArchiveIndexRoute
   '/data-governance/template': typeof LayoutDataGovernanceTemplateIndexRoute
   '/data-governance/ocr/tasks/new': typeof LayoutDataGovernanceOcrTasksNewRoute
   '/data-governance/template/$id/edit': typeof LayoutDataGovernanceTemplateIdEditRoute
+  '/data-governance/ocr/tasks': typeof LayoutDataGovernanceOcrTasksIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -209,6 +217,7 @@ export interface FileRoutesById {
   '/_layout/data-governance/template/': typeof LayoutDataGovernanceTemplateIndexRoute
   '/_layout/data-governance/ocr/tasks/new': typeof LayoutDataGovernanceOcrTasksNewRoute
   '/_layout/data-governance/template/$id/edit': typeof LayoutDataGovernanceTemplateIdEditRoute
+  '/_layout/data-governance/ocr/tasks/': typeof LayoutDataGovernanceOcrTasksIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -233,6 +242,7 @@ export interface FileRouteTypes {
     | '/data-governance/template/'
     | '/data-governance/ocr/tasks/new'
     | '/data-governance/template/$id/edit'
+    | '/data-governance/ocr/tasks/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
@@ -247,12 +257,12 @@ export interface FileRouteTypes {
     | '/data-governance/ocr'
     | '/data-governance/template-validation'
     | '/admin'
-    | '/data-governance/ocr/tasks'
     | '/data-governance/template/new'
     | '/data-governance/archive'
     | '/data-governance/template'
     | '/data-governance/ocr/tasks/new'
     | '/data-governance/template/$id/edit'
+    | '/data-governance/ocr/tasks'
   id:
     | '__root__'
     | '/_layout'
@@ -276,6 +286,7 @@ export interface FileRouteTypes {
     | '/_layout/data-governance/template/'
     | '/_layout/data-governance/ocr/tasks/new'
     | '/_layout/data-governance/template/$id/edit'
+    | '/_layout/data-governance/ocr/tasks/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -421,6 +432,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutDataGovernanceOcrTasksRouteImport
       parentRoute: typeof LayoutDataGovernanceOcrRoute
     }
+    '/_layout/data-governance/ocr/tasks/': {
+      id: '/_layout/data-governance/ocr/tasks/'
+      path: '/'
+      fullPath: '/data-governance/ocr/tasks/'
+      preLoaderRoute: typeof LayoutDataGovernanceOcrTasksIndexRouteImport
+      parentRoute: typeof LayoutDataGovernanceOcrTasksRoute
+    }
     '/_layout/data-governance/template/$id/edit': {
       id: '/_layout/data-governance/template/$id/edit'
       path: '/$id/edit'
@@ -456,11 +474,14 @@ const LayoutAdminRouteWithChildren = LayoutAdminRoute._addFileChildren(
 
 interface LayoutDataGovernanceOcrTasksRouteChildren {
   LayoutDataGovernanceOcrTasksNewRoute: typeof LayoutDataGovernanceOcrTasksNewRoute
+  LayoutDataGovernanceOcrTasksIndexRoute: typeof LayoutDataGovernanceOcrTasksIndexRoute
 }
 
 const LayoutDataGovernanceOcrTasksRouteChildren: LayoutDataGovernanceOcrTasksRouteChildren =
   {
     LayoutDataGovernanceOcrTasksNewRoute: LayoutDataGovernanceOcrTasksNewRoute,
+    LayoutDataGovernanceOcrTasksIndexRoute:
+      LayoutDataGovernanceOcrTasksIndexRoute,
   }
 
 const LayoutDataGovernanceOcrTasksRouteWithChildren =
