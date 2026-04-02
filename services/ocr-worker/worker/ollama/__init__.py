@@ -3,6 +3,7 @@ OCR 客户端工厂
 
 根据 model_provider 返回对应的 OCR 客户端
 """
+import json
 import logging
 from typing import Any, Protocol
 
@@ -71,12 +72,17 @@ class OllamaOCRClient:
             "options": {"temperature": 0.1},
         }
 
+        logger.info(f"Ollama 请求: model={model_name}, base_url={settings.OLLAMA_BASE_URL}, 图片数量={len(images)}")
+
         try:
             async with httpx.AsyncClient(timeout=settings.OCR_TIMEOUT) as client:
                 response = await client.post(
                     f"{settings.OLLAMA_BASE_URL}/api/chat",
                     json=payload,
                 )
+                logger.info(f"Ollama 响应状态: {response.status_code}")
+                if response.status_code != 200:
+                    logger.error(f"Ollama 错误响应: {response.text[:500]}")
                 response.raise_for_status()
                 result = response.json()
         except httpx.TimeoutException:
@@ -101,6 +107,23 @@ class OllamaOCRClient:
             content = content.strip()
 
             ocr_result = json.loads(content)
+
+            # glm-ocr 返回的是简单键值对格式 {"字段名": "值"}
+            # 需要转换为 fields 格式
+            if "fields" not in ocr_result:
+                fields = []
+                for key, value in ocr_result.items():
+                    if isinstance(value, str):
+                        fields.append({
+                            "field_name": key,
+                            "field_value": value,
+                            "confidence": None,
+                        })
+                return {
+                    "fields": fields,
+                    "raw_json": ocr_result,
+                    "bboxes": [],
+                }
 
             return {
                 "fields": ocr_result.get("fields", []),

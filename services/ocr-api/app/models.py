@@ -299,11 +299,23 @@ class OcrResult(TimestampMixin, table=True):
     subtask_id: int = Field(
         default=None, foreign_key="bdc_ocr_subtask.id", nullable=False
     )
+    business_id: str = Field(max_length=100, nullable=False)
+    business_type: str = Field(max_length=50, nullable=False)
+    division_id: int = Field(nullable=False)
+    archive_id: int | None = Field(default=None)
+    archive_type: str = Field(max_length=50, nullable=False)
+    archive_file_uuids: str | None = Field(default=None)
+    archive_code: str | None = Field(max_length=100, default=None)
+    template_version_id: int | None = Field(default=None)
+    ocr_result_json: dict[str, Any] | None = Field(default=None, sa_type=JSONType)
     field_name: str = Field(max_length=100, nullable=False)
     field_value: str | None = Field(default=None)
+    field_source: str | None = Field(max_length=100, default=None)
+    field_priority: int | None = Field(default=None)
     field_bbox: dict[str, float] | None = Field(default=None, sa_type=JSONType)
+    field_page: int | None = Field(default=None)
     confidence: float | None = Field(default=None)
-    source_field_id: str | None = Field(default=None, max_length=100)  # 来源字段ID
+    source_field_id: str | None = Field(default=None, max_length=100)
 
     subtask: OcrSubtask | None = Relationship(back_populates="results")
 

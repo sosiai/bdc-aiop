@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, status
 from sqlmodel import select
 
 from app import crud
-from app.api.deps import DBSession
+from app.api.deps import DBSession, CurrentUserInfo
 from app.models import OcrTemplate
 from app.schemas import (
     MessageResponse,
@@ -69,6 +69,7 @@ async def create_template(
 @router.get("", response_model=PaginatedResponse)
 async def list_templates(
     session: DBSession,
+    user_info: CurrentUserInfo,
     page: int = 1,
     page_size: int = 20,
     archive_type: str | None = None,
@@ -81,14 +82,18 @@ async def list_templates(
     - **page_size**: 每页数量 (默认 20)
     - **archive_type**: 按档案类型筛选
     - **status**: 按状态筛选 (draft/official/deprecated)
+    - **x_division_ids**: 用户可访问的区县ID列表（通过请求头传递）
     """
     skip = (page - 1) * page_size
+    division_ids = user_info.get("division_ids")
+
     templates, total = await crud.get_templates(
         session,
         skip=skip,
         limit=page_size,
         archive_type=archive_type,
         status=status,
+        division_ids=division_ids,
     )
 
     return PaginatedResponse(
@@ -125,6 +130,7 @@ async def get_template(
         id=template.id,
         name=template.name,
         archive_type=template.archive_type,
+        archive_id=template.archive_id,
         description=template.description,
         model_name=template.model_name,
         model_provider=template.model_provider,

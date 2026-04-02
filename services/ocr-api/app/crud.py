@@ -19,6 +19,7 @@ from app.models import (
     FieldConflict,
     SubtaskStatus,
     TaskStatus,
+    TaskType,
     TemplateField,
     TemplateValidation,
     TemplateVersion,
@@ -108,9 +109,26 @@ async def get_templates(
     limit: int = 20,
     archive_type: str | None = None,
     status: str | None = None,
+    division_ids: list[int] | None = None,
 ) -> tuple[list[OcrTemplate], int]:
-    """获取模板列表"""
+    """获取模板列表
+
+    Args:
+        session: 数据库会话
+        skip: 跳过记录数
+        limit: 返回记录数
+        archive_type: 按档案类型筛选
+        status: 按状态筛选
+        division_ids: 按区县ID列表筛选（数据访问隔离）
+    """
     query = model_select(OcrTemplate).where(OcrTemplate.is_deleted == False)
+
+    # 数据访问隔离：按区县过滤
+    if division_ids is not None and len(division_ids) > 0:
+        query = query.where(OcrTemplate.division_id.in_(division_ids))
+    elif division_ids is not None and len(division_ids) == 0:
+        # 用户没有任何区县权限，返回空列表
+        return [], 0
 
     if archive_type:
         query = query.where(OcrTemplate.archive_type == archive_type)
@@ -360,9 +378,26 @@ async def get_ocr_tasks(
     limit: int = 20,
     status: TaskStatus | None = None,
     task_type: str | None = None,
+    division_ids: list[int] | None = None,
 ) -> tuple[list[OcrTask], int]:
-    """获取 OCR 任务列表"""
+    """获取 OCR 任务列表
+
+    Args:
+        session: 数据库会话
+        skip: 跳过记录数
+        limit: 返回记录数
+        status: 按状态筛选
+        task_type: 按类型筛选
+        division_ids: 按区县ID列表筛选（数据访问隔离）
+    """
     query = model_select(OcrTask).where(OcrTask.is_deleted == False)
+
+    # 数据访问隔离：按区县过滤
+    if division_ids is not None and len(division_ids) > 0:
+        query = query.where(OcrTask.division_id.in_(division_ids))
+    elif division_ids is not None and len(division_ids) == 0:
+        # 用户没有任何区县权限，返回空列表
+        return [], 0
 
     if status:
         query = query.where(OcrTask.status == status)
@@ -536,6 +571,11 @@ async def update_subtask_from_worker_result(
             for field_data in result_json.get("fields", []):
                 result = OcrResult(
                     subtask_id=subtask_id,
+                    business_id=subtask.business_id if subtask else f"BIZ-{subtask_id}",
+                    business_type="VALIDATION",  # 验证任务的业务类型
+                    division_id=subtask.division_id if subtask and hasattr(subtask, 'division_id') else 0,
+                    archive_type=subtask.archive_type if subtask and hasattr(subtask, 'archive_type') else "UNKNOWN",
+                    ocr_result_json=result_json,  # 完整的 OCR 结果 JSON
                     field_name=field_data.get("field_name", ""),
                     field_value=field_data.get("field_value"),
                     field_bbox=field_data.get("field_bbox"),
@@ -658,17 +698,31 @@ async def get_template_validations(
     limit: int = 20,
     template_id: int | None = None,
     status: str | None = None,
-    division_id: int | None = None,
+    division_ids: list[int] | None = None,
 ) -> tuple[list[TemplateValidation], int]:
-    """获取模板验证列表（支持分页和筛选）"""
+    """获取模板验证列表（支持分页和筛选）
+
+    Args:
+        session: 数据库会话
+        skip: 跳过记录数
+        limit: 返回记录数
+        template_id: 按模板ID筛选
+        status: 按状态筛选
+        division_ids: 按区县ID列表筛选（数据访问隔离）
+    """
     query = model_select(TemplateValidation).where(TemplateValidation.is_deleted == False)
+
+    # 数据访问隔离：按区县过滤
+    if division_ids is not None and len(division_ids) > 0:
+        query = query.where(TemplateValidation.division_id.in_(division_ids))
+    elif division_ids is not None and len(division_ids) == 0:
+        # 用户没有任何区县权限，返回空列表
+        return [], 0
 
     if template_id is not None:
         query = query.where(TemplateValidation.template_id == template_id)
     if status is not None:
         query = query.where(TemplateValidation.status == status)
-    if division_id is not None:
-        query = query.where(TemplateValidation.division_id == division_id)
 
     # 获取总数
     count_query = select(func.count()).select_from(query.subquery())
