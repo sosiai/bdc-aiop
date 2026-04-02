@@ -24,7 +24,10 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { ocrApi } from "@/systems/data_governance/template/api"
-import type { OcrTaskCreate, OcrTemplateResponse } from "@/systems/data_governance/template/api/ocr-types"
+import type {
+  OcrTaskCreate,
+  OcrTemplateResponse,
+} from "@/systems/data_governance/template/api/ocr-types"
 
 const PRIORITY_OPTIONS = [
   { value: "HIGH", label: "高优先级" },
@@ -60,7 +63,7 @@ export function TaskCreatePage() {
         if (response.success && response.data) {
           // Filter only official templates
           const officialTemplates = response.data.filter(
-            (t) => t.status === "official"
+            (t) => t.status === "official",
           )
           setTemplates(officialTemplates)
         }
@@ -115,7 +118,7 @@ export function TaskCreatePage() {
         setSubmitting(false)
       }
     },
-    [taskType, priority, templateId, batchId, description, navigate]
+    [taskType, priority, templateId, batchId, description, navigate],
   )
 
   return (
@@ -148,124 +151,132 @@ export function TaskCreatePage() {
           <Card>
             <CardHeader>
               <CardTitle>任务配置</CardTitle>
-              <CardDescription>填写任务参数以创建新的 OCR 识别任务</CardDescription>
+              <CardDescription>
+                填写任务参数以创建新的 OCR 识别任务
+              </CardDescription>
             </CardHeader>
             <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-6">
-            {/* 任务类型 */}
-            <div className="space-y-2">
-              <label className="text-sm font-medium">任务类型</label>
-              <Select
-                value={taskType}
-                onValueChange={(v) => setTaskType(v as "batch" | "validation")}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {TASK_TYPE_OPTIONS.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+              <form onSubmit={handleSubmit} className="space-y-6">
+                {/* 任务类型 */}
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">任务类型</label>
+                  <Select
+                    value={taskType}
+                    onValueChange={(v) =>
+                      setTaskType(v as "batch" | "validation")
+                    }
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {TASK_TYPE_OPTIONS.map((opt) => (
+                        <SelectItem key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
 
-            {/* 模板选择 */}
-            <div className="space-y-2">
-              <label className="text-sm font-medium">
-                OCR 模板 <span className="text-red-500">*</span>
-              </label>
-              <Select
-                value={templateId || ""}
-                onValueChange={(v) => setTemplateId(v)}
-                disabled={loading}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="请选择模板" />
-                </SelectTrigger>
-                <SelectContent>
-                  {templates.map((t) => (
-                    <SelectItem key={t.id} value={t.id.toString()}>
-                      {t.name} ({t.archive_type})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {templates.length === 0 && !loading && (
-                <p className="text-sm text-muted-foreground">
-                  暂无可用模板，请先创建并发布模板
-                </p>
-              )}
-            </div>
+                {/* 模板选择 */}
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">
+                    OCR 模板 <span className="text-red-500">*</span>
+                  </label>
+                  <Select
+                    value={templateId || ""}
+                    onValueChange={(v) => setTemplateId(v)}
+                    disabled={loading}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="请选择模板" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {templates.map((t) => (
+                        <SelectItem key={t.id} value={t.id.toString()}>
+                          {t.name} ({t.archive_type})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {templates.length === 0 && !loading && (
+                    <p className="text-sm text-muted-foreground">
+                      暂无可用模板，请先创建并发布模板
+                    </p>
+                  )}
+                </div>
 
-            {/* 批次ID (批量任务) */}
-            {taskType === "batch" && (
-              <div className="space-y-2">
-                <label className="text-sm font-medium">
-                  批次 ID <span className="text-red-500">*</span>
-                </label>
-                <Input
-                  type="number"
-                  placeholder="请输入批次ID"
-                  value={batchId}
-                  onChange={(e) => setBatchId(e.target.value)}
-                  min={1}
-                />
-                <p className="text-sm text-muted-foreground">
-                  输入要处理的档案批次ID，系统将处理该批次下所有有文件的档案
-                </p>
-              </div>
-            )}
+                {/* 批次ID (批量任务) */}
+                {taskType === "batch" && (
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium">
+                      批次 ID <span className="text-red-500">*</span>
+                    </label>
+                    <Input
+                      type="number"
+                      placeholder="请输入批次ID"
+                      value={batchId}
+                      onChange={(e) => setBatchId(e.target.value)}
+                      min={1}
+                    />
+                    <p className="text-sm text-muted-foreground">
+                      输入要处理的档案批次ID，系统将处理该批次下所有有文件的档案
+                    </p>
+                  </div>
+                )}
 
-            {/* 优先级 */}
-            <div className="space-y-2">
-              <label className="text-sm font-medium">优先级</label>
-              <Select
-                value={priority}
-                onValueChange={(v) => setPriority(v as "HIGH" | "NORMAL" | "LOW")}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {PRIORITY_OPTIONS.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+                {/* 优先级 */}
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">优先级</label>
+                  <Select
+                    value={priority}
+                    onValueChange={(v) =>
+                      setPriority(v as "HIGH" | "NORMAL" | "LOW")
+                    }
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {PRIORITY_OPTIONS.map((opt) => (
+                        <SelectItem key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
 
-            {/* 任务描述 */}
-            <div className="space-y-2">
-              <label className="text-sm font-medium">任务描述</label>
-              <Textarea
-                placeholder="请输入任务描述（可选）"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                rows={3}
-              />
-            </div>
+                {/* 任务描述 */}
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">任务描述</label>
+                  <Textarea
+                    placeholder="请输入任务描述（可选）"
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    rows={3}
+                  />
+                </div>
 
-            {/* 提交按钮 */}
-            <div className="flex justify-end gap-4">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => navigate({ to: "/data-governance/ocr/tasks" })}
-              >
-                取消
-              </Button>
-              <Button type="submit" disabled={submitting}>
-                {submitting ? "创建中..." : "创建任务"}
-              </Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
+                {/* 提交按钮 */}
+                <div className="flex justify-end gap-4">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() =>
+                      navigate({ to: "/data-governance/ocr/tasks" })
+                    }
+                  >
+                    取消
+                  </Button>
+                  <Button type="submit" disabled={submitting}>
+                    {submitting ? "创建中..." : "创建任务"}
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
         </div>
       </div>
     </div>

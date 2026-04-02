@@ -35,7 +35,7 @@ ocrApiClient.interceptors.response.use(
       window.location.href = "/login"
     }
     return Promise.reject(error)
-  }
+  },
 )
 
 import type {
@@ -147,6 +147,30 @@ export const ocrApi = {
     const { data } = await ocrApiClient.post<MessageResponse>(
       `${OCR_API_BASE}/tasks`,
       task,
+    )
+    return data
+  },
+
+  /** 暂停任务 */
+  async pauseTask(taskId: string): Promise<MessageResponse> {
+    const { data } = await ocrApiClient.post<MessageResponse>(
+      `${OCR_API_BASE}/tasks/${taskId}/pause`,
+    )
+    return data
+  },
+
+  /** 恢复任务 */
+  async resumeTask(taskId: string): Promise<MessageResponse> {
+    const { data } = await ocrApiClient.post<MessageResponse>(
+      `${OCR_API_BASE}/tasks/${taskId}/resume`,
+    )
+    return data
+  },
+
+  /** 取消任务 */
+  async cancelTask(taskId: string): Promise<MessageResponse> {
+    const { data } = await ocrApiClient.post<MessageResponse>(
+      `${OCR_API_BASE}/tasks/${taskId}/cancel`,
     )
     return data
   },

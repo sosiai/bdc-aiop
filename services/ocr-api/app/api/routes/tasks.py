@@ -6,7 +6,7 @@ from datetime import datetime
 from fastapi import APIRouter, HTTPException, status
 
 from app import crud
-from app.api.deps import DBSession
+from app.api.deps import DBSession, CurrentUserInfo
 from app.core.archive_client import archive_client
 from app.core.config import settings
 from app.core.mq import mq_producer
@@ -230,6 +230,7 @@ async def create_task(
 @router.get("", response_model=PaginatedResponse)
 async def list_tasks(
     session: DBSession,
+    user_info: CurrentUserInfo,
     page: int = 1,
     page_size: int = 20,
     status: TaskStatus | None = None,
@@ -242,14 +243,18 @@ async def list_tasks(
     - **page_size**: 每页数量
     - **status**: 按状态筛选
     - **task_type**: 按类型筛选
+    - **x_division_ids**: 用户可访问的区县ID列表（通过请求头传递）
     """
     skip = (page - 1) * page_size
+    division_ids = user_info.get("division_ids")
+
     tasks, total = await crud.get_ocr_tasks(
         session,
         skip=skip,
         limit=page_size,
         status=status,
         task_type=task_type,
+        division_ids=division_ids,
     )
 
     return PaginatedResponse(
@@ -265,12 +270,14 @@ async def list_tasks(
 @router.get("/{task_id}", response_model=OcrTaskDetailResponse)
 async def get_task(
     session: DBSession,
+    user_info: CurrentUserInfo,
     task_id: int,
 ) -> OcrTaskDetailResponse:
     """
     获取任务详情
 
     - **task_id**: 任务ID
+    - **x_division_ids**: 用户可访问的区县ID列表（通过请求头传递）
     """
     task = await crud.get_ocr_task(session, task_id)
     if not task:
@@ -278,6 +285,15 @@ async def get_task(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="任务不存在",
         )
+
+    # 数据访问隔离检查
+    division_ids = user_info.get("division_ids")
+    if division_ids is not None and len(division_ids) > 0:
+        if task.division_id not in division_ids:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="任务不存在",
+            )
 
     return OcrTaskDetailResponse(
         id=task.id,

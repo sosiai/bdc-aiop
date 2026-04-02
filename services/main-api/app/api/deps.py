@@ -137,3 +137,75 @@ def get_current_active_superuser(
             detail="权限不足",
         )
     return current_user
+
+
+async def check_permission(
+    session: "Session",
+    current_user: "PlatformUser",
+    required_permission: str,
+) -> bool:
+    """
+    检查用户是否拥有特定权限
+
+    - 超级用户拥有所有权限
+    - 普通用户通过其角色关联的权限进行校验
+    """
+    from app.platform.auth.models import PlatformUser
+    from app.platform.rbac import crud as rbac_crud
+
+    if not isinstance(current_user, PlatformUser):
+        return False
+
+    # 超级用户拥有所有权限
+    if current_user.is_superuser:
+        return True
+
+    # 获取用户所有权限
+    _, permissions = rbac_crud.get_user_roles_and_permissions(
+        session=session, user_id=current_user.id
+    )
+    perm_codes = [p.perm_code for p in permissions]
+    return required_permission in perm_codes
+
+
+class RequirePermission:
+    """
+    权限检查依赖项
+
+    用法:
+        @router.get("/xxx", dependencies=[RequirePermission("dg:ocr:submit")])
+        async def xxx():
+            ...
+
+    或作为Depends:
+        async def endpoint(
+            _: None = Depends(RequirePermission("dg:ocr:submit"))
+        ):
+            ...
+    """
+
+    def __init__(self, permission: str):
+        self.permission = permission
+
+    async def __call__(
+        self,
+        session: SessionDep,
+        current_user: CurrentUser,
+    ) -> None:
+        """验证用户权限，权限不足时抛出 403"""
+        has_permission = await check_permission(
+            session=session,
+            current_user=current_user,
+            required_permission=self.permission,
+        )
+        if not has_permission:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"权限不足，需要: {self.permission}",
+            )
+
+
+# 权限检查依赖工厂函数
+def require_permission(permission: str):
+    """权限检查依赖工厂函数"""
+    return Depends(RequirePermission(permission))

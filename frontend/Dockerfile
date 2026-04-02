@@ -1,26 +1,32 @@
-# Stage 0, "build-stage", based on Bun, to build and compile the frontend
-FROM oven/bun:1 AS build-stage
+# Stage 0, build stage
+FROM node:20-alpine AS build-stage
 
 WORKDIR /app
 
-COPY package.json bun.lock /app/
+# Copy package files
+COPY frontend/package.json frontend/pnpm-lock.yaml* ./
 
-COPY frontend/package.json /app/frontend/
+# Install pnpm
+RUN npm install -g pnpm
 
-WORKDIR /app/frontend
+# Install dependencies
+RUN pnpm install --frozen-lockfile || pnpm install
 
-RUN bun install
+# Copy source files
+COPY frontend/ ./
 
-COPY ./frontend /app/frontend
-ARG VITE_API_URL
-
-RUN bun run build
+# Build
+RUN pnpm run build
 
 
-# Stage 1, based on Nginx, to have only the compiled app, ready for production with Nginx
-FROM nginx:1
+# Stage 1, based on Nginx, to serve the app
+FROM nginx:alpine
 
-COPY --from=build-stage /app/frontend/dist/ /usr/share/nginx/html
+COPY --from=build-stage /app/dist/ /usr/share/nginx/html/
 
-COPY ./frontend/nginx.conf /etc/nginx/conf.d/default.conf
-COPY ./frontend/nginx-backend-not-found.conf /etc/nginx/extra-conf.d/backend-not-found.conf
+# Copy nginx config
+COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
+
+EXPOSE 80
+
+CMD ["nginx", "-g", "daemon off;"]

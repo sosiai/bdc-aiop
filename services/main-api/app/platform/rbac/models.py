@@ -240,3 +240,39 @@ class UserDivisionPublic(UserDivisionBase):
     """用户区县关联公开信息"""
     id: int
     created_at: Optional[datetime] = None
+
+
+# ============================================================================
+# 用户-角色关联表 (bdc_user_role)
+# ============================================================================
+
+class UserRoleBase(SQLModel):
+    """用户角色关联基础属性"""
+    user_id: int = Field(description="用户ID")
+    role_id: int = Field(description="角色ID")
+
+
+class UserRoleCreate(UserRoleBase):
+    """用户角色关联创建 Schema"""
+    pass
+
+
+class UserRole(UserRoleBase, table=True):
+    """
+    用户-角色关联表 (bdc_user_role)
+
+    索引: PRIMARY KEY (id), UNIQUE (user_id, role_id), INDEX (user_id), INDEX (role_id)
+    """
+    __tablename__ = "bdc_user_role"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    created_at: Optional[datetime] = Field(
+        default_factory=get_datetime_utc,
+        description="创建时间"
+    )
+
+
+class UserRolePublic(UserRoleBase):
+    """用户角色关联公开信息"""
+    id: int
+    created_at: Optional[datetime] = None

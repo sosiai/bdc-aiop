@@ -7,12 +7,12 @@
 
 import { useCallback, useEffect } from "react"
 import { archiveApi } from "../api"
+import type {
+  PaginatedArchiveResponse,
+  WrappedPaginatedResponse,
+} from "../api/types"
 import { useTemplateStore } from "../stores/templateStore"
 import type { Archive, ArchiveBatch } from "../types"
-import type {
-  WrappedPaginatedResponse,
-  PaginatedArchiveResponse,
-} from "../api/types"
 
 function convertBatch(apiBatch: {
   id: number
@@ -40,12 +40,20 @@ function convertArchive(apiArchive: {
 }
 
 /** 从包装响应中提取 data 字段 */
-function unwrapResponse(response: WrappedPaginatedResponse): PaginatedArchiveResponse {
-  if (response.success && response.data) {
-    return response.data
+function unwrapResponse(
+  response: WrappedPaginatedResponse,
+): PaginatedArchiveResponse {
+  // archive-api 返回的是 PaginatedArchiveResponse 格式（直接数据）
+  // 兼容包装格式 {success, data} 和直接数据格式
+  if (response && typeof response === "object" && "success" in response) {
+    if (response.success && response.data) {
+      return response.data
+    }
+    // 包装格式但 success=false 或无 data
+    throw new Error(response.message || "API 返回错误")
   }
-  // 兼容未包装的响应（理论上不会出现）
-  throw new Error("Invalid response format: missing success or data")
+  // 直接数据格式（archive-api 当前返回的格式）
+  return response as PaginatedArchiveResponse
 }
 
 /**

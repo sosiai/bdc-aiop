@@ -63,7 +63,9 @@ export function useSystemData() {
   // 档案类型
   const [archiveTypes, setArchiveTypes] = useState<string[]>([])
   /** 档案类型名称到 code 的映射 */
-  const [archiveTypeNameToCode, setArchiveTypeNameToCode] = useState<Record<string, string>>({})
+  const [_archiveTypeNameToCode, setArchiveTypeNameToCode] = useState<
+    Record<string, string>
+  >({})
   const [loadingArchiveTypes, setLoadingArchiveTypes] = useState(false)
   const [archiveTypesError, setArchiveTypesError] = useState<string | null>(
     null,
@@ -159,7 +161,7 @@ export function useSystemData() {
   useEffect(() => {
     loadAll()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [loadAll])
 
   return {
     // 业务字段

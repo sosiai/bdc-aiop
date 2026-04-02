@@ -5,6 +5,7 @@ Archive API 客户端
 跨服务通信遵循宪章约束：只能通过 REST API，禁止直接 import 其他服务模块。
 """
 import httpx
+import os
 from typing import Optional
 
 
@@ -12,7 +13,7 @@ class ArchiveApiClient:
     """Archive API 客户端"""
 
     def __init__(self):
-        self.base_url: str = "http://localhost:8002"
+        self.base_url: str = os.environ.get("ARCHIVE_API_URL", "http://localhost:8002")
         self.api_prefix: str = "/api/v1"
 
     async def get_archive(self, archive_id: int) -> Optional[dict]:
@@ -61,6 +62,9 @@ class ArchiveApiClient:
                 )
                 if resp.status_code == 200:
                     data = resp.json()
+                    # Handle both list and dict response formats
+                    if isinstance(data, list):
+                        return data
                     return data.get("data", [])
                 else:
                     resp.raise_for_status()

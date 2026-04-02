@@ -35,7 +35,7 @@ archiveApiClient.interceptors.response.use(
       window.location.href = "/login"
     }
     return Promise.reject(error)
-  }
+  },
 )
 
 import type {
@@ -44,7 +44,6 @@ import type {
   ArchiveFileUploadResponse,
   ArchiveResponse,
   PaginatedArchiveBatchResponse,
-  PaginatedArchiveResponse,
   WrappedPaginatedResponse,
 } from "./types"
 
@@ -130,7 +129,9 @@ export const archiveApi = {
       data?: ArchiveFileResponse[]
     }>(`${ARCHIVE_API_BASE}/${archiveId}/files`)
     // 兼容包装格式
-    return response.data?.data ?? (response.data as unknown as ArchiveFileResponse[])
+    return (
+      response.data?.data ?? (response.data as unknown as ArchiveFileResponse[])
+    )
   },
 
   // ===== 文件上传 =====
@@ -146,15 +147,11 @@ export const archiveApi = {
     const response = await archiveApiClient.post<{
       success: boolean
       data?: ArchiveFileUploadResponse
-    }>(
-      `${ARCHIVE_API_BASE}/upload?archive_id=${archiveId}`,
-      formData,
-      {
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
+    }>(`${ARCHIVE_API_BASE}/upload?archive_id=${archiveId}`, formData, {
+      headers: {
+        "Content-Type": "multipart/form-data",
       },
-    )
+    })
     // 兼容包装格式
     if (response.data.data) {
       return response.data.data

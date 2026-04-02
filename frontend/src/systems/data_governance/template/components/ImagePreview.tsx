@@ -179,7 +179,7 @@ export function ImagePreview({
     a.href = imageUrl
     a.download = `page-${currentPage}.png`
     a.target = "_blank"
-    a.rel="noopener noreferrer"
+    a.rel = "noopener noreferrer"
     a.click()
   }
 
@@ -193,7 +193,7 @@ export function ImagePreview({
     }
     window.addEventListener("keydown", handleKeyDown)
     return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [lightboxOpen, closeLightbox])
+  }, [lightboxOpen, closeLightbox, handleLightboxNext, handleLightboxPrev])
 
   /** 处理图片加载获取实际尺寸 */
   const handleImageLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
@@ -233,13 +233,14 @@ export function ImagePreview({
   })
 
   /** 计算缩略图列表（最多 MAX_THUMBNAIL_PAGES 页） */
-  const thumbnailPages = totalPages <= MAX_THUMBNAIL_PAGES
-    ? Array.from({ length: totalPages }, (_, i) => i + 1)
-    : [
-        ...Array.from({ length: 10 }, (_, i) => i + 1),
-        -1, // "..." placeholder
-        ...Array.from({ length: 10 }, (_, i) => totalPages - 9 + i),
-      ]
+  const thumbnailPages =
+    totalPages <= MAX_THUMBNAIL_PAGES
+      ? Array.from({ length: totalPages }, (_, i) => i + 1)
+      : [
+          ...Array.from({ length: 10 }, (_, i) => i + 1),
+          -1, // "..." placeholder
+          ...Array.from({ length: 10 }, (_, i) => totalPages - 9 + i),
+        ]
 
   return (
     <div className="flex flex-col h-full">
@@ -410,7 +411,9 @@ export function ImagePreview({
                           width: absBbox.width,
                           height: absBbox.height,
                         }}
-                        onClick={() => onAnnotationClick?.(annotation.id, annotation.label)}
+                        onClick={() =>
+                          onAnnotationClick?.(annotation.id, annotation.label)
+                        }
                         title={`${annotation.label} (${(annotation.confidence * 100).toFixed(1)}%)`}
                       >
                         {/* 标注标签 */}
@@ -435,7 +438,7 @@ export function ImagePreview({
       {/* 页码缩略图导航（T004） */}
       {totalPages > 1 && (
         <div className="flex items-center gap-1 p-2 border-t border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-x-auto">
-          {thumbnailPages.map((pageNum, idx) =>
+          {thumbnailPages.map((pageNum, _idx) =>
             pageNum === -1 ? (
               <span key="ellipsis" className="text-xs text-slate-400 px-1">
                 ...
@@ -453,7 +456,7 @@ export function ImagePreview({
               >
                 {pageNum}
               </button>
-            )
+            ),
           )}
           {totalPages > MAX_THUMBNAIL_PAGES && (
             <span className="text-xs text-slate-400 ml-1">

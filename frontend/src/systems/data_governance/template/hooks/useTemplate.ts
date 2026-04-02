@@ -113,9 +113,7 @@ export function useTemplate() {
       // 上传模式：用 uploadArchiveType
       // 选择已有档案模式：用 selectedArchiveType（用户选择的档案类别）
       const archiveTypeName =
-        uploadMode === "upload"
-          ? uploadArchiveType
-          : selectedArchiveType
+        uploadMode === "upload" ? uploadArchiveType : selectedArchiveType
 
       if (!archiveTypeName) {
         setValidationError({ section: "save", message: "请选择或输入档案类型" })
@@ -124,7 +122,8 @@ export function useTemplate() {
       }
 
       // 获取档案类型 code（API 需要的是 code 而不是 name）
-      const archiveType = archiveTypeNameToCode[archiveTypeName] ?? archiveTypeName
+      const archiveType =
+        archiveTypeNameToCode[archiveTypeName] ?? archiveTypeName
 
       if (!archiveType) {
         setValidationError({ section: "save", message: "请选择或输入档案类型" })
@@ -155,21 +154,30 @@ export function useTemplate() {
 
       // 5. 校验用户提示词
       if (!userPrompt || !userPrompt.trim()) {
-        setValidationError({ section: "save", message: "请至少选择一个业务字段以生成用户提示词" })
+        setValidationError({
+          section: "save",
+          message: "请至少选择一个业务字段以生成用户提示词",
+        })
         toast.error("请至少选择一个业务字段以生成用户提示词")
         return
       }
 
       // 6. 校验业务字段数据是否已加载
       if (businessFields.length === 0) {
-        setValidationError({ section: "save", message: "业务字段数据加载中，请稍后重试" })
+        setValidationError({
+          section: "save",
+          message: "业务字段数据加载中，请稍后重试",
+        })
         toast.error("业务字段数据加载中，请稍后重试")
         return
       }
 
       // 7. 校验业务字段
       if (selectedFieldIds.length === 0) {
-        setValidationError({ section: "save", message: "请至少选择一个业务字段" })
+        setValidationError({
+          section: "save",
+          message: "请至少选择一个业务字段",
+        })
         toast.error("请至少选择一个业务字段")
         return
       }
@@ -192,12 +200,18 @@ export function useTemplate() {
         // 检查每个映射是否都有有效的 label 和 jsonKey
         for (const mapping of mappings) {
           if (!mapping.label || !mapping.label.trim()) {
-            setValidationError({ section: "save", message: "提取关键字的标签不能为空" })
+            setValidationError({
+              section: "save",
+              message: "提取关键字的标签不能为空",
+            })
             toast.error("提取关键字的标签不能为空")
             return
           }
           if (!mapping.jsonKey || !mapping.jsonKey.trim()) {
-            setValidationError({ section: "save", message: "提取关键字的 JSON Key 不能为空" })
+            setValidationError({
+              section: "save",
+              message: "提取关键字的 JSON Key 不能为空",
+            })
             toast.error("提取关键字的 JSON Key 不能为空")
             return
           }
@@ -205,7 +219,9 @@ export function useTemplate() {
       }
 
       // 构建 output_schema
-      const outputSchema = computedSelectedFields.reduce<Record<string, unknown>>((acc, field) => {
+      const outputSchema = computedSelectedFields.reduce<
+        Record<string, unknown>
+      >((acc, field) => {
         const mappings = fieldMappings[field.id] ?? []
         acc[field.id] = {
           type: field.type,
@@ -253,10 +269,7 @@ export function useTemplate() {
       setValidationError({ section: "save", message: "保存失败，请重试" })
       toast.error("保存失败，请重试")
     }
-  }, [
-    setCurrentTemplateId,
-    setValidationError,
-  ])
+  }, [setCurrentTemplateId, setValidationError])
 
   /** 保存并测试（保存后执行 OCR） */
   const saveAndTest = useCallback(
@@ -284,9 +297,15 @@ export function useTemplate() {
           // 设置档案类型（默认使用上传模式）
           if (template.archive_type) {
             // 从 store 获取 code -> name 的反向映射
-            const { archiveTypeCodeToName, setUploadMode, setUploadedArchiveId } = useTemplateStore.getState()
+            const {
+              archiveTypeCodeToName,
+              setUploadMode,
+              setUploadedArchiveId,
+            } = useTemplateStore.getState()
             // template.archive_type 存储的是 code，需要转换为 name 才能在下拉框显示
-            const archiveTypeName = archiveTypeCodeToName[template.archive_type] ?? template.archive_type
+            const archiveTypeName =
+              archiveTypeCodeToName[template.archive_type] ??
+              template.archive_type
             setUploadArchiveType(archiveTypeName)
 
             // 如果有绑定的档案 ID，恢复上传模式和档案 ID
@@ -295,7 +314,9 @@ export function useTemplate() {
               setUploadedArchiveId(template.archive_id)
               // 加载档案文件预览
               try {
-                const archiveFiles = await archiveApi.getArchiveFiles(template.archive_id)
+                const archiveFiles = await archiveApi.getArchiveFiles(
+                  template.archive_id,
+                )
                 const previewUrls = archiveFiles.map(
                   (f) => `/api/v1/dg/archive/files/${f.id}/preview`,
                 )

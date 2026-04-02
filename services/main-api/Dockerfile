@@ -1,45 +1,29 @@
-FROM python:3.10
+FROM python:3.11-slim
 
 ENV PYTHONUNBUFFERED=1
-
-# Install uv
-# Ref: https://docs.astral.sh/uv/guides/integration/docker/#installing-uv
-COPY --from=ghcr.io/astral-sh/uv:0.9.26 /uv /uvx /bin/
-
-# Compile bytecode
-# Ref: https://docs.astral.sh/uv/guides/integration/docker/#compiling-bytecode
 ENV UV_COMPILE_BYTECODE=1
-
-# uv Cache
-# Ref: https://docs.astral.sh/uv/guides/integration/docker/#caching
 ENV UV_LINK_MODE=copy
 
 WORKDIR /app/
 
-# Place executables in the environment at the front of the path
-# Ref: https://docs.astral.sh/uv/guides/integration/docker/#using-the-environment
+# Install uv
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 ENV PATH="/app/.venv/bin:$PATH"
 
+# Copy project files
+COPY services/main-api/pyproject.toml services/main-api/uv.lock services/main-api/README.md ./
+COPY services/main-api/alembic.ini ./
+COPY services/main-api/app/ ./app/
+COPY services/main-api/scripts/ ./scripts/
+COPY packages/shared ./packages/shared
+
+# Fix the path in pyproject.toml and uv.lock for local container paths
+RUN sed -i 's|"../../packages/shared"|"./packages/shared"|g' pyproject.toml && \
+    sed -i 's|directory = "../../packages/shared"|directory = "./packages/shared"|g' uv.lock
+
 # Install dependencies
-# Ref: https://docs.astral.sh/uv/guides/integration/docker/#intermediate-layers
-RUN --mount=type=cache,target=/root/.cache/uv \
-    --mount=type=bind,source=uv.lock,target=uv.lock \
-    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
-    uv sync --frozen --no-install-workspace --package app
+RUN uv sync --frozen
 
-COPY ./backend/scripts /app/backend/scripts
+WORKDIR /app/
 
-COPY ./backend/pyproject.toml ./backend/alembic.ini /app/backend/
-
-COPY ./backend/app /app/backend/app
-
-# Sync the project
-# Ref: https://docs.astral.sh/uv/guides/integration/docker/#intermediate-layers
-RUN --mount=type=cache,target=/root/.cache/uv \
-    --mount=type=bind,source=uv.lock,target=uv.lock \
-    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
-    uv sync --frozen --package app
-
-WORKDIR /app/backend/
-
-CMD ["fastapi", "run", "--workers", "4", "app/main.py"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

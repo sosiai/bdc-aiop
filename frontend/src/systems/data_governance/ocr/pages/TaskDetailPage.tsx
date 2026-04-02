@@ -1,0 +1,405 @@
+/**
+ * OCR 任务详情页面
+ */
+import { useNavigate } from "@tanstack/react-router"
+import { ArrowLeft, Pause, Play, XCircle } from "lucide-react"
+import { useCallback, useEffect, useState } from "react"
+import { toast } from "sonner"
+
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { ocrApi } from "@/systems/data_governance/template/api"
+import type {
+  OcrSubtaskResponse,
+  TaskStatus,
+} from "@/systems/data_governance/template/api/ocr-types"
+
+const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
+  pending: {
+    label: "待处理",
+    className:
+      "bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300",
+  },
+  processing: {
+    label: "处理中",
+    className:
+      "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
+  },
+  completed: {
+    label: "已完成",
+    className:
+      "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
+  },
+  failed: {
+    label: "失败",
+    className: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400",
+  },
+  paused: {
+    label: "已暂停",
+    className:
+      "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400",
+  },
+  cancelled: {
+    label: "已取消",
+    className:
+      "bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-400",
+  },
+}
+
+const SUBTASK_STATUS_CONFIG: Record<string, { label: string; className: string }> = {
+  pending: {
+    label: "待处理",
+    className:
+      "bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300",
+  },
+  processing: {
+    label: "处理中",
+    className:
+      "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
+  },
+  completed: {
+    label: "已完成",
+    className:
+      "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
+  },
+  failed: {
+    label: "失败",
+    className: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400",
+  },
+}
+
+interface TaskDetailPageProps {
+  taskId: string
+}
+
+export function TaskDetailPage({ taskId }: TaskDetailPageProps) {
+  const navigate = useNavigate()
+  const [task, setTask] = useState<any>(null)
+  const [subtasks, setSubtasks] = useState<OcrSubtaskResponse[]>([])
+  const [loading, setLoading] = useState(true)
+  const [operating, setOperating] = useState(false)
+
+  // 加载任务详情
+  const loadTaskDetail = useCallback(async () => {
+    setLoading(true)
+    try {
+      const response = await ocrApi.getTask(taskId)
+      setTask(response)
+      setSubtasks(response.subtasks || [])
+    } catch (error) {
+      console.error("加载任务详情失败:", error)
+      toast.error("加载任务详情失败")
+    } finally {
+      setLoading(false)
+    }
+  }, [taskId])
+
+  useEffect(() => {
+    loadTaskDetail()
+  }, [loadTaskDetail])
+
+  // 暂停任务
+  const handlePause = async () => {
+    setOperating(true)
+    try {
+      const response = await ocrApi.pauseTask(taskId)
+      if (response.success) {
+        toast.success("任务已暂停")
+        loadTaskDetail()
+      } else {
+        toast.error(response.message || "暂停失败")
+      }
+    } catch (error) {
+      console.error("暂停任务失败:", error)
+      toast.error("暂停任务失败")
+    } finally {
+      setOperating(false)
+    }
+  }
+
+  // 恢复任务
+  const handleResume = async () => {
+    setOperating(true)
+    try {
+      const response = await ocrApi.resumeTask(taskId)
+      if (response.success) {
+        toast.success("任务已恢复")
+        loadTaskDetail()
+      } else {
+        toast.error(response.message || "恢复失败")
+      }
+    } catch (error) {
+      console.error("恢复任务失败:", error)
+      toast.error("恢复任务失败")
+    } finally {
+      setOperating(false)
+    }
+  }
+
+  // 取消任务
+  const handleCancel = async () => {
+    if (!confirm("确定要取消该任务吗？")) return
+    setOperating(true)
+    try {
+      const response = await ocrApi.cancelTask(taskId)
+      if (response.success) {
+        toast.success("任务已取消")
+        loadTaskDetail()
+      } else {
+        toast.error(response.message || "取消失败")
+      }
+    } catch (error) {
+      console.error("取消任务失败:", error)
+      toast.error("取消任务失败")
+    } finally {
+      setOperating(false)
+    }
+  }
+
+  const canPause = task?.status === "pending" || task?.status === "processing"
+  const canResume = task?.status === "paused"
+  const canCancel = task?.status && !["completed", "cancelled"].includes(task.status)
+
+  return (
+    <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-900">
+      {/* 页面标题 */}
+      <header className="h-12 bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 flex items-center justify-between sticky top-0 z-20 shadow-sm">
+        <div className="flex items-center gap-2 text-sm">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => navigate({ to: "/data-governance/ocr/tasks" })}
+            className="text-xs gap-1"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            返回列表
+          </Button>
+          <span className="text-slate-300 dark:text-slate-600">/</span>
+          <span className="text-slate-900 dark:text-slate-100 font-black">
+            任务详情
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          {canPause && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={handlePause}
+              disabled={operating}
+              className="text-xs gap-1"
+            >
+              <Pause className="h-4 w-4" />
+              暂停
+            </Button>
+          )}
+          {canResume && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={handleResume}
+              disabled={operating}
+              className="text-xs gap-1"
+            >
+              <Play className="h-4 w-4" />
+              恢复
+            </Button>
+          )}
+          {canCancel && (
+            <Button
+              size="sm"
+              variant="destructive"
+              onClick={handleCancel}
+              disabled={operating}
+              className="text-xs gap-1"
+            >
+              <XCircle className="h-4 w-4" />
+              取消
+            </Button>
+          )}
+        </div>
+      </header>
+
+      {/* 主内容区 */}
+      <div className="flex-1 p-[15px] overflow-auto space-y-4">
+        {loading ? (
+          <Card>
+            <CardContent className="p-8 text-center text-slate-500">
+              加载中...
+            </CardContent>
+          </Card>
+        ) : !task ? (
+          <Card>
+            <CardContent className="p-8 text-center text-slate-500">
+              任务不存在
+            </CardContent>
+          </Card>
+        ) : (
+          <>
+            {/* 任务基本信息 */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base font-medium">
+                  任务信息
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  <div>
+                    <div className="text-xs text-slate-500">任务ID</div>
+                    <div className="text-sm font-mono">{task.id}</div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-slate-500">任务类型</div>
+                    <div className="text-sm">
+                      {task.task_type === "batch" ? "批量任务" : "验证任务"}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-slate-500">状态</div>
+                    <Badge
+                      className={
+                        STATUS_CONFIG[task.status]?.className ||
+                        STATUS_CONFIG.pending.className
+                      }
+                    >
+                      {STATUS_CONFIG[task.status]?.label || "未知"}
+                    </Badge>
+                  </div>
+                  <div>
+                    <div className="text-xs text-slate-500">优先级</div>
+                    <div className="text-sm">{task.priority}</div>
+                  </div>
+                </div>
+
+                {/* 进度条 */}
+                <div>
+                  <div className="flex justify-between text-xs text-slate-500 mb-1">
+                    <span>处理进度</span>
+                    <span>{Math.round(task.progress)}%</span>
+                  </div>
+                  <div className="w-full bg-slate-200 dark:bg-slate-600 rounded-full h-2">
+                    <div
+                      className="bg-blue-500 h-2 transition-all"
+                      style={{ width: `${task.progress}%` }}
+                    />
+                  </div>
+                </div>
+
+                {/* 统计 */}
+                <div className="grid grid-cols-3 gap-4 text-center">
+                  <div className="bg-slate-50 dark:bg-slate-700/50 rounded p-2">
+                    <div className="text-xs text-slate-500">总数</div>
+                    <div className="text-lg font-bold">{task.total_count}</div>
+                  </div>
+                  <div className="bg-green-50 dark:bg-green-900/20 rounded p-2">
+                    <div className="text-xs text-slate-500">已完成</div>
+                    <div className="text-lg font-bold text-green-600">
+                      {task.completed_count}
+                    </div>
+                  </div>
+                  <div className="bg-red-50 dark:bg-red-900/20 rounded p-2">
+                    <div className="text-xs text-slate-500">失败</div>
+                    <div className="text-lg font-bold text-red-600">
+                      {task.failed_count}
+                    </div>
+                  </div>
+                </div>
+
+                {task.description && (
+                  <div>
+                    <div className="text-xs text-slate-500">描述</div>
+                    <div className="text-sm">{task.description}</div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* 子任务列表 */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base font-medium">
+                  子任务 ({subtasks.length})
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="p-0">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="bg-slate-50 dark:bg-slate-700/50">
+                      <TableHead className="p-3 text-xs font-bold">
+                        子任务ID
+                      </TableHead>
+                      <TableHead className="p-3 text-xs font-bold">
+                        档案类型
+                      </TableHead>
+                      <TableHead className="p-3 text-xs font-bold">
+                        状态
+                      </TableHead>
+                      <TableHead className="p-3 text-xs font-bold">
+                        处理时间
+                      </TableHead>
+                      <TableHead className="p-3 text-xs font-bold">
+                        创建时间
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {subtasks.length === 0 ? (
+                      <TableRow>
+                        <TableCell
+                          colSpan={5}
+                          className="text-center p-8 text-slate-500"
+                        >
+                          暂无子任务
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      subtasks.map((subtask) => (
+                        <TableRow key={subtask.id}>
+                          <TableCell className="p-3 font-mono text-xs">
+                            {subtask.id}
+                          </TableCell>
+                          <TableCell className="p-3 text-xs">
+                            {subtask.archive_type || "-"}
+                          </TableCell>
+                          <TableCell className="p-3">
+                            <Badge
+                              className={
+                                SUBTASK_STATUS_CONFIG[subtask.status]
+                                  ?.className || SUBTASK_STATUS_CONFIG.pending.className
+                              }
+                            >
+                              {SUBTASK_STATUS_CONFIG[subtask.status]?.label || "未知"}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="p-3 text-xs text-slate-500">
+                            {subtask.processing_time_ms
+                              ? `${(subtask.processing_time_ms / 1000).toFixed(2)}s`
+                              : "-"}
+                          </TableCell>
+                          <TableCell className="p-3 text-xs text-slate-400">
+                            {subtask.created_at
+                              ? new Date(subtask.created_at).toLocaleString()
+                              : "-"}
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}

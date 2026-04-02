@@ -31,7 +31,7 @@ import { ocrApi } from "../api/ocr-client"
 import type { OcrTemplateResponse } from "../api/ocr-types"
 
 /** 档案类型选项 */
-const ARCHIVE_TYPES = [
+const _ARCHIVE_TYPES = [
   "MAINTENANCE_CONTRACT",
   "SALES_CONTRACT",
   "ID_CARD",
@@ -74,42 +74,46 @@ export function TemplateListPage() {
   const [keyword, setKeyword] = useState("")
 
   // 加载模板列表
-  const loadTemplates = useCallback(async (pageNum = 1) => {
-    setLoading(true)
-    try {
-      const response = await ocrApi.listTemplates({
-        page: pageNum,
-        page_size: 10,
-        status: statusFilter === "all" ? undefined : statusFilter,
-        archive_type: archiveTypeFilter === "all" ? undefined : archiveTypeFilter,
-      })
-      if (response.success && response.data) {
-        // 前端关键词筛选
-        let filtered = response.data
-        if (keyword.trim()) {
-          const kw = keyword.toLowerCase()
-          filtered = filtered.filter(
-            (t) =>
-              t.name.toLowerCase().includes(kw) ||
-              t.description?.toLowerCase().includes(kw)
-          )
+  const loadTemplates = useCallback(
+    async (pageNum = 1) => {
+      setLoading(true)
+      try {
+        const response = await ocrApi.listTemplates({
+          page: pageNum,
+          page_size: 10,
+          status: statusFilter === "all" ? undefined : statusFilter,
+          archive_type:
+            archiveTypeFilter === "all" ? undefined : archiveTypeFilter,
+        })
+        if (response.success && response.data) {
+          // 前端关键词筛选
+          let filtered = response.data
+          if (keyword.trim()) {
+            const kw = keyword.toLowerCase()
+            filtered = filtered.filter(
+              (t) =>
+                t.name.toLowerCase().includes(kw) ||
+                t.description?.toLowerCase().includes(kw),
+            )
+          }
+          setTemplates(filtered)
+          setTotal(response.total)
+          setPage(response.page)
+          setTotalPages(response.total_pages)
         }
-        setTemplates(filtered)
-        setTotal(response.total)
-        setPage(response.page)
-        setTotalPages(response.total_pages)
+      } catch (error) {
+        console.error("加载模板列表失败:", error)
+      } finally {
+        setLoading(false)
       }
-    } catch (error) {
-      console.error("加载模板列表失败:", error)
-    } finally {
-      setLoading(false)
-    }
-  }, [statusFilter, archiveTypeFilter, keyword])
+    },
+    [statusFilter, archiveTypeFilter, keyword],
+  )
 
   // 筛选条件变化时重新加载
   useEffect(() => {
     loadTemplates(1)
-  }, [statusFilter, archiveTypeFilter])
+  }, [loadTemplates])
 
   // 初始化加载
   useEffect(() => {
@@ -131,7 +135,7 @@ export function TemplateListPage() {
   return (
     <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-900">
       {/* 页面标题 */}
-      <header className="h-14 bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 flex items-center justify-between sticky top-0 z-20 shadow-sm">
+      <header className="h-12 bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 flex items-center justify-between sticky top-0 z-20 shadow-sm">
         <div className="flex items-center gap-2 text-sm">
           <span className="text-slate-400 dark:text-slate-500 font-bold">
             业务治理
@@ -152,11 +156,11 @@ export function TemplateListPage() {
       </header>
 
       {/* 筛选区域 */}
-      <div className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 py-3">
-        <div className="flex items-center gap-3">
+      <div className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 py-[15px]">
+        <div className="flex items-center gap-2">
           {/* 状态筛选 */}
           <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-[120px] text-xs">
+            <SelectTrigger className="w-[120px] text-xs h-7">
               <SelectValue placeholder="状态" />
             </SelectTrigger>
             <SelectContent>
@@ -168,8 +172,11 @@ export function TemplateListPage() {
           </Select>
 
           {/* 档案类型筛选 */}
-          <Select value={archiveTypeFilter} onValueChange={setArchiveTypeFilter}>
-            <SelectTrigger className="w-[180px] text-xs">
+          <Select
+            value={archiveTypeFilter}
+            onValueChange={setArchiveTypeFilter}
+          >
+            <SelectTrigger className="w-[180px] text-xs h-7">
               <SelectValue placeholder="档案类型" />
             </SelectTrigger>
             <SelectContent>
@@ -182,18 +189,20 @@ export function TemplateListPage() {
           </Select>
 
           {/* 关键词搜索 */}
-          <div className="relative flex-1 max-w-[300px]">
-            <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+          <div className="relative flex-1 max-w-[240px]">
+            <Search className="absolute left-2 top-1.5 h-3 w-3 text-slate-400" />
             <Input
               placeholder="搜索模板名称..."
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
-              className="pl-8 text-xs"
+              className="pl-7 text-xs h-7"
             />
           </div>
 
           {/* 重置按钮 */}
-          {(statusFilter !== "all" || archiveTypeFilter !== "all" || keyword) && (
+          {(statusFilter !== "all" ||
+            archiveTypeFilter !== "all" ||
+            keyword) && (
             <Button
               variant="ghost"
               size="sm"
@@ -202,7 +211,7 @@ export function TemplateListPage() {
                 setArchiveTypeFilter("all")
                 setKeyword("")
               }}
-              className="text-xs"
+              className="text-xs h-7 px-2"
             >
               重置
             </Button>
@@ -211,7 +220,7 @@ export function TemplateListPage() {
       </div>
 
       {/* 主内容区 */}
-      <div className="flex-1 p-4 overflow-auto">
+      <div className="flex-1 p-[15px] overflow-auto">
         <Card className="overflow-hidden">
           <Table>
             <TableHeader>
@@ -337,7 +346,7 @@ export function TemplateListPage() {
 
         {/* 分页 */}
         {totalPages > 1 && (
-          <div className="flex items-center justify-center gap-2 mt-4">
+          <div className="flex items-center justify-center gap-2 mt-3">
             <Button
               variant="outline"
               size="sm"

@@ -157,6 +157,21 @@ class UserDivisionWithRoleResponse(BaseModel):
 
 
 # ============================================================================
+# UserRole (用户角色) Schema
+# ============================================================================
+
+class AssignRolesRequest(BaseModel):
+    """分配角色请求"""
+    role_ids: list[int] = Field(description="角色ID列表")
+
+
+class UserRolesResponse(BaseModel):
+    """用户角色响应"""
+    user_id: int
+    roles: list[RoleResponse]
+
+
+# ============================================================================
 # CRUD 通用 Schema
 # ============================================================================
 

@@ -25,10 +25,12 @@ from app.platform.rbac.models import (
     RoleUpdate,
     UserDivision,
     UserDivisionCreate,
+    UserRole,
 )
 from app.platform.rbac.schemas import (
     AssignDivisionsRequest,
     AssignPermissionsRequest,
+    AssignRolesRequest,
     DivisionAssignItem,
     DivisionResponse,
     DivisionTreeResponse,
@@ -40,6 +42,7 @@ from app.platform.rbac.schemas import (
     UserDivisionResponse,
     UserPermissionsResponse,
     UserDivisionWithRoleResponse,
+    UserRolesResponse,
 )
 
 router = APIRouter(prefix="/rbac", tags=["RBAC权限模块"])
@@ -489,4 +492,46 @@ def get_user_permissions(
         divisions=divisions_with_role,
         roles=[RoleResponse.model_validate(r) for r in roles],
         permissions=[PermissionResponse.model_validate(p) for p in permissions],
+    )
+
+
+# ============================================================================
+# UserRole (用户角色) 路由
+# ============================================================================
+
+@router.get("/users/{user_id}/roles", response_model=UserRolesResponse, summary="获取用户角色")
+def get_user_roles(
+    user_id: int,
+    session: SessionDep,
+    current_user: CurrentUser,
+) -> UserRolesResponse:
+    """获取用户直接分配的角色列表"""
+    roles = crud.get_user_roles(session=session, user_id=user_id)
+    return UserRolesResponse(
+        user_id=user_id,
+        roles=[RoleResponse.model_validate(r) for r in roles],
+    )
+
+
+@router.post("/users/{user_id}/roles", response_model=UserRolesResponse, summary="分配角色")
+def assign_roles(
+    user_id: int,
+    body: AssignRolesRequest,
+    session: SessionDep,
+    current_user: CurrentUser,
+) -> UserRolesResponse:
+    """为用户分配角色（覆盖模式，直接角色关联）"""
+    # 验证所有角色ID存在
+    valid_role_ids = []
+    for role_id in body.role_ids:
+        role = crud.get_role(session=session, role_id=role_id)
+        if role:
+            valid_role_ids.append(role_id)
+
+    crud.assign_roles_to_user(session=session, user_id=user_id, role_ids=valid_role_ids)
+
+    roles = crud.get_user_roles(session=session, user_id=user_id)
+    return UserRolesResponse(
+        user_id=user_id,
+        roles=[RoleResponse.model_validate(r) for r in roles],
     )

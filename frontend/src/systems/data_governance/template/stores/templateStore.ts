@@ -380,9 +380,212 @@ const initialSystemDataState: SystemDataState = {
   loadingOcrModels: false,
 }
 
-export const useTemplateStore = create<TemplateStore>()(
-  (set, get) => ({
-      // ===== 初始状态 =====
+export const useTemplateStore = create<TemplateStore>()((set, get) => ({
+  // ===== 初始状态 =====
+  ...initialArchiveState,
+  ...initialFieldState,
+  ...initialModelState,
+  ...initialResultState,
+  ...initialPreviewState,
+  ...initialTemplateState,
+  ...initialDistrictState,
+  ...initialUIState,
+  ...initialSystemDataState,
+
+  // ===== 计算属性 =====
+  get selectedFields() {
+    const { selectedFieldIds, businessFields } = get()
+    return businessFields.filter((f) => selectedFieldIds.includes(f.id))
+  },
+
+  get selectedArchive() {
+    const { archives, selectedArchiveId } = get()
+    return archives.find((a) => a.id === selectedArchiveId) ?? null
+  },
+
+  get previewTotalPages() {
+    const { uploadMode, uploadedFiles, selectedArchive } = get()
+    return uploadMode === "upload"
+      ? Math.max(1, uploadedFiles.length)
+      : (selectedArchive?.pages ?? 1)
+  },
+
+  // ===== 档案 Actions =====
+  setUploadMode: (mode) => set({ uploadMode: mode }),
+  setArchiveBatches: (batches) => set({ archiveBatches: batches }),
+  setSelectedBatchId: (id) => set({ selectedBatchId: id }),
+  setSelectedArchiveType: (type) => set({ selectedArchiveType: type }),
+  setArchiveKeyword: (keyword) => set({ archiveKeyword: keyword }),
+  setArchives: (archives) => set({ archives }),
+  setArchivePage: (page) => set({ archivePage: page }),
+  setArchiveTotal: (total) => set({ archiveTotal: total }),
+  setArchiveTotalPages: (pages) => set({ archiveTotalPages: pages }),
+  setSelectedArchiveId: (id) => set({ selectedArchiveId: id }),
+  setUploadedFiles: (files) => set({ uploadedFiles: files }),
+  addUploadedFiles: (files) =>
+    set((s) => ({
+      uploadedFiles: [...s.uploadedFiles, ...files].slice(0, 10),
+    })),
+  removeUploadedFile: (index) =>
+    set((s) => ({
+      uploadedFiles: s.uploadedFiles.filter((_, i) => i !== index),
+    })),
+  setUploadDragOver: (over) => set({ uploadDragOver: over }),
+  setUploadArchiveType: (type) => set({ uploadArchiveType: type }),
+  setLoadingBatches: (loading) => set({ loadingBatches: loading }),
+  setLoadingArchives: (loading) => set({ loadingArchives: loading }),
+  setUploadedArchiveId: (id) => set({ uploadedArchiveId: id }),
+  setArchiveTypeNameToCode: (map) => set({ archiveTypeNameToCode: map }),
+  setArchiveTypeCodeToName: (map) => set({ archiveTypeCodeToName: map }),
+
+  resetArchiveSearch: () =>
+    set({
+      selectedBatchId: "",
+      selectedArchiveType: "",
+      archiveKeyword: "",
+      selectedArchiveId: "",
+    }),
+
+  loadArchives: async (_page?: number) => {
+    const {
+      selectedBatchId,
+      selectedArchiveType,
+      loadArchives: _loadArchives,
+    } = get()
+    // 实际加载逻辑由 hook 中的 archiveApi 调用后 setArchives 更新
+    set({ archivePage: _page ?? 1 })
+  },
+
+  // ===== 字段 Actions =====
+  toggleFieldSelection: (fieldId) =>
+    set((s) => {
+      const newIds = s.selectedFieldIds.includes(fieldId)
+        ? s.selectedFieldIds.filter((id) => id !== fieldId)
+        : [...s.selectedFieldIds, fieldId]
+      return { selectedFieldIds: newIds }
+    }),
+
+  setSelectedFieldIds: (ids) => set({ selectedFieldIds: ids }),
+
+  setFieldMappings: (mappings) => set({ fieldMappings: mappings }),
+
+  addMapping: (fieldId) =>
+    set((s) => {
+      const businessField = s.businessFields.find((f) => f.id === fieldId)
+      const list = [...(s.fieldMappings[fieldId] ?? [])]
+      list.push({
+        id: `${fieldId}-${Date.now()}`,
+        label: businessField?.name ?? "新字段",
+        jsonKey: toPinyin(businessField?.name ?? "新字段"),
+        description: businessField?.description ?? "",
+      })
+      return { fieldMappings: { ...s.fieldMappings, [fieldId]: list } }
+    }),
+
+  removeMapping: (fieldId, mappingId) =>
+    set((s) => ({
+      fieldMappings: {
+        ...s.fieldMappings,
+        [fieldId]: (s.fieldMappings[fieldId] ?? []).filter(
+          (m) => m.id !== mappingId,
+        ),
+      },
+    })),
+
+  moveMapping: (fieldId, mappingId, direction) =>
+    set((s) => {
+      const list = [...(s.fieldMappings[fieldId] ?? [])]
+      const idx = list.findIndex((m) => m.id === mappingId)
+      if (idx < 0) return s
+      const newIdx = direction === "up" ? idx - 1 : idx + 1
+      if (newIdx < 0 || newIdx >= list.length) return s
+      ;[list[idx], list[newIdx]] = [list[newIdx], list[idx]]
+      return { fieldMappings: { ...s.fieldMappings, [fieldId]: list } }
+    }),
+
+  updateMapping: (fieldId, mappingId, patch) =>
+    set((s) => ({
+      fieldMappings: {
+        ...s.fieldMappings,
+        [fieldId]: (s.fieldMappings[fieldId] ?? []).map((m) =>
+          m.id === mappingId ? { ...m, ...patch } : m,
+        ),
+      },
+    })),
+
+  toggleExpand: (fieldId) =>
+    set((s) => {
+      const next = new Set(s.expandedFieldIds)
+      if (next.has(fieldId)) next.delete(fieldId)
+      else next.add(fieldId)
+      return { expandedFieldIds: next }
+    }),
+
+  setExpandedFieldIds: (ids) => set({ expandedFieldIds: ids }),
+
+  // ===== 模型 Actions =====
+  setOcrModel: (model) => set({ ocrModel: model }),
+  setSystemPrompt: (prompt) => set({ systemPrompt: prompt }),
+  setUserPrompt: (prompt) => set({ userPrompt: prompt }),
+
+  // ===== 结果 Actions =====
+  setTask: (task) => set({ task }),
+  setResult: (result) => set({ result }),
+  setProcessState: (state) => set({ processState: state }),
+  setProgress: (progress) => set({ progress }),
+  setCurrentStep: (step) => set({ currentStep: step }),
+  setEstimatedTime: (time) => set({ estimatedTime: time }),
+  setSatisfactionRating: (rating) => set({ satisfactionRating: rating }),
+  setSatisfactionFeedback: (feedback) =>
+    set({ satisfactionFeedback: feedback }),
+  setValidationId: (id) => set({ validationId: id }),
+
+  // ===== 预览 Actions =====
+  setPreviewPage: (page) => set({ previewPage: page }),
+  setZoom: (zoom) => set({ zoom }),
+  setRotation: (rotation) => set({ rotation }),
+  setShowAnnotations: (show) => set({ showAnnotations: show }),
+  setHighlightedAnnotationId: (id) => set({ highlightedAnnotationId: id }),
+  setArchiveFiles: (files) => set({ archiveFiles: files }),
+  setUploadedPreviewUrls: (urls) => set({ uploadedPreviewUrls: urls }),
+  rotateImage: () => set((s) => ({ rotation: (s.rotation + 90) % 360 })),
+
+  // ===== 模板 Actions =====
+  setTemplateName: (name) => set({ templateName: name }),
+  setTemplateStatus: (status) => set({ templateStatus: status }),
+  setChangeDescription: (desc) => set({ changeDescription: desc }),
+  setCurrentTemplateId: (id) => set({ currentTemplateId: id }),
+
+  // ===== 区县 Actions =====
+  setDivisions: (divisions) => set({ divisions }),
+  setUserDivisionIds: (ids) => set({ userDivisionIds: ids }),
+  setSelectedDivisionId: (id) => set({ selectedDivisionId: id }),
+  setLoadingDivisions: (loading) => set({ loadingDivisions: loading }),
+
+  // ===== UI Actions =====
+  toggleModule: (key) =>
+    set((s) => {
+      const next = new Set(s.expandedModules)
+      if (next.has(key)) next.delete(key as ModuleKey)
+      else next.add(key as ModuleKey)
+      return { expandedModules: next }
+    }),
+  setFocusSection: (section) => set({ focusSection: section }),
+  setValidationError: (error) => set({ validationError: error }),
+  clearValidationError: () => set({ validationError: null }),
+
+  // ===== 主数据 Actions =====
+  setBusinessFields: (fields) => set({ businessFields: fields }),
+  setArchiveTypes: (types) => set({ archiveTypes: types }),
+  setOcrModels: (models) => set({ ocrModels: models }),
+  setLoadingBusinessFields: (loading) =>
+    set({ loadingBusinessFields: loading }),
+  setLoadingArchiveTypes: (loading) => set({ loadingArchiveTypes: loading }),
+  setLoadingOcrModels: (loading) => set({ loadingOcrModels: loading }),
+
+  // ===== 初始化 Actions =====
+  resetAll: () =>
+    set({
       ...initialArchiveState,
       ...initialFieldState,
       ...initialModelState,
@@ -392,216 +595,10 @@ export const useTemplateStore = create<TemplateStore>()(
       ...initialDistrictState,
       ...initialUIState,
       ...initialSystemDataState,
-
-      // ===== 计算属性 =====
-      get selectedFields() {
-        const { selectedFieldIds, businessFields } = get()
-        return businessFields.filter((f) => selectedFieldIds.includes(f.id))
-      },
-
-      get selectedArchive() {
-        const { archives, selectedArchiveId } = get()
-        return archives.find((a) => a.id === selectedArchiveId) ?? null
-      },
-
-      get previewTotalPages() {
-        const { uploadMode, uploadedFiles, selectedArchive } = get()
-        return uploadMode === "upload"
-          ? Math.max(1, uploadedFiles.length)
-          : (selectedArchive?.pages ?? 1)
-      },
-
-      // ===== 档案 Actions =====
-      setUploadMode: (mode) => set({ uploadMode: mode }),
-      setArchiveBatches: (batches) => set({ archiveBatches: batches }),
-      setSelectedBatchId: (id) => set({ selectedBatchId: id }),
-      setSelectedArchiveType: (type) => set({ selectedArchiveType: type }),
-      setArchiveKeyword: (keyword) => set({ archiveKeyword: keyword }),
-      setArchives: (archives) => set({ archives }),
-      setArchivePage: (page) => set({ archivePage: page }),
-      setArchiveTotal: (total) => set({ archiveTotal: total }),
-      setArchiveTotalPages: (pages) => set({ archiveTotalPages: pages }),
-      setSelectedArchiveId: (id) => set({ selectedArchiveId: id }),
-      setUploadedFiles: (files) => set({ uploadedFiles: files }),
-      addUploadedFiles: (files) =>
-        set((s) => ({
-          uploadedFiles: [...s.uploadedFiles, ...files].slice(0, 10),
-        })),
-      removeUploadedFile: (index) =>
-        set((s) => ({
-          uploadedFiles: s.uploadedFiles.filter((_, i) => i !== index),
-        })),
-      setUploadDragOver: (over) => set({ uploadDragOver: over }),
-      setUploadArchiveType: (type) => set({ uploadArchiveType: type }),
-      setLoadingBatches: (loading) => set({ loadingBatches: loading }),
-      setLoadingArchives: (loading) => set({ loadingArchives: loading }),
-      setUploadedArchiveId: (id) => set({ uploadedArchiveId: id }),
-      setArchiveTypeNameToCode: (map) => set({ archiveTypeNameToCode: map }),
-      setArchiveTypeCodeToName: (map) => set({ archiveTypeCodeToName: map }),
-
-      resetArchiveSearch: () =>
-        set({
-          selectedBatchId: "",
-          selectedArchiveType: "",
-          archiveKeyword: "",
-          selectedArchiveId: "",
-        }),
-
-      loadArchives: async (_page?: number) => {
-        const {
-          selectedBatchId,
-          selectedArchiveType,
-          loadArchives: _loadArchives,
-        } = get()
-        // 实际加载逻辑由 hook 中的 archiveApi 调用后 setArchives 更新
-        set({ archivePage: _page ?? 1 })
-      },
-
-      // ===== 字段 Actions =====
-      toggleFieldSelection: (fieldId) =>
-        set((s) => {
-          const newIds = s.selectedFieldIds.includes(fieldId)
-            ? s.selectedFieldIds.filter((id) => id !== fieldId)
-            : [...s.selectedFieldIds, fieldId]
-          return { selectedFieldIds: newIds }
-        }),
-
-      setSelectedFieldIds: (ids) => set({ selectedFieldIds: ids }),
-
-      setFieldMappings: (mappings) => set({ fieldMappings: mappings }),
-
-      addMapping: (fieldId) =>
-        set((s) => {
-          const businessField = s.businessFields.find((f) => f.id === fieldId)
-          const list = [...(s.fieldMappings[fieldId] ?? [])]
-          list.push({
-            id: `${fieldId}-${Date.now()}`,
-            label: businessField?.name ?? "新字段",
-            jsonKey: toPinyin(businessField?.name ?? "新字段"),
-            description: businessField?.description ?? "",
-          })
-          return { fieldMappings: { ...s.fieldMappings, [fieldId]: list } }
-        }),
-
-      removeMapping: (fieldId, mappingId) =>
-        set((s) => ({
-          fieldMappings: {
-            ...s.fieldMappings,
-            [fieldId]: (s.fieldMappings[fieldId] ?? []).filter(
-              (m) => m.id !== mappingId,
-            ),
-          },
-        })),
-
-      moveMapping: (fieldId, mappingId, direction) =>
-        set((s) => {
-          const list = [...(s.fieldMappings[fieldId] ?? [])]
-          const idx = list.findIndex((m) => m.id === mappingId)
-          if (idx < 0) return s
-          const newIdx = direction === "up" ? idx - 1 : idx + 1
-          if (newIdx < 0 || newIdx >= list.length) return s
-          ;[list[idx], list[newIdx]] = [list[newIdx], list[idx]]
-          return { fieldMappings: { ...s.fieldMappings, [fieldId]: list } }
-        }),
-
-      updateMapping: (fieldId, mappingId, patch) =>
-        set((s) => ({
-          fieldMappings: {
-            ...s.fieldMappings,
-            [fieldId]: (s.fieldMappings[fieldId] ?? []).map((m) =>
-              m.id === mappingId ? { ...m, ...patch } : m,
-            ),
-          },
-        })),
-
-      toggleExpand: (fieldId) =>
-        set((s) => {
-          const next = new Set(s.expandedFieldIds)
-          if (next.has(fieldId)) next.delete(fieldId)
-          else next.add(fieldId)
-          return { expandedFieldIds: next }
-        }),
-
-      setExpandedFieldIds: (ids) => set({ expandedFieldIds: ids }),
-
-      // ===== 模型 Actions =====
-      setOcrModel: (model) => set({ ocrModel: model }),
-      setSystemPrompt: (prompt) => set({ systemPrompt: prompt }),
-      setUserPrompt: (prompt) => set({ userPrompt: prompt }),
-
-      // ===== 结果 Actions =====
-      setTask: (task) => set({ task }),
-      setResult: (result) => set({ result }),
-      setProcessState: (state) => set({ processState: state }),
-      setProgress: (progress) => set({ progress }),
-      setCurrentStep: (step) => set({ currentStep: step }),
-      setEstimatedTime: (time) => set({ estimatedTime: time }),
-      setSatisfactionRating: (rating) => set({ satisfactionRating: rating }),
-      setSatisfactionFeedback: (feedback) =>
-        set({ satisfactionFeedback: feedback }),
-      setValidationId: (id) => set({ validationId: id }),
-
-      // ===== 预览 Actions =====
-      setPreviewPage: (page) => set({ previewPage: page }),
-      setZoom: (zoom) => set({ zoom }),
-      setRotation: (rotation) => set({ rotation }),
-      setShowAnnotations: (show) => set({ showAnnotations: show }),
-      setHighlightedAnnotationId: (id) => set({ highlightedAnnotationId: id }),
-      setArchiveFiles: (files) => set({ archiveFiles: files }),
-      setUploadedPreviewUrls: (urls) => set({ uploadedPreviewUrls: urls }),
-      rotateImage: () => set((s) => ({ rotation: (s.rotation + 90) % 360 })),
-
-      // ===== 模板 Actions =====
-      setTemplateName: (name) => set({ templateName: name }),
-      setTemplateStatus: (status) => set({ templateStatus: status }),
-      setChangeDescription: (desc) => set({ changeDescription: desc }),
-      setCurrentTemplateId: (id) => set({ currentTemplateId: id }),
-
-      // ===== 区县 Actions =====
-      setDivisions: (divisions) => set({ divisions }),
-      setUserDivisionIds: (ids) => set({ userDivisionIds: ids }),
-      setSelectedDivisionId: (id) => set({ selectedDivisionId: id }),
-      setLoadingDivisions: (loading) => set({ loadingDivisions: loading }),
-
-      // ===== UI Actions =====
-      toggleModule: (key) =>
-        set((s) => {
-          const next = new Set(s.expandedModules)
-          if (next.has(key)) next.delete(key as ModuleKey)
-          else next.add(key as ModuleKey)
-          return { expandedModules: next }
-        }),
-      setFocusSection: (section) => set({ focusSection: section }),
-      setValidationError: (error) => set({ validationError: error }),
-      clearValidationError: () => set({ validationError: null }),
-
-      // ===== 主数据 Actions =====
-      setBusinessFields: (fields) => set({ businessFields: fields }),
-      setArchiveTypes: (types) => set({ archiveTypes: types }),
-      setOcrModels: (models) => set({ ocrModels: models }),
-      setLoadingBusinessFields: (loading) =>
-        set({ loadingBusinessFields: loading }),
-      setLoadingArchiveTypes: (loading) =>
-        set({ loadingArchiveTypes: loading }),
-      setLoadingOcrModels: (loading) => set({ loadingOcrModels: loading }),
-
-      // ===== 初始化 Actions =====
-      resetAll: () =>
-        set({
-          ...initialArchiveState,
-          ...initialFieldState,
-          ...initialModelState,
-          ...initialResultState,
-          ...initialPreviewState,
-          ...initialTemplateState,
-          ...initialDistrictState,
-          ...initialUIState,
-          ...initialSystemDataState,
-        }),
-
-      loadTemplateForEdit: async (templateId) => {
-        // 由 hook 调用 API 后更新状态
-        set({ currentTemplateId: templateId })
-      },
     }),
-)
+
+  loadTemplateForEdit: async (templateId) => {
+    // 由 hook 调用 API 后更新状态
+    set({ currentTemplateId: templateId })
+  },
+}))

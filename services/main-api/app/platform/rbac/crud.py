@@ -4,6 +4,7 @@ RBAC 模块 - CRUD 操作
 提供角色、权限、区县等的数据库操作
 """
 
+import re
 from typing import Optional
 
 from sqlmodel import Session, select
@@ -21,6 +22,8 @@ from app.platform.rbac.models import (
     RoleUpdate,
     UserDivision,
     UserDivisionCreate,
+    UserRole,
+    UserRoleCreate,
 )
 
 
@@ -160,6 +163,14 @@ def delete_role(*, session: Session, role_id: int) -> bool:
 
 def create_permission(*, session: Session, permission_in: PermissionCreate) -> Permission:
     """创建权限"""
+    # 验证权限编码格式：{子系统}:{资源}:{操作}
+    perm_code_pattern = r'^[a-z][a-z0-9]*:[a-z][a-z0-9_]*:[a-z][a-z0-9_]*$'
+    if not re.match(perm_code_pattern, permission_in.perm_code):
+        raise ValueError(
+            f"权限编码格式错误: {permission_in.perm_code}，"
+            "正确格式: {{子系统}}:{{资源}}:{{操作}}，例如 dg:ocr:submit"
+        )
+
     permission = Permission.model_validate(permission_in)
     session.add(permission)
     session.commit()
@@ -406,6 +417,12 @@ def get_user_roles_and_permissions(
     role_ids = [ud.role_id for ud in user_divisions if ud.role_id]
     role_ids = list(set(role_ids))  # 去重
 
+    # 获取直接分配的角色
+    direct_roles = get_user_roles(session=session, user_id=user_id)
+    direct_role_ids = [r.id for r in direct_roles if r.id]
+    role_ids.extend(direct_role_ids)
+    role_ids = list(set(role_ids))  # 去重
+
     # 获取角色列表
     roles = []
     for rid in role_ids:
@@ -417,3 +434,131 @@ def get_user_roles_and_permissions(
     permissions = get_user_permissions_by_roles(session=session, role_ids=role_ids)
 
     return roles, permissions
+
+
+# ============================================================================
+# UserRole (用户角色关联) CRUD
+# ============================================================================
+
+def create_user_role(*, session: Session, user_role_in: UserRoleCreate) -> UserRole:
+    """创建用户角色关联"""
+    user_role = UserRole.model_validate(user_role_in)
+    session.add(user_role)
+    session.commit()
+    session.refresh(user_role)
+    return user_role
+
+
+def get_user_roles(
+    *, session: Session, user_id: int
+) -> list[Role]:
+    """获取用户直接分配的角色列表"""
+    statement = select(UserRole).where(UserRole.user_id == user_id)
+    user_roles = session.exec(statement).all()
+
+    role_ids = [ur.role_id for ur in user_roles]
+    if not role_ids:
+        return []
+
+    statement = select(Role).where(Role.id.in_(role_ids))
+    return list(session.exec(statement).all())
+
+
+def get_user_role_ids(
+    *, session: Session, user_id: int
+) -> list[int]:
+    """获取用户直接分配的角色ID列表"""
+    statement = select(UserRole).where(UserRole.user_id == user_id)
+    user_roles = session.exec(statement).all()
+    return [ur.role_id for ur in user_roles]
+
+
+def assign_roles_to_user(
+    *, session: Session, user_id: int, role_ids: list[int]
+) -> list[UserRole]:
+    """为用户分配角色（覆盖模式）"""
+    # 删除现有关联
+    statement = select(UserRole).where(UserRole.user_id == user_id)
+    existing = session.exec(statement).all()
+    for item in existing:
+        session.delete(item)
+
+    # 创建新关联
+    user_roles = []
+    for role_id in role_ids:
+        user_role = UserRole(user_id=user_id, role_id=role_id)
+        session.add(user_role)
+        user_roles.append(user_role)
+
+    session.commit()
+    for ur in user_roles:
+        session.refresh(ur)
+    return user_roles
+
+
+def add_role_to_user(
+    *, session: Session, user_id: int, role_id: int
+) -> UserRole:
+    """为用户添加单个角色"""
+    # 检查是否已存在
+    statement = select(UserRole).where(
+        UserRole.user_id == user_id,
+        UserRole.role_id == role_id
+    )
+    existing = session.exec(statement).first()
+    if existing:
+        return existing
+
+    user_role = UserRole(user_id=user_id, role_id=role_id)
+    session.add(user_role)
+    session.commit()
+    session.refresh(user_role)
+    return user_role
+
+
+def remove_role_from_user(
+    *, session: Session, user_id: int, role_id: int
+) -> bool:
+    """从用户移除角色"""
+    statement = select(UserRole).where(
+        UserRole.user_id == user_id,
+        UserRole.role_id == role_id
+    )
+    user_role = session.exec(statement).first()
+    if user_role:
+        session.delete(user_role)
+        session.commit()
+        return True
+    return False
+
+
+# ============================================================================
+# 数据访问隔离辅助函数
+# ============================================================================
+
+def get_user_division_ids(*, session: Session, user_id: int) -> list[int]:
+    """
+    获取用户可访问的区县ID列表
+
+    包括:
+    1. 用户通过 UserDivision 关联的区县
+    2. 用户直接分配的角色关联的区县
+
+    Returns:
+        list[int]: 区县ID列表
+    """
+    division_ids = set()
+
+    # 从 UserDivision 获取区县
+    user_divisions = get_user_divisions(session=session, user_id=user_id)
+    for ud in user_divisions:
+        division_ids.add(ud.division_id)
+
+    # 从直接分配的角色获取区县
+    user_roles = get_user_roles(session=session, user_id=user_id)
+    for role in user_roles:
+        # 如果角色有默认区县属性，可以在这里获取
+        # 目前角色模型没有 division_id 字段，如果有需要可以扩展
+        pass
+
+    return list(division_ids)

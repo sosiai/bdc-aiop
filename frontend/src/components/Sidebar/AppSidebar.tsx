@@ -1,13 +1,19 @@
+import { useSuspenseQuery } from "@tanstack/react-query"
 import { Link as RouterLink, useRouterState } from "@tanstack/react-router"
+// Lucide icon components
 import {
   ChevronDown,
-  ChevronRight,
-  LucideIcon,
+  FileText,
+  Home,
+  Layers,
+  type LucideIcon,
   Menu,
+  Settings,
+  Shield,
+  Users,
 } from "lucide-react"
 import { Suspense, useState } from "react"
-import { useSuspenseQuery } from "@tanstack/react-query"
-
+import { type MenuTreeResponse, 菜单管理模块Service } from "@/client"
 import { SidebarAppearance } from "@/components/Common/Appearance"
 import { Logo } from "@/components/Common/Logo"
 import {
@@ -24,13 +30,9 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import { Skeleton } from "@/components/ui/skeleton"
-import { cn } from "@/lib/utils"
-import { 菜单管理模块Service, type MenuTreeResponse } from "@/client"
 import useAuth from "@/hooks/useAuth"
+import { cn } from "@/lib/utils"
 import { User } from "./User"
-
-// Lucide icon components
-import { Home, Users, Shield, Layers, FileText, Settings } from "lucide-react"
 
 // Icon name to LucideIcon mapping (from API)
 const iconMap: Record<string, LucideIcon> = {
@@ -79,9 +81,10 @@ function convertMenuToItems(menus: MenuTreeResponse[]): SidebarItem[] {
       icon: getIcon(menu.icon),
       title: menu.name,
       path: menu.path || "#",
-      children: menu.children && menu.children.length > 0
-        ? convertMenuToItems(menu.children) // Recursively sort children
-        : undefined,
+      children:
+        menu.children && menu.children.length > 0
+          ? convertMenuToItems(menu.children) // Recursively sort children
+          : undefined,
     }))
 }
 
@@ -125,7 +128,7 @@ function MenuItemButton({
         className={cn(
           isActive
             ? "!bg-primary !text-primary-foreground !font-semibold"
-            : "hover:!bg-muted/50"
+            : "hover:!bg-muted/50",
         )}
         asChild
       >
@@ -153,12 +156,13 @@ function MenuGroup({
   const { isMobile, setOpenMobile } = useSidebar()
 
   // Check if any child is active - use exact match only for menu items
-  const hasActiveChild = group.children?.some(
-    (child) => isPathActive(currentPath, child.path)
-  ) ?? false
+  const hasActiveChild =
+    group.children?.some((child) => isPathActive(currentPath, child.path)) ??
+    false
 
   // Group label highlights if any child is active (using group path for prefix match)
-  const isGroupLabelActive = hasActiveChild || isGroupActive(currentPath, group.path)
+  const isGroupLabelActive =
+    hasActiveChild || isGroupActive(currentPath, group.path)
 
   const GroupIcon = group.icon || group.children?.[0]?.icon || DefaultIcon
 
@@ -176,7 +180,7 @@ function MenuGroup({
         className={cn(
           "flex items-center gap-2 text-sm cursor-pointer rounded-md transition-colors",
           "hover:bg-muted/50",
-          isGroupLabelActive && "bg-primary/20 text-primary font-semibold"
+          isGroupLabelActive && "bg-primary/20 text-primary font-semibold",
         )}
         onClick={handleGroupClick}
       >
@@ -185,7 +189,7 @@ function MenuGroup({
         <ChevronDown
           className={cn(
             "h-3 w-3 shrink-0 transition-transform duration-200",
-            !isOpen && "rotate-[-90deg]"
+            !isOpen && "rotate-[-90deg]",
           )}
         />
       </SidebarGroupLabel>
@@ -255,7 +259,9 @@ function MenuGroups({
     // Initially open groups that contain active items
     const initial = new Set<number>()
     items.forEach((item) => {
-      if (item.children?.some((child) => isPathActive(currentPath, child.path))) {
+      if (
+        item.children?.some((child) => isPathActive(currentPath, child.path))
+      ) {
         initial.add(item.id)
       }
     })
@@ -293,16 +299,15 @@ function MenuGroups({
               currentPath={currentPath}
             />
           )
-        } else {
-          // Render as standalone item
-          return (
-            <StandaloneMenuItem
-              key={item.id}
-              item={item}
-              currentPath={currentPath}
-            />
-          )
         }
+        // Render as standalone item
+        return (
+          <StandaloneMenuItem
+            key={item.id}
+            item={item}
+            currentPath={currentPath}
+          />
+        )
       })}
     </>
   )
