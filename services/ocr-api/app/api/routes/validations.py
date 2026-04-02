@@ -4,13 +4,15 @@
 from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, status
+from sqlmodel import select as model_select
 
 from app import crud
-from app.api.deps import DBSession
+from app.api.deps import DBSession, CurrentUserInfo
 from app.core.config import settings
 from app.core.mq import mq_producer
 from app.core.interface_config_client import get_ocr_flow_config
 from app.models import (
+    OcrSubtask,
     SatisfactionRating,
     SubtaskStatus,
     TaskStatus,
@@ -36,11 +38,11 @@ router = APIRouter(prefix="/dg/ocr/validations", tags=["Template Validations"])
 @router.get("", response_model=PaginatedResponse)
 async def list_validations(
     session: DBSession,
+    user_info: CurrentUserInfo,
     page: int = 1,
     page_size: int = 20,
     template_id: int | None = None,
     status: str | None = None,
-    division_id: int | None = None,
 ) -> PaginatedResponse:
     """
     获取模板验证列表
@@ -49,16 +51,18 @@ async def list_validations(
     - **page_size**: 每页数量 (默认 20)
     - **template_id**: 按模板ID筛选
     - **status**: 按状态筛选 (pending/processing/success/failed)
-    - **division_id**: 按区县ID筛选
+    - **x_division_ids**: 用户可访问的区县ID列表（通过请求头传递）
     """
     skip = (page - 1) * page_size
+    division_ids = user_info.get("division_ids")
+
     validations, total = await crud.get_template_validations(
         session,
         skip=skip,
         limit=page_size,
         template_id=template_id,
         status=status,
-        division_id=division_id,
+        division_ids=division_ids,
     )
 
     return PaginatedResponse(
@@ -123,7 +127,7 @@ async def create_validation(
         "archive_id": validation_data.archive_id,
         "status": "pending",
         "progress": 0,
-        "division_id": validation_data.division_id,
+        "division_id": validation_data.division_id or 0,
     }
     validation = await crud.create_template_validation(session, validation_dict)
 
@@ -167,7 +171,8 @@ async def create_validation(
 
         # 获取 OCR Flow 配置（仅当 model_provider=internal 时使用）
         ocr_flow_config = None
-        if template.model_provider.value == "internal":
+        model_provider_str = str(template.model_provider).lower()
+        if model_provider_str == "internal":
             ocr_flow_config = await get_ocr_flow_config(session)
             if not ocr_flow_config:
                 raise HTTPException(
@@ -185,7 +190,7 @@ async def create_validation(
             "imgno": validation_data.archive_id,
             "img_type": template.archive_type,
             "file_paths": file_paths,
-            "model_provider": template.model_provider.value,
+            "model_provider": model_provider_str,
             # Ollama 配置（model_provider=ollama 时使用）
             "ollama_config": {
                 "model_name": template.model_name,

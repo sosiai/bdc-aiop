@@ -25,20 +25,12 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { archiveApi } from "@/systems/data_governance/template/api"
+import { useSystemData } from "@/systems/data_governance/template/hooks/useSystemData"
 import type {
   ArchiveBatchResponse,
   ArchiveResponse,
   PaginatedArchiveResponse,
 } from "@/systems/data_governance/template/api/types"
-
-/** 档案类型选项 */
-const ARCHIVE_TYPES = [
-  "全部",
-  "买卖合同",
-  "登记申请书",
-  "产权证",
-  "契税完税凭证",
-]
 
 /** 文件状态配置 */
 const FILE_STATUS_CONFIG: Record<string, { label: string; className: string }> =
@@ -75,6 +67,9 @@ export function ArchiveListPage() {
   const [totalPages, setTotalPages] = useState(1)
   const [total, setTotal] = useState(0)
 
+  // 档案类型（从 API 获取）
+  const { archiveTypes } = useSystemData()
+
   // 筛选条件
   const [selectedBatchId, setSelectedBatchId] = useState<string>("")
   const [selectedArchiveType, setSelectedArchiveType] = useState<string>("")
@@ -101,9 +96,12 @@ export function ArchiveListPage() {
           batch_id: selectedBatchId ? Number(selectedBatchId) : undefined,
           archive_type: selectedArchiveType || undefined,
           business_id: keyword || undefined,
-        }) as unknown as { success: boolean; data?: PaginatedArchiveResponse })
+        })) as unknown as { success: boolean; data?: PaginatedArchiveResponse }
         // 响应是 WrappedPaginatedResponse 格式
-        const data = rawResponse.success && rawResponse.data ? rawResponse.data : (rawResponse as unknown as PaginatedArchiveResponse)
+        const data =
+          rawResponse.success && rawResponse.data
+            ? rawResponse.data
+            : (rawResponse as unknown as PaginatedArchiveResponse)
         setArchives(data.items)
         setTotal(data.total)
         setPage(data.page)
@@ -136,7 +134,7 @@ export function ArchiveListPage() {
   return (
     <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-900">
       {/* 页面标题 */}
-      <header className="h-14 bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 flex items-center justify-between sticky top-0 z-20 shadow-sm">
+      <header className="h-12 bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 flex items-center justify-between sticky top-0 z-20 shadow-sm">
         <div className="flex items-center gap-2 text-sm">
           <span className="text-slate-400 dark:text-slate-500 font-bold">
             业务治理
@@ -148,75 +146,75 @@ export function ArchiveListPage() {
         </div>
       </header>
 
-      {/* 主内容区 */}
-      <div className="flex-1 p-4 overflow-auto space-y-4">
-        {/* 搜索筛选 */}
-        <Card className="p-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <Select
-              value={selectedBatchId || "all"}
-              onValueChange={(v) => setSelectedBatchId(v === "all" ? "" : v)}
-            >
-              <SelectTrigger className="w-[200px] text-xs">
-                <SelectValue placeholder="档案批次..." />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">全部批次</SelectItem>
-                {batches.map((b) => (
-                  <SelectItem key={b.id} value={String(b.id)}>
-                    {b.batch_name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+      {/* 筛选区域 */}
+      <div className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 py-[15px]">
+        <div className="flex items-center gap-2">
+          <Select
+            value={selectedBatchId || "all"}
+            onValueChange={(v) => setSelectedBatchId(v === "all" ? "" : v)}
+          >
+            <SelectTrigger className="w-[180px] text-xs h-7">
+              <SelectValue placeholder="档案批次..." />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">全部批次</SelectItem>
+              {batches.map((b) => (
+                <SelectItem key={b.id} value={String(b.id)}>
+                  {b.batch_name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
 
-            <Select
-              value={selectedArchiveType || "all"}
-              onValueChange={(v) =>
-                setSelectedArchiveType(v === "all" ? "" : v)
-              }
-            >
-              <SelectTrigger className="w-[160px] text-xs">
-                <SelectValue placeholder="档案类别..." />
-              </SelectTrigger>
-              <SelectContent>
-                {ARCHIVE_TYPES.map((t) => (
-                  <SelectItem key={t} value={t === "全部" ? "all" : t}>
-                    {t}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <Select
+            value={selectedArchiveType || "all"}
+            onValueChange={(v) => setSelectedArchiveType(v === "all" ? "" : v)}
+          >
+            <SelectTrigger className="w-[160px] text-xs h-7">
+              <SelectValue placeholder="档案类别..." />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">全部类型</SelectItem>
+              {archiveTypes.map((t) => (
+                <SelectItem key={t} value={t}>
+                  {t}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
 
-            <div className="relative flex-1 min-w-[200px] max-w-[300px]">
-              <Input
-                placeholder="搜索业务号..."
-                value={keyword}
-                onChange={(e) => setKeyword(e.target.value)}
-                className="text-xs"
-              />
-            </div>
+          <div className="relative flex-1 min-w-[180px] max-w-[240px]">
+            <Input
+              placeholder="搜索业务号..."
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+              className="text-xs pl-8 h-7"
+            />
+          </div>
 
+          <Button
+            size="sm"
+            variant="default"
+            onClick={() => loadArchives(1)}
+            className="text-xs h-7"
+          >
+            查询
+          </Button>
+          {(selectedBatchId || selectedArchiveType || keyword) && (
             <Button
               size="sm"
-              variant="default"
-              onClick={() => loadArchives(1)}
-              className="text-xs bg-primary hover:bg-primary/90"
-            >
-              查询
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
+              variant="ghost"
               onClick={handleReset}
-              className="text-xs"
+              className="text-xs h-7 px-2"
             >
               重置
             </Button>
-          </div>
-        </Card>
+          )}
+        </div>
+      </div>
 
-        {/* 档案列表 */}
+      {/* 主内容区 */}
+      <div className="flex-1 p-[15px] overflow-auto">
         <Card className="overflow-hidden">
           <Table>
             <TableHeader>
@@ -302,7 +300,7 @@ export function ArchiveListPage() {
 
         {/* 分页 */}
         {totalPages > 1 && (
-          <div className="flex items-center justify-center gap-2">
+          <div className="flex items-center justify-center gap-2 mt-3">
             <Button
               variant="outline"
               size="sm"
