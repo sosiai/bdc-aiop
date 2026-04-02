@@ -15,6 +15,54 @@ import type {
 } from "../api/ocr-types"
 import { useTemplateStore } from "../stores/templateStore"
 
+/** 验证状态存储 key */
+const VALIDATION_STATE_KEY = "ocr_validation_state"
+
+/** 验证状态数据结构 */
+interface ValidationState {
+  validationId: string
+  taskId: string
+  templateId?: string
+  savedAt: string
+}
+
+/** 保存验证状态到 sessionStorage */
+function saveValidationState(state: ValidationState): void {
+  try {
+    sessionStorage.setItem(VALIDATION_STATE_KEY, JSON.stringify(state))
+  } catch (error) {
+    console.error("保存验证状态失败:", error)
+  }
+}
+
+/** 从 sessionStorage 获取验证状态 */
+function getValidationState(): ValidationState | null {
+  try {
+    const saved = sessionStorage.getItem(VALIDATION_STATE_KEY)
+    if (!saved) return null
+    return JSON.parse(saved) as ValidationState
+  } catch {
+    return null
+  }
+}
+
+/** 清除 sessionStorage 中的验证状态 */
+function clearValidationState(): void {
+  try {
+    sessionStorage.removeItem(VALIDATION_STATE_KEY)
+  } catch (error) {
+    console.error("清除验证状态失败:", error)
+  }
+}
+
+/** 检查验证状态是否过期（超过 30 分钟） */
+function isValidationStateExpired(state: ValidationState): boolean {
+  const savedTime = new Date(state.savedAt).getTime()
+  const now = Date.now()
+  const THIRTY_MINUTES = 30 * 60 * 1000
+  return now - savedTime > THIRTY_MINUTES
+}
+
 /**
  * OCR 识别 Hook
  *
@@ -196,7 +244,8 @@ export function useOCRRecognition() {
         try {
           // 将 archive_type 从 name 转换为 code
           const { archiveTypeNameToCode } = useTemplateStore.getState()
-          const archiveTypeCode = archiveTypeNameToCode[archiveTypeForApi] ?? archiveTypeForApi
+          const archiveTypeCode =
+            archiveTypeNameToCode[archiveTypeForApi] ?? archiveTypeForApi
 
           console.log("[OCR] 创建档案请求:", {
             business_id: `TMP_${Date.now()}`,
@@ -221,8 +270,13 @@ export function useOCRRecognition() {
           useTemplateStore.getState().setUploadedPreviewUrls(result.previewUrls)
         } catch (uploadError: unknown) {
           // 详细错误日志
-          const errorMessage = uploadError instanceof Error ? uploadError.message : String(uploadError)
-          const errorResponse = (uploadError as { response?: { data?: unknown } })?.response?.data
+          const errorMessage =
+            uploadError instanceof Error
+              ? uploadError.message
+              : String(uploadError)
+          const errorResponse = (
+            uploadError as { response?: { data?: unknown } }
+          )?.response?.data
           console.error("[OCR] 文件上传失败:", {
             error: errorMessage,
             response: errorResponse,
@@ -284,6 +338,14 @@ export function useOCRRecognition() {
       const tId = validationResponse.data.task_id as string
       setValidationId(vId)
 
+      // 保存验证状态到 sessionStorage，以便刷新页面后恢复
+      saveValidationState({
+        validationId: vId,
+        taskId: tId,
+        templateId,
+        savedAt: new Date().toISOString(),
+      })
+
       setCurrentStep("正在等待 OCR 处理结果...")
 
       // 开始轮询
@@ -307,6 +369,7 @@ export function useOCRRecognition() {
             validation.status === "failed"
           ) {
             clearPolling()
+            clearValidationState()
 
             if (validation.status === "success" && validation.ocr_result_json) {
               setProgress(100)
@@ -314,11 +377,41 @@ export function useOCRRecognition() {
               setCurrentStep("识别完成")
 
               const ocrResult = validation.ocr_result_json
-              const fields = Object.entries(ocrResult).map(([key, value]) => ({
-                name: key,
-                value: String(value),
-                confidence: 0.95,
-              }))
+              const ocrFields = (ocrResult.fields || []) as Array<
+                Record<string, unknown>
+              >
+              const fields = ocrFields.map((field) => {
+                // 提取字段名称
+                const fieldName =
+                  typeof field.field_name === "string"
+                    ? field.field_name
+                    : typeof field.name === "string"
+                      ? field.name
+                      : ""
+                // 处理各种可能的字段值格式
+                let fieldValue: string | number | boolean = ""
+                const rawValue = field.field_value ?? field.value
+                if (typeof rawValue === "string") {
+                  fieldValue = rawValue
+                } else if (typeof rawValue === "number") {
+                  fieldValue = rawValue
+                } else if (typeof rawValue === "boolean") {
+                  fieldValue = rawValue
+                } else if (rawValue && typeof rawValue === "object") {
+                  // 如果是对象，尝试提取 text 或转换为 JSON 字符串
+                  fieldValue =
+                    (rawValue as { text?: string }).text ??
+                    JSON.stringify(rawValue)
+                }
+                return {
+                  name: fieldName,
+                  value: fieldValue,
+                  confidence:
+                    typeof field.confidence === "number"
+                      ? field.confidence
+                      : 0.95,
+                }
+              })
 
               setResult({
                 fields,
@@ -349,6 +442,7 @@ export function useOCRRecognition() {
       // 10 分钟超时
       setTimeout(() => {
         clearPolling()
+        clearValidationState()
         if (processState === "loading") {
           setProcessState("error")
           setCurrentStep("处理超时")
@@ -405,6 +499,7 @@ export function useOCRRecognition() {
   /** 重置结果状态 */
   const resetResult = useCallback(() => {
     clearPolling()
+    clearValidationState()
     setProcessState("idle")
     setProgress(0)
     setCurrentStep("正在处理...")
@@ -425,6 +520,180 @@ export function useOCRRecognition() {
     setSatisfactionFeedback,
   ])
 
+  /** 恢复验证状态（刷新页面后调用） */
+  const resumeValidation = useCallback(async (): Promise<boolean> => {
+    const savedState = getValidationState()
+
+    // 如果没有保存的验证状态或已过期，返回 false
+    if (!savedState || isValidationStateExpired(savedState)) {
+      clearValidationState()
+      return false
+    }
+
+    const { validationId: savedValidationId, taskId: savedTaskId } = savedState
+
+    // 设置验证状态
+    setValidationId(savedValidationId)
+    setTask({
+      id: savedTaskId,
+      status: "PROCESSING",
+      queueName: "ocr.normal",
+      progress: 0,
+    })
+    setProcessState("loading")
+    setCurrentStep("正在恢复验证状态...")
+
+    try {
+      // 获取当前验证状态
+      const validation = await ocrApi.getValidation(savedValidationId)
+
+      // 如果已经完成，直接设置结果
+      if (validation.status === "success" || validation.status === "failed") {
+        if (validation.status === "success" && validation.ocr_result_json) {
+          setProgress(100)
+          setProcessState("success")
+          setCurrentStep("识别完成")
+
+          const ocrResult = validation.ocr_result_json
+          const fields = Object.entries(ocrResult).map(([key, value]) => ({
+            name: key,
+            value: String(value),
+            confidence: 0.95,
+          }))
+
+          setResult({
+            fields,
+            rawJson: ocrResult as Record<string, unknown>,
+          })
+
+          setTask({
+            id: savedTaskId,
+            status: "SUCCESS",
+            queueName: "ocr.normal",
+            progress: 100,
+          })
+        } else if (validation.status === "failed") {
+          setProcessState("error")
+          setCurrentStep("OCR 处理失败")
+        }
+        clearValidationState()
+        return true
+      }
+
+      // 如果还在处理中，开始轮询
+      setProgress(validation.progress)
+      setCurrentStep("正在等待 OCR 处理结果...")
+
+      // 启动轮询
+      pollIntervalRef.current = setInterval(async () => {
+        try {
+          const validation = await ocrApi.getValidation(savedValidationId)
+
+          setProgress(validation.progress)
+          setCurrentStep(
+            validation.progress < 30
+              ? "正在理解档案结构..."
+              : validation.progress < 60
+                ? "调用 OCR 模型识别..."
+                : validation.progress < 100
+                  ? "处理识别结果..."
+                  : "识别完成",
+          )
+
+          if (
+            validation.status === "success" ||
+            validation.status === "failed"
+          ) {
+            clearPolling()
+            clearValidationState()
+
+            if (validation.status === "success" && validation.ocr_result_json) {
+              setProgress(100)
+              setProcessState("success")
+              setCurrentStep("识别完成")
+
+              const ocrResult = validation.ocr_result_json
+              const ocrFields = (ocrResult.fields || []) as Array<
+                Record<string, unknown>
+              >
+              const fields = ocrFields.map((field) => {
+                // 提取字段名称
+                const fieldName =
+                  typeof field.field_name === "string"
+                    ? field.field_name
+                    : typeof field.name === "string"
+                      ? field.name
+                      : ""
+                // 处理各种可能的字段值格式
+                let fieldValue: string | number | boolean = ""
+                const rawValue = field.field_value ?? field.value
+                if (typeof rawValue === "string") {
+                  fieldValue = rawValue
+                } else if (typeof rawValue === "number") {
+                  fieldValue = rawValue
+                } else if (typeof rawValue === "boolean") {
+                  fieldValue = rawValue
+                } else if (rawValue && typeof rawValue === "object") {
+                  // 如果是对象，尝试提取 text 或转换为 JSON 字符串
+                  fieldValue =
+                    (rawValue as { text?: string }).text ??
+                    JSON.stringify(rawValue)
+                }
+                return {
+                  name: fieldName,
+                  value: fieldValue,
+                  confidence:
+                    typeof field.confidence === "number"
+                      ? field.confidence
+                      : 0.95,
+                }
+              })
+
+              setResult({
+                fields,
+                rawJson: ocrResult as Record<string, unknown>,
+              })
+
+              setTask({
+                id: savedTaskId,
+                status: "SUCCESS",
+                queueName: "ocr.normal",
+                progress: 100,
+              })
+            } else if (validation.status === "failed") {
+              setProcessState("error")
+              setCurrentStep("OCR 处理失败")
+              setValidationError({
+                section: "result",
+                message: "OCR 处理失败，请重试",
+              })
+              toast.error("OCR 处理失败，请重试")
+            }
+          }
+        } catch (error) {
+          console.error("轮询验证状态失败:", error)
+        }
+      }, 2000)
+
+      return true
+    } catch (error) {
+      console.error("恢复验证状态失败:", error)
+      // 如果恢复失败，清除状态
+      clearValidationState()
+      setProcessState("idle")
+      return false
+    }
+  }, [
+    clearPolling,
+    setProcessState,
+    setProgress,
+    setCurrentStep,
+    setResult,
+    setTask,
+    setValidationId,
+    setValidationError,
+  ])
+
   return {
     // State
     processState,
@@ -442,5 +711,7 @@ export function useOCRRecognition() {
     resetResult,
     setSatisfactionRating: store.setSatisfactionRating,
     setSatisfactionFeedback: store.setSatisfactionFeedback,
+    // 恢复验证
+    resumeValidation,
   }
 }

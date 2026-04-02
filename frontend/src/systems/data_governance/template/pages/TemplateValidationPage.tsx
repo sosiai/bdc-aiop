@@ -6,10 +6,11 @@
  */
 
 import { useNavigate, useParams } from "@tanstack/react-router"
-import { ArrowLeft } from "lucide-react"
+import { ArrowLeft, Loader2, Play } from "lucide-react"
 import { useCallback, useEffect, useMemo } from "react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import { Progress } from "@/components/ui/progress"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import {
   useArchiveSearch,
@@ -131,6 +132,7 @@ export function TemplateValidationPage() {
     submitFeedback,
     setSatisfactionRating,
     setSatisfactionFeedback,
+    resumeValidation,
   } = useOCRRecognition()
   const { saveTemplate, saveAndTest, loadTemplate } = useTemplate()
 
@@ -213,6 +215,15 @@ export function TemplateValidationPage() {
       useTemplateStore.getState().resetAll()
     }
   }, [templateId, loadTemplate])
+
+  // ===== 恢复验证状态（刷新页面后） =====
+  useEffect(() => {
+    // 等待模板加载完成后再恢复验证状态
+    const timer = setTimeout(() => {
+      resumeValidation()
+    }, 500)
+    return () => clearTimeout(timer)
+  }, [resumeValidation])
 
   // ===== 表单校验失败时滚动聚焦 =====
   useEffect(() => {
@@ -424,23 +435,53 @@ export function TemplateValidationPage() {
               </div>
             )}
 
-            {/* 模块 4: 结果查看 */}
+            {/* 模块 4: 执行按钮 */}
             {expandedModules.has("result") && (
               <div id="section-result">
-                <ResultViewer
-                  processState={processState}
-                  progress={progress}
-                  currentStep={currentStep}
-                  estimatedTime={estimatedTime}
-                  result={result}
-                  highlightedAnnotationId={highlightedAnnotationId}
-                  satisfactionRating={store.satisfactionRating}
-                  satisfactionFeedback={store.satisfactionFeedback}
-                  onExecute={executeOcr}
-                  onSetSatisfactionRating={setSatisfactionRating}
-                  onSetSatisfactionFeedback={setSatisfactionFeedback}
-                  onSubmitFeedback={submitFeedback}
-                />
+                <Card className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4 shadow-sm">
+                  <div className="flex items-center gap-2 mb-4 border-b border-slate-50 dark:border-slate-700 pb-2">
+                    <span className="w-5 h-5 bg-primary text-primary-foreground rounded-full flex items-center justify-center text-[10px] font-black">
+                      4
+                    </span>
+                    <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200">
+                      处理结果
+                    </h3>
+                  </div>
+                  <Button
+                    onClick={executeOcr}
+                    disabled={processState === "loading"}
+                    className="w-full bg-primary hover:bg-primary/90"
+                    size="lg"
+                  >
+                    {processState === "loading" ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        处理中...
+                      </>
+                    ) : (
+                      <>
+                        <Play className="mr-2 h-4 w-4" />
+                        执行提取
+                      </>
+                    )}
+                  </Button>
+                  {processState === "loading" && (
+                    <div className="mt-3 space-y-2">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-slate-600 dark:text-slate-300">
+                          {currentStep}
+                        </span>
+                        <span className="font-bold text-blue-600">{progress}%</span>
+                      </div>
+                      <Progress value={progress} className="h-2" />
+                      {estimatedTime !== undefined && estimatedTime > 0 && (
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          预计剩余时间：{estimatedTime < 60 ? `${estimatedTime}秒` : `${Math.floor(estimatedTime / 60)}分${estimatedTime % 60 > 0 ? estimatedTime % 60 + '秒' : ''}`}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </Card>
               </div>
             )}
 
@@ -480,12 +521,14 @@ export function TemplateValidationPage() {
               zoom={zoom}
               rotation={rotation}
               showAnnotations={showAnnotations}
-              annotations={result?.fields.map((f) => ({
-                id: f.name,
-                label: f.name,
-                confidence: f.confidence,
-                bbox: { x: 0, y: 0, width: 0, height: 0, page: 1 },
-              })) ?? []}
+              annotations={
+                result?.fields.map((f) => ({
+                  id: f.name,
+                  label: f.name,
+                  confidence: f.confidence,
+                  bbox: { x: 0, y: 0, width: 0, height: 0, page: 1 },
+                })) ?? []
+              }
               archiveFiles={archiveFiles}
               onPrevPage={() => setPreviewPage(previewPage - 1)}
               onNextPage={() => setPreviewPage(previewPage + 1)}
@@ -497,27 +540,22 @@ export function TemplateValidationPage() {
             />
           </Card>
 
-          {/* 下方：结果预览（简化版） */}
-          <Card className="h-1/3 overflow-hidden">
-            <div className="p-3 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
-              <h4 className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                识别结果预览
-              </h4>
-            </div>
-            <div className="p-3 text-xs text-slate-500">
-              {result ? (
-                <div className="space-y-1">
-                  {result.fields.map((field, i) => (
-                    <div key={i} className="flex justify-between">
-                      <span>{field.name}:</span>
-                      <span className="font-medium">{String(field.value)}</span>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p>执行提取后将在此显示识别结果</p>
-              )}
-            </div>
+          {/* 下方：完整结果查看器 */}
+          <Card className="h-1/2 overflow-hidden">
+            <ResultViewer
+              processState={processState}
+              progress={progress}
+              currentStep={currentStep}
+              estimatedTime={estimatedTime}
+              result={result}
+              highlightedAnnotationId={highlightedAnnotationId}
+              satisfactionRating={store.satisfactionRating}
+              satisfactionFeedback={store.satisfactionFeedback}
+              onExecute={executeOcr}
+              onSetSatisfactionRating={setSatisfactionRating}
+              onSetSatisfactionFeedback={setSatisfactionFeedback}
+              onSubmitFeedback={submitFeedback}
+            />
           </Card>
         </div>
       </div>
