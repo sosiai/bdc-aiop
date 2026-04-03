@@ -104,6 +104,61 @@ export const systemApi = {
     return data
   },
 
+  /** 创建业务字段 */
+  async createBusinessField(fieldData: {
+    field_code: string
+    field_name: string
+    field_type: string
+    field_category?: string | null
+    description?: string | null
+    validation_rule?: string | null
+    example_value?: string | null
+    is_enum?: boolean
+    enum_values?: Record<string, unknown> | null
+    enum_description?: string | null
+    is_public?: boolean
+    division_id?: number | null
+    sort_order?: number
+  }): Promise<BusinessFieldResponse> {
+    const { data } = await systemApiClient.post<BusinessFieldResponse>(
+      `${SYSTEM_API_BASE}/business-fields`,
+      fieldData,
+    )
+    return data
+  },
+
+  /** 更新业务字段 */
+  async updateBusinessField(
+    fieldId: number,
+    fieldData: {
+      field_code?: string | null
+      field_name?: string | null
+      field_type?: string | null
+      field_category?: string | null
+      description?: string | null
+      validation_rule?: string | null
+      example_value?: string | null
+      is_enum?: boolean | null
+      enum_values?: Record<string, unknown> | null
+      enum_description?: string | null
+      is_public?: boolean | null
+      division_id?: number | null
+      is_active?: boolean | null
+      sort_order?: number | null
+    },
+  ): Promise<BusinessFieldResponse> {
+    const { data } = await systemApiClient.put<BusinessFieldResponse>(
+      `${SYSTEM_API_BASE}/business-fields/${fieldId}`,
+      fieldData,
+    )
+    return data
+  },
+
+  /** 删除业务字段 */
+  async deleteBusinessField(fieldId: number): Promise<void> {
+    await systemApiClient.delete(`${SYSTEM_API_BASE}/business-fields/${fieldId}`)
+  },
+
   // ===== 档案类型 =====
 
   /** 获取档案类型列表 */
@@ -126,6 +181,55 @@ export const systemApi = {
       `${SYSTEM_API_BASE}/archive-types/${typeId}`,
     )
     return data
+  },
+
+  /** 创建档案类型 */
+  async createArchiveType(typeData: {
+    type_code: string
+    type_name: string
+    category?: string | null
+    parent_code?: string | null
+    match_keywords?: Record<string, unknown> | null
+    match_logic?: string
+    priority?: number
+    is_public?: boolean
+    division_id?: number | null
+    sort_order?: number
+  }): Promise<ArchiveTypeResponse> {
+    const { data } = await systemApiClient.post<ArchiveTypeResponse>(
+      `${SYSTEM_API_BASE}/archive-types`,
+      typeData,
+    )
+    return data
+  },
+
+  /** 更新档案类型 */
+  async updateArchiveType(
+    typeId: number,
+    typeData: {
+      type_code?: string | null
+      type_name?: string | null
+      category?: string | null
+      parent_code?: string | null
+      match_keywords?: Record<string, unknown> | null
+      match_logic?: string | null
+      priority?: number | null
+      is_public?: boolean | null
+      division_id?: number | null
+      is_active?: boolean | null
+      sort_order?: number | null
+    },
+  ): Promise<ArchiveTypeResponse> {
+    const { data } = await systemApiClient.put<ArchiveTypeResponse>(
+      `${SYSTEM_API_BASE}/archive-types/${typeId}`,
+      typeData,
+    )
+    return data
+  },
+
+  /** 删除档案类型 */
+  async deleteArchiveType(typeId: number): Promise<void> {
+    await systemApiClient.delete(`${SYSTEM_API_BASE}/archive-types/${typeId}`)
   },
 
   // ===== OCR 模型 =====

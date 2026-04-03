@@ -118,6 +118,41 @@ export const ocrApi = {
     return data
   },
 
+  /** 获取模板字段映射配置 */
+  async getTemplateFields(templateId: string): Promise<MessageResponse> {
+    const { data } = await ocrApiClient.get<MessageResponse>(
+      `${OCR_API_BASE}/templates/${templateId}/fields`,
+    )
+    return data
+  },
+
+  /** 更新模板字段映射配置 */
+  async updateTemplateFields(
+    templateId: string,
+    fields: Array<{
+      business_field_id: string
+      business_field_name: string
+      field_type: string
+      field_priority?: number
+      archive_type_priority?: number
+      description?: string | null
+      enum_values?: string[] | null
+      return_fields: Array<{
+        label: string
+        json_key: string
+        priority?: number
+      }>
+    }>,
+    changeDescription?: string,
+  ): Promise<MessageResponse> {
+    const { data } = await ocrApiClient.put<MessageResponse>(
+      `${OCR_API_BASE}/templates/${templateId}/fields`,
+      fields,
+      { params: { change_description: changeDescription } },
+    )
+    return data
+  },
+
   // ===== 任务管理 =====
 
   /** 获取任务列表 */
