@@ -4,11 +4,11 @@
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, status
-from sqlmodel import select
+from sqlmodel import select as model_select
 
 from app import crud
 from app.api.deps import DBSession, CurrentUserInfo
-from app.models import OcrTemplate
+from app.models import OcrReturnField, OcrTemplate, TemplateField
 from app.schemas import (
     MessageResponse,
     OcrTemplateCreate,
@@ -16,6 +16,7 @@ from app.schemas import (
     OcrTemplateResponse,
     OcrTemplateUpdate,
     PaginatedResponse,
+    TemplateFieldCreate,
     TemplateVersionResponse,
 )
 
@@ -236,4 +237,158 @@ async def publish_template(
     return MessageResponse(
         success=True,
         message="模板发布成功",
+    )
+
+
+@router.get("/{template_id}/fields", response_model=MessageResponse)
+async def get_template_fields(
+    session: DBSession,
+    template_id: int,
+) -> MessageResponse:
+    """
+    获取模板的字段映射配置
+
+    - **template_id**: 模板ID
+    """
+    template = await crud.get_template(session, template_id)
+    if not template:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="模板不存在",
+        )
+
+    # 获取最新版本
+    version = await crud.get_latest_template_version(session, template_id)
+    if not version:
+        return MessageResponse(
+            success=True,
+            message="没有可用版本",
+            data={"fields": []},
+        )
+
+    # 获取字段配置
+    fields = await crud.get_template_version_fields(session, version.id)
+
+    # 转换字段配置为响应格式
+    field_configs = []
+    for field in fields:
+        # 获取返回字段
+        result = await session.execute(
+            model_select(OcrReturnField).where(OcrReturnField.template_field_id == field.id)
+        )
+        return_fields = list(result.scalars().all())
+
+        field_configs.append({
+            "id": field.id,
+            "business_field_id": field.business_field_id,
+            "business_field_name": field.business_field_name,
+            "field_type": field.field_type,
+            "field_priority": field.field_priority,
+            "archive_type_priority": field.archive_type_priority,
+            "description": field.description,
+            "enum_values": field.enum_values,
+            "return_fields": [
+                {
+                    "id": rf.id,
+                    "label": rf.label,
+                    "json_key": rf.json_key,
+                    "priority": rf.priority,
+                }
+                for rf in return_fields
+            ],
+        })
+
+    return MessageResponse(
+        success=True,
+        message="获取成功",
+        data={"fields": field_configs, "version_id": version.id},
+    )
+
+
+@router.put("/{template_id}/fields", response_model=MessageResponse)
+async def update_template_fields(
+    session: DBSession,
+    template_id: int,
+    fields_data: list[TemplateFieldCreate],
+    change_description: str = "更新字段配置",
+) -> MessageResponse:
+    """
+    更新模板的字段映射配置
+
+    - **template_id**: 模板ID
+    - **fields_data**: 字段配置列表
+    - **change_description**: 变更说明
+    """
+    from app.models import OcrReturnField, TemplateVersion, VersionChangeType
+
+    template = await crud.get_template(session, template_id)
+    if not template:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="模板不存在",
+        )
+
+    # 获取或创建新版本
+    latest_version = await crud.get_latest_template_version(session, template_id)
+
+    # 创建新版本
+    import time
+    if latest_version:
+        parts = latest_version.version.split(".")
+        major, minor, patch = int(parts[0]), int(parts[1]), int(parts[2])
+        patch += 1
+        new_version_str = f"{major}.{minor}.{patch}"
+    else:
+        new_version_str = "1.0.0"
+
+    new_version = TemplateVersion(
+        template_id=template_id,
+        version=new_version_str,
+        change_type=VersionChangeType.MINOR,
+        change_description=change_description,
+        is_active=False,
+        system_prompt=template.system_prompt,
+        user_prompt=template.user_prompt,
+        output_schema=template.output_schema,
+    )
+    session.add(new_version)
+    await session.flush()
+
+    # 删除旧版本的字段配置（如果存在）
+    if latest_version:
+        old_fields = await crud.get_template_version_fields(session, latest_version.id)
+        for old_field in old_fields:
+            await session.delete(old_field)
+
+    # 创建新字段配置
+    for field_data in fields_data:
+        field = TemplateField(
+            version_id=new_version.id,
+            business_field_id=field_data.business_field_id,
+            business_field_name=field_data.business_field_name,
+            field_type=field_data.field_type,
+            field_priority=field_data.field_priority,
+            archive_type_priority=field_data.archive_type_priority,
+            description=field_data.description,
+            enum_values=field_data.enum_values,
+        )
+        session.add(field)
+        await session.flush()
+
+        # 创建返回字段
+        for rf_data in field_data.return_fields:
+            rf = OcrReturnField(
+                template_field_id=field.id,
+                label=rf_data.label,
+                json_key=rf_data.json_key,
+                priority=rf_data.priority,
+            )
+            session.add(rf)
+
+    await session.commit()
+
+    return MessageResponse(
+        success=True,
+        message="字段配置已更新",
+        data={"version_id": new_version.id, "version": new_version_str},
     )

@@ -1,0 +1,729 @@
+/**
+ * 业务字段管理页面
+ *
+ * @module systems/data_governance/field/pages/BusinessFieldListPage
+ */
+
+import { useCallback, useEffect, useState } from "react"
+import { toast } from "sonner"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card } from "@/components/ui/card"
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Checkbox } from "@/components/ui/checkbox"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Textarea } from "@/components/ui/textarea"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { systemApi } from "../../template/api/system-client"
+import { Pencil, Plus, Search, Trash2 } from "lucide-react"
+
+/** 字段类型选项 */
+const FIELD_TYPE_OPTIONS = [
+  { value: "text", label: "文本" },
+  { value: "number", label: "数字" },
+  { value: "date", label: "日期" },
+  { value: "enum", label: "枚举" },
+  { value: "boolean", label: "布尔" },
+]
+
+/** 字段类型徽章映射 */
+const FIELD_TYPE_CONFIG: Record<string, { label: string; className: string }> = {
+  text: {
+    label: "文本",
+    className: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
+  },
+  number: {
+    label: "数字",
+    className: "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400",
+  },
+  date: {
+    label: "日期",
+    className: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400",
+  },
+  enum: {
+    label: "枚举",
+    className: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
+  },
+  boolean: {
+    label: "布尔",
+    className: "bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300",
+  },
+}
+
+interface BusinessFieldItem {
+  id: number
+  field_code: string
+  field_name: string
+  field_type: string
+  field_category: string | null
+  description: string | null
+  validation_rule: string | null
+  example_value: string | null
+  is_enum: boolean
+  enum_values: Record<string, unknown> | null
+  enum_description: string | null
+  is_public: boolean
+  division_id: number | null
+  sort_order: number
+}
+
+interface FieldFormData {
+  field_code: string
+  field_name: string
+  field_type: string
+  field_category: string
+  description: string
+  validation_rule: string
+  example_value: string
+  is_enum: boolean
+  enum_values: string
+  enum_description: string
+  is_public: boolean
+  sort_order: number
+}
+
+const initialFormData: FieldFormData = {
+  field_code: "",
+  field_name: "",
+  field_type: "text",
+  field_category: "",
+  description: "",
+  validation_rule: "",
+  example_value: "",
+  is_enum: false,
+  enum_values: "",
+  enum_description: "",
+  is_public: true,
+  sort_order: 0,
+}
+
+/**
+ * 业务字段管理页面
+ */
+export function BusinessFieldListPage() {
+  const [fields, setFields] = useState<BusinessFieldItem[]>([])
+  const [loading, setLoading] = useState(true)
+
+  // 筛选条件
+  const [keyword, setKeyword] = useState("")
+  const [typeFilter, setTypeFilter] = useState<string>("all")
+
+  // 新建/编辑对话框
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [editingField, setEditingField] = useState<BusinessFieldItem | null>(null)
+  const [formData, setFormData] = useState<FieldFormData>(initialFormData)
+  const [saving, setSaving] = useState(false)
+
+  // 删除确认对话框
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+  const [deletingField, setDeletingField] = useState<BusinessFieldItem | null>(null)
+  const [deleting, setDeleting] = useState(false)
+
+  // 加载字段列表
+  const loadFields = useCallback(async () => {
+    setLoading(true)
+    try {
+      const data = await systemApi.listBusinessFields({ is_active: true })
+      setFields(data)
+    } catch (error) {
+      console.error("加载业务字段失败:", error)
+      toast.error("加载失败，请重试")
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadFields()
+  }, [loadFields])
+
+  // 过滤后的字段列表
+  const filteredFields = fields.filter((field) => {
+    const matchKeyword =
+      !keyword.trim() ||
+      field.field_name.toLowerCase().includes(keyword.toLowerCase()) ||
+      field.field_code.toLowerCase().includes(keyword.toLowerCase())
+    const matchType = typeFilter === "all" || field.field_type === typeFilter
+    return matchKeyword && matchType
+  })
+
+  // 打开新建对话框
+  const openCreateDialog = () => {
+    setEditingField(null)
+    setFormData(initialFormData)
+    setDialogOpen(true)
+  }
+
+  // 打开编辑对话框
+  const openEditDialog = (field: BusinessFieldItem) => {
+    setEditingField(field)
+    setFormData({
+      field_code: field.field_code,
+      field_name: field.field_name,
+      field_type: field.field_type,
+      field_category: field.field_category || "",
+      description: field.description || "",
+      validation_rule: field.validation_rule || "",
+      example_value: field.example_value || "",
+      is_enum: field.is_enum,
+      enum_values: Array.isArray(field.enum_values)
+        ? field.enum_values.join("\n")
+        : "",
+      enum_description: field.enum_description || "",
+      is_public: field.is_public,
+      sort_order: field.sort_order,
+    })
+    setDialogOpen(true)
+  }
+
+  // 关闭对话框
+  const closeDialog = () => {
+    setDialogOpen(false)
+    setEditingField(null)
+    setFormData(initialFormData)
+  }
+
+  // 保存字段
+  const handleSave = async () => {
+    // 表单验证
+    if (!formData.field_code.trim()) {
+      toast.error("请输入字段编码")
+      return
+    }
+    if (!formData.field_name.trim()) {
+      toast.error("请输入字段名称")
+      return
+    }
+
+    setSaving(true)
+    try {
+      const payload = {
+        field_code: formData.field_code.trim(),
+        field_name: formData.field_name.trim(),
+        field_type: formData.field_type,
+        field_category: formData.field_category || null,
+        description: formData.description || null,
+        validation_rule: formData.validation_rule || null,
+        example_value: formData.example_value || null,
+        is_enum: formData.is_enum,
+        enum_values: formData.is_enum && formData.enum_values
+          ? formData.enum_values.split("\n").map((v) => v.trim()).filter(Boolean).reduce<Record<string, unknown>>((acc, v, i) => {
+              acc[v] = i
+              return acc
+            }, {})
+          : null,
+        enum_description: formData.is_enum ? formData.enum_description : null,
+        is_public: formData.is_public,
+        sort_order: formData.sort_order,
+      }
+
+      if (editingField) {
+        await systemApi.updateBusinessField(editingField.id, payload)
+        toast.success("字段更新成功")
+      } else {
+        await systemApi.createBusinessField(payload)
+        toast.success("字段创建成功")
+      }
+
+      closeDialog()
+      loadFields()
+    } catch (error) {
+      console.error("保存失败:", error)
+      toast.error("保存失败，请重试")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // 打开删除确认
+  const openDeleteDialog = (field: BusinessFieldItem) => {
+    setDeletingField(field)
+    setDeleteDialogOpen(true)
+  }
+
+  // 确认删除
+  const handleDelete = async () => {
+    if (!deletingField) return
+
+    setDeleting(true)
+    try {
+      await systemApi.deleteBusinessField(deletingField.id)
+      toast.success("字段删除成功")
+      setDeleteDialogOpen(false)
+      setDeletingField(null)
+      loadFields()
+    } catch (error) {
+      console.error("删除失败:", error)
+      toast.error("删除失败，请重试")
+    } finally {
+      setDeleting(false)
+    }
+  }
+
+  return (
+    <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-900">
+      {/* 页面标题 */}
+      <header className="h-12 bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 flex items-center justify-between sticky top-0 z-20 shadow-sm">
+        <div className="flex items-center gap-2 text-sm">
+          <span className="text-slate-400 dark:text-slate-500 font-bold">
+            业务治理
+          </span>
+          <span className="text-slate-300 dark:text-slate-600">/</span>
+          <span className="text-slate-900 dark:text-slate-100 font-black">
+            业务字段管理
+          </span>
+        </div>
+        <Button onClick={openCreateDialog} size="sm" variant="default">
+          <Plus className="h-4 w-4 mr-1" />
+          新建字段
+        </Button>
+      </header>
+
+      {/* 筛选区域 */}
+      <div className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 py-[15px]">
+        <div className="flex items-center gap-2">
+          {/* 字段类型筛选 */}
+          <Select value={typeFilter} onValueChange={setTypeFilter}>
+            <SelectTrigger className="w-[140px] text-xs h-7">
+              <SelectValue placeholder="字段类型" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">全部类型</SelectItem>
+              {FIELD_TYPE_OPTIONS.map((opt) => (
+                <SelectItem key={opt.value} value={opt.value}>
+                  {opt.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          {/* 关键词搜索 */}
+          <div className="relative flex-1 max-w-[240px]">
+            <Search className="absolute left-2 top-1.5 h-3 w-3 text-slate-400" />
+            <Input
+              placeholder="搜索字段名称/编码..."
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+              className="pl-7 text-xs h-7"
+            />
+          </div>
+
+          {/* 重置按钮 */}
+          {(typeFilter !== "all" || keyword) && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setTypeFilter("all")
+                setKeyword("")
+              }}
+              className="text-xs h-7 px-2"
+            >
+              重置
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {/* 主内容区 */}
+      <div className="flex-1 p-[15px] overflow-auto">
+        <Card className="overflow-hidden">
+          <Table>
+            <TableHeader>
+              <TableRow className="bg-slate-50 dark:bg-slate-700/50">
+                <TableHead className="w-[150px] p-3 text-xs font-bold">
+                  字段编码
+                </TableHead>
+                <TableHead className="p-3 text-xs font-bold">
+                  字段名称
+                </TableHead>
+                <TableHead className="p-3 text-xs font-bold">类型</TableHead>
+                <TableHead className="p-3 text-xs font-bold">分类</TableHead>
+                <TableHead className="p-3 text-xs font-bold">枚举值</TableHead>
+                <TableHead className="p-3 text-xs font-bold">公开</TableHead>
+                <TableHead className="p-3 text-xs font-bold">排序</TableHead>
+                <TableHead className="p-3 text-xs font-bold text-right">
+                  操作
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {loading ? (
+                <TableRow>
+                  <TableCell colSpan={8} className="text-center p-8 text-slate-500">
+                    加载中...
+                  </TableCell>
+                </TableRow>
+              ) : filteredFields.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={8} className="text-center p-8 text-slate-500">
+                    {keyword || typeFilter !== "all"
+                      ? "没有找到匹配的字段"
+                      : "暂无字段，点击\"新建字段\"创建第一个业务字段"}
+                  </TableCell>
+                </TableRow>
+              ) : (
+                filteredFields.map((field) => {
+                  const typeConfig =
+                    FIELD_TYPE_CONFIG[field.field_type] || FIELD_TYPE_CONFIG.text
+                  return (
+                    <TableRow key={field.id} className="hover:bg-slate-50 dark:hover:bg-slate-700/50">
+                      <TableCell className="p-3">
+                        <span className="text-sm font-mono text-slate-700 dark:text-slate-200">
+                          {field.field_code}
+                        </span>
+                      </TableCell>
+                      <TableCell className="p-3">
+                        <span className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                          {field.field_name}
+                        </span>
+                        {field.description && (
+                          <p className="text-xs text-slate-400 mt-0.5 truncate max-w-[200px]">
+                            {field.description}
+                          </p>
+                        )}
+                      </TableCell>
+                      <TableCell className="p-3">
+                        <Badge className={typeConfig.className} variant="secondary">
+                          {typeConfig.label}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="p-3 text-xs text-slate-600 dark:text-slate-300">
+                        {field.field_category || "-"}
+                      </TableCell>
+                      <TableCell className="p-3 text-xs text-slate-600 dark:text-slate-300">
+                        {field.is_enum && field.enum_values ? (
+                          <span className="text-green-600">
+                            {Object.keys(field.enum_values).length} 个值
+                          </span>
+                        ) : (
+                          "-"
+                        )}
+                      </TableCell>
+                      <TableCell className="p-3 text-xs text-slate-600 dark:text-slate-300">
+                        {field.is_public ? "是" : "否"}
+                      </TableCell>
+                      <TableCell className="p-3 text-xs text-slate-600 dark:text-slate-300">
+                        {field.sort_order}
+                      </TableCell>
+                      <TableCell className="p-3 text-right">
+                        <div className="flex items-center justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7"
+                            onClick={() => openEditDialog(field)}
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 text-red-500 hover:text-red-600"
+                            onClick={() => openDeleteDialog(field)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  )
+                })
+              )}
+            </TableBody>
+          </Table>
+        </Card>
+      </div>
+
+      {/* 新建/编辑对话框 */}
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader>
+            <DialogTitle>
+              {editingField ? "编辑字段" : "新建字段"}
+            </DialogTitle>
+          </DialogHeader>
+
+          <div className="grid gap-4 py-4 max-h-[60vh] overflow-y-auto">
+            {/* 字段编码 */}
+            <div className="grid grid-cols-4 items-center gap-2">
+              <Label htmlFor="field_code" className="text-right text-xs">
+                字段编码 <span className="text-red-500">*</span>
+              </Label>
+              <Input
+                id="field_code"
+                value={formData.field_code}
+                onChange={(e) =>
+                  setFormData({ ...formData, field_code: e.target.value })
+                }
+                placeholder="如: registration_date"
+                className="col-span-3 text-xs h-8"
+                disabled={!!editingField}
+              />
+            </div>
+
+            {/* 字段名称 */}
+            <div className="grid grid-cols-4 items-center gap-2">
+              <Label htmlFor="field_name" className="text-right text-xs">
+                字段名称 <span className="text-red-500">*</span>
+              </Label>
+              <Input
+                id="field_name"
+                value={formData.field_name}
+                onChange={(e) =>
+                  setFormData({ ...formData, field_name: e.target.value })
+                }
+                placeholder="如: 登记时间"
+                className="col-span-3 text-xs h-8"
+              />
+            </div>
+
+            {/* 字段类型 */}
+            <div className="grid grid-cols-4 items-center gap-2">
+              <Label htmlFor="field_type" className="text-right text-xs">
+                字段类型
+              </Label>
+              <Select
+                value={formData.field_type}
+                onValueChange={(v) =>
+                  setFormData({ ...formData, field_type: v })
+                }
+              >
+                <SelectTrigger className="col-span-3 text-xs h-8">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {FIELD_TYPE_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* 字段分类 */}
+            <div className="grid grid-cols-4 items-center gap-2">
+              <Label htmlFor="field_category" className="text-right text-xs">
+                字段分类
+              </Label>
+              <Input
+                id="field_category"
+                value={formData.field_category}
+                onChange={(e) =>
+                  setFormData({ ...formData, field_category: e.target.value })
+                }
+                placeholder="如: 登记信息"
+                className="col-span-3 text-xs h-8"
+              />
+            </div>
+
+            {/* 描述 */}
+            <div className="grid grid-cols-4 items-center gap-2">
+              <Label htmlFor="description" className="text-right text-xs">
+                描述
+              </Label>
+              <Input
+                id="description"
+                value={formData.description}
+                onChange={(e) =>
+                  setFormData({ ...formData, description: e.target.value })
+                }
+                placeholder="字段描述"
+                className="col-span-3 text-xs h-8"
+              />
+            </div>
+
+            {/* 示例值 */}
+            <div className="grid grid-cols-4 items-center gap-2">
+              <Label htmlFor="example_value" className="text-right text-xs">
+                示例值
+              </Label>
+              <Input
+                id="example_value"
+                value={formData.example_value}
+                onChange={(e) =>
+                  setFormData({ ...formData, example_value: e.target.value })
+                }
+                placeholder="如: 2024-01-10"
+                className="col-span-3 text-xs h-8"
+              />
+            </div>
+
+            {/* 验证规则 */}
+            <div className="grid grid-cols-4 items-center gap-2">
+              <Label htmlFor="validation_rule" className="text-right text-xs">
+                验证规则
+              </Label>
+              <Input
+                id="validation_rule"
+                value={formData.validation_rule}
+                onChange={(e) =>
+                  setFormData({ ...formData, validation_rule: e.target.value })
+                }
+                placeholder="正则表达式"
+                className="col-span-3 text-xs h-8"
+              />
+            </div>
+
+            {/* 排序号 */}
+            <div className="grid grid-cols-4 items-center gap-2">
+              <Label htmlFor="sort_order" className="text-right text-xs">
+                排序号
+              </Label>
+              <Input
+                id="sort_order"
+                type="number"
+                value={formData.sort_order}
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    sort_order: parseInt(e.target.value) || 0,
+                  })
+                }
+                className="col-span-3 text-xs h-8"
+              />
+            </div>
+
+            {/* 是否公开 */}
+            <div className="grid grid-cols-4 items-center gap-2">
+              <Label htmlFor="is_public" className="text-right text-xs">
+                公开字段
+              </Label>
+              <div className="col-span-3 flex items-center">
+                <Checkbox
+                  id="is_public"
+                  checked={formData.is_public}
+                  onCheckedChange={(v) =>
+                    setFormData({ ...formData, is_public: v === true })
+                  }
+                />
+              </div>
+            </div>
+
+            {/* 是否枚举 */}
+            <div className="grid grid-cols-4 items-center gap-2">
+              <Label htmlFor="is_enum" className="text-right text-xs">
+                枚举类型
+              </Label>
+              <div className="col-span-3 flex items-center">
+                <Checkbox
+                  id="is_enum"
+                  checked={formData.is_enum}
+                  onCheckedChange={(v) =>
+                    setFormData({ ...formData, is_enum: v === true })
+                  }
+                />
+              </div>
+            </div>
+
+            {/* 枚举值 - 仅当 is_enum 为 true 时显示 */}
+            {formData.is_enum && (
+              <>
+                <div className="grid grid-cols-4 items-center gap-2">
+                  <Label htmlFor="enum_values" className="text-right text-xs">
+                    枚举值
+                  </Label>
+                  <Textarea
+                    id="enum_values"
+                    value={formData.enum_values}
+                    onChange={(e) =>
+                      setFormData({ ...formData, enum_values: e.target.value })
+                    }
+                    placeholder="每行一个枚举值"
+                    className="col-span-3 text-xs h-20"
+                  />
+                </div>
+                <div className="grid grid-cols-4 items-center gap-2">
+                  <Label htmlFor="enum_description" className="text-right text-xs">
+                    枚举说明
+                  </Label>
+                  <Input
+                    id="enum_description"
+                    value={formData.enum_description}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        enum_description: e.target.value,
+                      })
+                    }
+                    placeholder="枚举值说明"
+                    className="col-span-3 text-xs h-8"
+                  />
+                </div>
+              </>
+            )}
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={closeDialog} className="text-xs h-8">
+              取消
+            </Button>
+            <Button onClick={handleSave} disabled={saving} className="text-xs h-8">
+              {saving ? "保存中..." : "保存"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 删除确认对话框 */}
+      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <DialogContent className="sm:max-w-[400px]">
+          <DialogHeader>
+            <DialogTitle>确认删除</DialogTitle>
+          </DialogHeader>
+          <div className="py-4">
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              确定要删除字段 "
+              <span className="font-medium text-slate-900 dark:text-slate-100">
+                {deletingField?.field_name}
+              </span>
+              " 吗？
+            </p>
+            <p className="text-xs text-slate-400 mt-2">
+              删除后该字段将无法使用，但不会影响已使用该字段的历史数据。
+            </p>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setDeleteDialogOpen(false)}
+              className="text-xs h-8"
+            >
+              取消
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleDelete}
+              disabled={deleting}
+              className="text-xs h-8"
+            >
+              {deleting ? "删除中..." : "删除"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}

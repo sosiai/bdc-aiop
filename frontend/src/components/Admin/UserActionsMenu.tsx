@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import useAuth from "@/hooks/useAuth"
 import AssignDivisions from "./AssignDivisions"
+import AssignRoles from "./AssignRoles"
 import DeleteUser from "./DeleteUser"
 import EditUser from "./EditUser"
 
@@ -38,6 +39,11 @@ export const UserActionsMenu = ({ user }: UserActionsMenuProps) => {
       <DropdownMenuContent align="end">
         <EditUser user={user} onSuccess={() => setOpen(false)} />
         <AssignDivisions
+          userId={userId}
+          userName={userName}
+          onSuccess={() => setOpen(false)}
+        />
+        <AssignRoles
           userId={userId}
           userName={userName}
           onSuccess={() => setOpen(false)}
