@@ -156,7 +156,9 @@ export const systemApi = {
 
   /** 删除业务字段 */
   async deleteBusinessField(fieldId: number): Promise<void> {
-    await systemApiClient.delete(`${SYSTEM_API_BASE}/business-fields/${fieldId}`)
+    await systemApiClient.delete(
+      `${SYSTEM_API_BASE}/business-fields/${fieldId}`,
+    )
   },
 
   // ===== 档案类型 =====

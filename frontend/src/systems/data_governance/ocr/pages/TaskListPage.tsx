@@ -1,13 +1,14 @@
 /**
  * OCR 任务列表页面
  */
-import { Link, useNavigate } from "@tanstack/react-router"
+import { Link } from "@tanstack/react-router"
 import { Plus, RefreshCw } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import { DataListPage } from "@/components/DataListPage/DataListPage"
 import {
   Select,
   SelectContent,
@@ -30,18 +31,15 @@ import type { OcrTaskResponse } from "@/systems/data_governance/template/api/ocr
 const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
   pending: {
     label: "待处理",
-    className:
-      "bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300",
+    className: "bg-muted text-muted-foreground",
   },
   processing: {
     label: "处理中",
-    className:
-      "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
+    className: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
   },
   completed: {
     label: "已完成",
-    className:
-      "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
+    className: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
   },
   failed: {
     label: "失败",
@@ -49,13 +47,11 @@ const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
   },
   paused: {
     label: "已暂停",
-    className:
-      "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400",
+    className: "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400",
   },
   cancelled: {
     label: "已取消",
-    className:
-      "bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-400",
+    className: "bg-muted text-muted-foreground",
   },
 }
 
@@ -63,7 +59,6 @@ const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
  * OCR 任务列表页面
  */
 export function TaskListPage() {
-  const navigate = useNavigate()
   const [tasks, setTasks] = useState<OcrTaskResponse[]>([])
   const [loading, setLoading] = useState(true)
   const [page, setPage] = useState(1)
@@ -108,65 +103,55 @@ export function TaskListPage() {
     loadTasks(page)
   }
 
+  // 操作按钮
+  const actions = (
+    <Button asChild size="sm" variant="default">
+      <Link to="/data-governance/ocr/tasks/new">
+        <Plus className="h-4 w-4 mr-1" />
+        新建任务
+      </Link>
+    </Button>
+  )
+
+  // 筛选区
+  const filters = (
+    <div className="flex items-center gap-2">
+      {/* 状态筛选 */}
+      <Select value={statusFilter} onValueChange={setStatusFilter}>
+        <SelectTrigger className="w-[120px] text-xs h-7">
+          <SelectValue placeholder="状态" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">全部状态</SelectItem>
+          <SelectItem value="pending">待处理</SelectItem>
+          <SelectItem value="processing">处理中</SelectItem>
+          <SelectItem value="completed">已完成</SelectItem>
+          <SelectItem value="failed">失败</SelectItem>
+          <SelectItem value="paused">已暂停</SelectItem>
+          <SelectItem value="cancelled">已取消</SelectItem>
+        </SelectContent>
+      </Select>
+
+      {/* 刷新按钮 */}
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={handleRefresh}
+        className="text-xs h-7"
+      >
+        <RefreshCw className="h-3 w-3 mr-1" />
+        刷新
+      </Button>
+    </div>
+  )
+
   return (
-    <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-900">
-      {/* 页面标题 */}
-      <header className="h-12 bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 flex items-center justify-between sticky top-0 z-20 shadow-sm">
-        <div className="flex items-center gap-2 text-sm">
-          <span className="text-slate-400 dark:text-slate-500 font-bold">
-            业务治理
-          </span>
-          <span className="text-slate-300 dark:text-slate-600">/</span>
-          <span className="text-slate-900 dark:text-slate-100 font-black">
-            OCR 任务
-          </span>
-        </div>
-        <Button asChild size="sm" variant="default">
-          <Link to="/data-governance/ocr/tasks/new">
-            <Plus className="h-4 w-4 mr-1" />
-            新建任务
-          </Link>
-        </Button>
-      </header>
-
-      {/* 筛选区域 */}
-      <div className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 py-[15px]">
-        <div className="flex items-center gap-2">
-          {/* 状态筛选 */}
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-[120px] text-xs h-7">
-              <SelectValue placeholder="状态" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">全部状态</SelectItem>
-              <SelectItem value="pending">待处理</SelectItem>
-              <SelectItem value="processing">处理中</SelectItem>
-              <SelectItem value="completed">已完成</SelectItem>
-              <SelectItem value="failed">失败</SelectItem>
-              <SelectItem value="paused">已暂停</SelectItem>
-              <SelectItem value="cancelled">已取消</SelectItem>
-            </SelectContent>
-          </Select>
-
-          {/* 刷新按钮 */}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleRefresh}
-            className="text-xs h-7"
-          >
-            <RefreshCw className="h-3 w-3 mr-1" />
-            刷新
-          </Button>
-        </div>
-      </div>
-
-      {/* 主内容区 */}
-      <div className="flex-1 p-[15px] overflow-auto">
+    <DataListPage title="OCR 任务" actions={actions} filters={filters}>
+      <div className="p-[15px]">
         <Card className="overflow-hidden">
           <Table>
             <TableHeader>
-              <TableRow className="bg-slate-50 dark:bg-slate-700/50">
+              <TableRow className="bg-muted/50">
                 <TableHead className="p-3 text-xs font-bold w-[100px]">
                   任务ID
                 </TableHead>
@@ -190,7 +175,7 @@ export function TaskListPage() {
                 <TableRow>
                   <TableCell
                     colSpan={8}
-                    className="text-center p-8 text-slate-500"
+                    className="text-center p-8 text-muted-foreground"
                   >
                     加载中...
                   </TableCell>
@@ -199,7 +184,7 @@ export function TaskListPage() {
                 <TableRow>
                   <TableCell
                     colSpan={8}
-                    className="text-center p-8 text-slate-500"
+                    className="text-center p-8 text-muted-foreground"
                   >
                     暂无任务数据
                   </TableCell>
@@ -211,18 +196,12 @@ export function TaskListPage() {
                   return (
                     <TableRow
                       key={task.id}
-                      className="hover:bg-slate-50 dark:hover:bg-slate-700/50 cursor-pointer"
-                      onClick={() =>
-                        navigate({
-                          to: "/data-governance/ocr/tasks/$taskId",
-                          params: { taskId: String(task.id) },
-                        })
-                      }
+                      className="hover:bg-muted/50 cursor-pointer"
                     >
                       <TableCell className="p-3 font-mono text-xs">
                         {task.id}
                       </TableCell>
-                      <TableCell className="p-3 text-xs text-slate-600 dark:text-slate-300">
+                      <TableCell className="p-3 text-xs text-muted-foreground">
                         {task.task_type === "batch" ? "批量任务" : "验证任务"}
                       </TableCell>
                       <TableCell className="p-3">
@@ -234,7 +213,7 @@ export function TaskListPage() {
                         </Badge>
                       </TableCell>
                       <TableCell className="p-3">
-                        <div className="w-full bg-slate-200 dark:bg-slate-600 rounded-full h-2 overflow-hidden">
+                        <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
                           <div
                             className="bg-blue-500 h-2 transition-all"
                             style={{ width: `${task.progress}%` }}
@@ -244,16 +223,16 @@ export function TaskListPage() {
                           {Math.round(task.progress)}%
                         </span>
                       </TableCell>
-                      <TableCell className="p-3 text-xs text-slate-600 dark:text-slate-300">
+                      <TableCell className="p-3 text-xs text-muted-foreground">
                         {task.total_count}
                       </TableCell>
-                      <TableCell className="p-3 text-xs text-slate-600 dark:text-slate-300">
+                      <TableCell className="p-3 text-xs text-muted-foreground">
                         {task.completed_count}
                       </TableCell>
                       <TableCell className="p-3 text-xs text-red-500">
                         {task.failed_count}
                       </TableCell>
-                      <TableCell className="p-3 text-xs text-slate-400">
+                      <TableCell className="p-3 text-xs text-muted-foreground">
                         {task.created_at
                           ? new Date(task.created_at).toLocaleDateString()
                           : "-"}
@@ -277,7 +256,7 @@ export function TaskListPage() {
             >
               上一页
             </Button>
-            <span className="text-sm text-slate-600 dark:text-slate-300">
+            <span className="text-sm text-muted-foreground">
               第 {page} / {totalPages} 页，共 {total} 条
             </span>
             <Button
@@ -291,6 +270,6 @@ export function TaskListPage() {
           </div>
         )}
       </div>
-    </div>
+    </DataListPage>
   )
 }

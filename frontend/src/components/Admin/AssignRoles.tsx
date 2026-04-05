@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import axios from "axios"
 import { ShieldCheck } from "lucide-react"
 import { useState } from "react"
 
-import { type RoleResponse, Rbac权限模块Service } from "@/client"
+import { Rbac权限模块Service, type RoleResponse } from "@/client"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -18,7 +19,6 @@ import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { LoadingButton } from "@/components/ui/loading-button"
 import useCustomToast from "@/hooks/useCustomToast"
 import { handleError } from "@/utils"
-import axios from "axios"
 
 interface AssignRolesProps {
   userId: number
@@ -31,11 +31,7 @@ interface UserRolesResponse {
   roles: RoleResponse[]
 }
 
-const AssignRoles = ({
-  userId,
-  userName,
-  onSuccess,
-}: AssignRolesProps) => {
+const AssignRoles = ({ userId, userName, onSuccess }: AssignRolesProps) => {
   const [isOpen, setIsOpen] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
   const queryClient = useQueryClient()
@@ -49,7 +45,7 @@ const AssignRoles = ({
   const { data: userRoles, isLoading: loadingUserRoles } = useQuery({
     queryFn: async () => {
       const response = await axios.get<UserRolesResponse>(
-        `/api/v1/rbac/users/${userId}/roles`
+        `/api/v1/rbac/users/${userId}/roles`,
       )
       return response.data
     },
@@ -79,7 +75,7 @@ const AssignRoles = ({
   const handleOpenChange = (open: boolean) => {
     setIsOpen(open)
     if (open && userRoles?.roles) {
-      setSelectedIds(new Set(userRoles.roles.map((r) => r.id!)))
+      setSelectedIds(new Set(userRoles.roles.map((r: RoleResponse) => r.id!)))
     }
   }
 
@@ -95,7 +91,7 @@ const AssignRoles = ({
 
   const toggleAll = (selected: boolean) => {
     if (selected) {
-      setSelectedIds(new Set(allRoles?.map((r) => r.id!) || []))
+      setSelectedIds(new Set(allRoles?.map((r: RoleResponse) => r.id!) || []))
     } else {
       setSelectedIds(new Set())
     }
@@ -120,9 +116,7 @@ const AssignRoles = ({
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>分配角色</DialogTitle>
-          <DialogDescription>
-            为用户「{userName}」分配角色
-          </DialogDescription>
+          <DialogDescription>为用户「{userName}」分配角色</DialogDescription>
         </DialogHeader>
 
         {isLoading ? (
@@ -149,7 +143,7 @@ const AssignRoles = ({
             </div>
 
             <div className="space-y-2 max-h-[400px] overflow-y-auto pr-4">
-              {allRoles?.map((role) => (
+              {allRoles?.map((role: RoleResponse) => (
                 <div
                   key={role.id}
                   className="flex items-center gap-3 p-2 rounded-lg hover:bg-muted/50"

@@ -32,9 +32,7 @@ export const columns: ColumnDef<PermissionTableData>[] = [
   {
     accessorKey: "action",
     header: "操作",
-    cell: ({ row }) => (
-      <Badge variant="outline">{row.original.action}</Badge>
-    ),
+    cell: ({ row }) => <Badge variant="outline">{row.original.action}</Badge>,
   },
   {
     accessorKey: "description",

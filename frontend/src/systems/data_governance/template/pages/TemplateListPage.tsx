@@ -11,6 +11,7 @@ import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import { DataListPage } from "@/components/DataListPage/DataListPage"
 import { Input } from "@/components/ui/input"
 import {
   Select,
@@ -30,25 +31,15 @@ import {
 import { ocrApi } from "../api/ocr-client"
 import type { OcrTemplateResponse } from "../api/ocr-types"
 
-/** 档案类型选项 */
-const _ARCHIVE_TYPES = [
-  "MAINTENANCE_CONTRACT",
-  "SALES_CONTRACT",
-  "ID_CARD",
-  "REGISTRATION_FORM",
-]
-
 /** 状态徽章映射 */
 const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
   draft: {
     label: "草稿",
-    className:
-      "bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300",
+    className: "bg-muted text-muted-foreground",
   },
   official: {
     label: "正式",
-    className:
-      "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
+    className: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
   },
   deprecated: {
     label: "已废弃",
@@ -132,99 +123,89 @@ export function TemplateListPage() {
     }
   }
 
-  return (
-    <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-900">
-      {/* 页面标题 */}
-      <header className="h-12 bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 flex items-center justify-between sticky top-0 z-20 shadow-sm">
-        <div className="flex items-center gap-2 text-sm">
-          <span className="text-slate-400 dark:text-slate-500 font-bold">
-            业务治理
-          </span>
-          <span className="text-slate-300 dark:text-slate-600">/</span>
-          <span className="text-slate-900 dark:text-slate-100 font-black">
-            模板管理
-          </span>
-        </div>
-        <Button
-          onClick={() => navigate({ to: "/data-governance/template/new" })}
-          size="sm"
-          variant="default"
-        >
-          <Plus className="h-4 w-4 mr-1" />
-          新建模板
-        </Button>
-      </header>
+  // 操作按钮
+  const actions = (
+    <Button
+      onClick={() => navigate({ to: "/data-governance/template/new" })}
+      size="sm"
+      variant="default"
+    >
+      <Plus className="h-4 w-4 mr-1" />
+      新建模板
+    </Button>
+  )
 
-      {/* 筛选区域 */}
-      <div className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 py-[15px]">
-        <div className="flex items-center gap-2">
-          {/* 状态筛选 */}
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-[120px] text-xs h-7">
-              <SelectValue placeholder="状态" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">全部状态</SelectItem>
-              <SelectItem value="draft">草稿</SelectItem>
-              <SelectItem value="official">正式</SelectItem>
-              <SelectItem value="deprecated">已废弃</SelectItem>
-            </SelectContent>
-          </Select>
+  // 筛选区
+  const filters = (
+    <div className="flex items-center gap-2">
+      {/* 状态筛选 */}
+      <Select value={statusFilter} onValueChange={setStatusFilter}>
+        <SelectTrigger className="w-[120px] text-xs h-7">
+          <SelectValue placeholder="状态" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">全部状态</SelectItem>
+          <SelectItem value="draft">草稿</SelectItem>
+          <SelectItem value="official">正式</SelectItem>
+          <SelectItem value="deprecated">已废弃</SelectItem>
+        </SelectContent>
+      </Select>
 
-          {/* 档案类型筛选 */}
-          <Select
-            value={archiveTypeFilter}
-            onValueChange={setArchiveTypeFilter}
-          >
-            <SelectTrigger className="w-[180px] text-xs h-7">
-              <SelectValue placeholder="档案类型" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">全部类型</SelectItem>
-              <SelectItem value="MAINTENANCE_CONTRACT">维护合同</SelectItem>
-              <SelectItem value="SALES_CONTRACT">销售合同</SelectItem>
-              <SelectItem value="ID_CARD">身份证</SelectItem>
-              <SelectItem value="REGISTRATION_FORM">登记申请表</SelectItem>
-            </SelectContent>
-          </Select>
+      {/* 档案类型筛选 */}
+      <Select
+        value={archiveTypeFilter}
+        onValueChange={setArchiveTypeFilter}
+      >
+        <SelectTrigger className="w-[180px] text-xs h-7">
+          <SelectValue placeholder="档案类型" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">全部类型</SelectItem>
+          <SelectItem value="MAINTENANCE_CONTRACT">维护合同</SelectItem>
+          <SelectItem value="SALES_CONTRACT">销售合同</SelectItem>
+          <SelectItem value="ID_CARD">身份证</SelectItem>
+          <SelectItem value="REGISTRATION_FORM">登记申请表</SelectItem>
+        </SelectContent>
+      </Select>
 
-          {/* 关键词搜索 */}
-          <div className="relative flex-1 max-w-[240px]">
-            <Search className="absolute left-2 top-1.5 h-3 w-3 text-slate-400" />
-            <Input
-              placeholder="搜索模板名称..."
-              value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-              className="pl-7 text-xs h-7"
-            />
-          </div>
-
-          {/* 重置按钮 */}
-          {(statusFilter !== "all" ||
-            archiveTypeFilter !== "all" ||
-            keyword) && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setStatusFilter("all")
-                setArchiveTypeFilter("all")
-                setKeyword("")
-              }}
-              className="text-xs h-7 px-2"
-            >
-              重置
-            </Button>
-          )}
-        </div>
+      {/* 关键词搜索 */}
+      <div className="relative flex-1 min-w-[180px] max-w-[240px]">
+        <Search className="absolute left-2 top-1.5 h-3 w-3 text-muted-foreground" />
+        <Input
+          placeholder="搜索模板名称..."
+          value={keyword}
+          onChange={(e) => setKeyword(e.target.value)}
+          className="pl-7 text-xs h-7"
+        />
       </div>
 
-      {/* 主内容区 */}
-      <div className="flex-1 p-[15px] overflow-auto">
+      {/* 重置按钮 */}
+      {(statusFilter !== "all" ||
+        archiveTypeFilter !== "all" ||
+        keyword) && (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            setStatusFilter("all")
+            setArchiveTypeFilter("all")
+            setKeyword("")
+          }}
+          className="text-xs h-7 px-2"
+        >
+          重置
+        </Button>
+      )}
+    </div>
+  )
+
+  return (
+    <DataListPage title="模板管理" actions={actions} filters={filters}>
+      <div className="p-[15px]">
         <Card className="overflow-hidden">
           <Table>
             <TableHeader>
-              <TableRow className="bg-slate-50 dark:bg-slate-700/50">
+              <TableRow className="bg-muted/50">
                 <TableHead className="w-[300px] p-3 text-xs font-bold">
                   模板名称
                 </TableHead>
@@ -247,7 +228,7 @@ export function TemplateListPage() {
                 <TableRow>
                   <TableCell
                     colSpan={7}
-                    className="text-center p-8 text-slate-500"
+                    className="text-center p-8 text-muted-foreground"
                   >
                     加载中...
                   </TableCell>
@@ -256,7 +237,7 @@ export function TemplateListPage() {
                 <TableRow>
                   <TableCell
                     colSpan={7}
-                    className="text-center p-8 text-slate-500"
+                    className="text-center p-8 text-muted-foreground"
                   >
                     暂无模板，点击"新建模板"创建第一个 OCR 模板
                   </TableCell>
@@ -268,7 +249,7 @@ export function TemplateListPage() {
                   return (
                     <TableRow
                       key={template.id}
-                      className="hover:bg-slate-50 dark:hover:bg-slate-700/50 cursor-pointer"
+                      className="hover:bg-muted/50 cursor-pointer"
                       onClick={() =>
                         navigate({
                           to: "/data-governance/template/$id/edit",
@@ -277,19 +258,19 @@ export function TemplateListPage() {
                       }
                     >
                       <TableCell className="p-3">
-                        <span className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                        <span className="text-sm font-medium">
                           {template.name}
                         </span>
                         {template.description && (
-                          <p className="text-xs text-slate-400 mt-0.5 truncate max-w-[280px]">
+                          <p className="text-xs text-muted-foreground mt-0.5 truncate max-w-[280px]">
                             {template.description}
                           </p>
                         )}
                       </TableCell>
-                      <TableCell className="p-3 text-xs text-slate-600 dark:text-slate-300">
+                      <TableCell className="p-3 text-xs text-muted-foreground">
                         {template.archive_type}
                       </TableCell>
-                      <TableCell className="p-3 text-xs text-slate-600 dark:text-slate-300">
+                      <TableCell className="p-3 text-xs text-muted-foreground">
                         {template.model_name}
                       </TableCell>
                       <TableCell className="p-3">
@@ -300,10 +281,10 @@ export function TemplateListPage() {
                           {statusConfig.label}
                         </Badge>
                       </TableCell>
-                      <TableCell className="p-3 text-xs text-slate-600 dark:text-slate-300">
+                      <TableCell className="p-3 text-xs text-muted-foreground">
                         v{template.current_version}
                       </TableCell>
-                      <TableCell className="p-3 text-xs text-slate-400">
+                      <TableCell className="p-3 text-xs text-muted-foreground">
                         {template.updated_at
                           ? new Date(template.updated_at).toLocaleDateString()
                           : "-"}
@@ -355,7 +336,7 @@ export function TemplateListPage() {
             >
               上一页
             </Button>
-            <span className="text-sm text-slate-600 dark:text-slate-300">
+            <span className="text-sm text-muted-foreground">
               第 {page} / {totalPages} 页，共 {total} 条
             </span>
             <Button
@@ -369,6 +350,6 @@ export function TemplateListPage() {
           </div>
         )}
       </div>
-    </div>
+    </DataListPage>
   )
 }

@@ -4,6 +4,7 @@
  * @module systems/data_governance/conflict/pages/ConflictResolvePage
  */
 
+import { Check, Search } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
@@ -16,6 +17,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { DataListPage } from "@/components/DataListPage/DataListPage"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -27,7 +29,6 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { ocrApi } from "../../template/api/ocr-client"
-import { Check, Search } from "lucide-react"
 
 interface ConflictItem {
   id: number
@@ -57,15 +58,19 @@ interface ValidationInfo {
 export function ConflictResolvePage() {
   const [conflicts, setConflicts] = useState<ConflictItem[]>([])
   const [loading, setLoading] = useState(true)
-  const [validation, setValidation] = useState<ValidationInfo | null>(null)
+  const [_validation, setValidation] = useState<ValidationInfo | null>(null)
 
   // 筛选
   const [keyword, setKeyword] = useState("")
-  const [resolvedFilter, setResolvedFilter] = useState<"all" | "pending" | "resolved">("pending")
+  const [resolvedFilter, setResolvedFilter] = useState<
+    "all" | "pending" | "resolved"
+  >("pending")
 
   // 解决对话框
   const [resolveDialogOpen, setResolveDialogOpen] = useState(false)
-  const [selectedConflict, setSelectedConflict] = useState<ConflictItem | null>(null)
+  const [selectedConflict, setSelectedConflict] = useState<ConflictItem | null>(
+    null,
+  )
   const [selectedValue, setSelectedValue] = useState("")
   const [customValue, setCustomValue] = useState("")
   const [saving, setSaving] = useState(false)
@@ -90,7 +95,7 @@ export function ConflictResolvePage() {
     } finally {
       setLoading(false)
     }
-  }, [validationId])
+  }, [])
 
   // 加载验证信息
   const loadValidation = useCallback(async () => {
@@ -100,7 +105,7 @@ export function ConflictResolvePage() {
     } catch (error) {
       console.error("加载验证信息失败:", error)
     }
-  }, [validationId])
+  }, [])
 
   useEffect(() => {
     loadConflicts()
@@ -131,7 +136,8 @@ export function ConflictResolvePage() {
   const handleResolve = async () => {
     if (!selectedConflict) return
 
-    const resolvedValue = selectedValue === "__custom__" ? customValue : selectedValue
+    const resolvedValue =
+      selectedValue === "__custom__" ? customValue : selectedValue
     if (!resolvedValue.trim()) {
       toast.error("请选择或输入解决值")
       return
@@ -184,100 +190,84 @@ export function ConflictResolvePage() {
   const pendingCount = conflicts.filter((c) => !c.resolved_value).length
   const resolvedCount = conflicts.filter((c) => c.resolved_value).length
 
-  return (
-    <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-900">
-      {/* 页面标题 */}
-      <header className="h-12 bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 flex items-center justify-between sticky top-0 z-20 shadow-sm">
-        <div className="flex items-center gap-2 text-sm">
-          <span className="text-slate-400 dark:text-slate-500 font-bold">
-            业务治理
-          </span>
-          <span className="text-slate-300 dark:text-slate-600">/</span>
-          <span className="text-slate-900 dark:text-slate-100 font-black">
-            冲突解决
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-slate-500">
-            待解决: <span className="font-bold text-orange-500">{pendingCount}</span> |
-            已解决: <span className="font-bold text-green-500">{resolvedCount}</span>
-          </span>
-          {pendingCount > 0 && (
-            <Button
-              onClick={handleAutoResolveAll}
-              disabled={saving}
-              size="sm"
-              variant="outline"
-            >
-              <Check className="h-4 w-4 mr-1" />
-              自动解决全部
-            </Button>
-          )}
-        </div>
-      </header>
+  // 操作按钮
+  const actions = (
+    <div className="flex items-center gap-2">
+      <span className="text-xs text-muted-foreground">
+        待解决: <span className="font-bold text-orange-500">{pendingCount}</span> |
+        已解决: <span className="font-bold text-green-500">{resolvedCount}</span>
+      </span>
+      {pendingCount > 0 && (
+        <Button
+          onClick={handleAutoResolveAll}
+          disabled={saving}
+          size="sm"
+          variant="outline"
+        >
+          <Check className="h-4 w-4 mr-1" />
+          自动解决全部
+        </Button>
+      )}
+    </div>
+  )
 
-      {/* 筛选区域 */}
-      <div className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 py-[15px]">
-        <div className="flex items-center gap-2">
-          {/* 解决状态筛选 */}
-          <div className="flex items-center gap-1">
-            <Button
-              size="sm"
-              variant={resolvedFilter === "all" ? "default" : "outline"}
-              onClick={() => setResolvedFilter("all")}
-              className="text-xs h-7"
-            >
-              全部 ({conflicts.length})
-            </Button>
-            <Button
-              size="sm"
-              variant={resolvedFilter === "pending" ? "default" : "outline"}
-              onClick={() => setResolvedFilter("pending")}
-              className="text-xs h-7"
-            >
-              待解决 ({pendingCount})
-            </Button>
-            <Button
-              size="sm"
-              variant={resolvedFilter === "resolved" ? "default" : "outline"}
-              onClick={() => setResolvedFilter("resolved")}
-              className="text-xs h-7"
-            >
-              已解决 ({resolvedCount})
-            </Button>
-          </div>
-
-          {/* 关键词搜索 */}
-          <div className="relative flex-1 max-w-[240px]">
-            <Search className="absolute left-2 top-1.5 h-3 w-3 text-slate-400" />
-            <Input
-              placeholder="搜索字段名称..."
-              value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-              className="pl-7 text-xs h-7"
-            />
-          </div>
-        </div>
+  // 筛选区
+  const filters = (
+    <div className="flex items-center gap-2">
+      {/* 解决状态筛选 */}
+      <div className="flex items-center gap-1">
+        <Button
+          size="sm"
+          variant={resolvedFilter === "all" ? "default" : "outline"}
+          onClick={() => setResolvedFilter("all")}
+          className="text-xs h-7"
+        >
+          全部 ({conflicts.length})
+        </Button>
+        <Button
+          size="sm"
+          variant={resolvedFilter === "pending" ? "default" : "outline"}
+          onClick={() => setResolvedFilter("pending")}
+          className="text-xs h-7"
+        >
+          待解决 ({pendingCount})
+        </Button>
+        <Button
+          size="sm"
+          variant={resolvedFilter === "resolved" ? "default" : "outline"}
+          onClick={() => setResolvedFilter("resolved")}
+          className="text-xs h-7"
+        >
+          已解决 ({resolvedCount})
+        </Button>
       </div>
 
-      {/* 主内容区 */}
-      <div className="flex-1 p-[15px] overflow-auto">
+      {/* 关键词搜索 */}
+      <div className="relative flex-1 max-w-[240px]">
+        <Search className="absolute left-2 top-1.5 h-3 w-3 text-muted-foreground" />
+        <Input
+          placeholder="搜索字段名称..."
+          value={keyword}
+          onChange={(e) => setKeyword(e.target.value)}
+          className="pl-7 text-xs h-7"
+        />
+      </div>
+    </div>
+  )
+
+  return (
+    <DataListPage title="冲突解决" actions={actions} filters={filters}>
+      <div className="p-[15px]">
         <Card className="overflow-hidden">
           <Table>
             <TableHeader>
-              <TableRow className="bg-slate-50 dark:bg-slate-700/50">
+              <TableRow className="bg-muted/50">
                 <TableHead className="w-[150px] p-3 text-xs font-bold">
                   字段名称
                 </TableHead>
-                <TableHead className="p-3 text-xs font-bold">
-                  冲突值
-                </TableHead>
-                <TableHead className="p-3 text-xs font-bold">
-                  来源
-                </TableHead>
-                <TableHead className="p-3 text-xs font-bold">
-                  置信度
-                </TableHead>
+                <TableHead className="p-3 text-xs font-bold">冲突值</TableHead>
+                <TableHead className="p-3 text-xs font-bold">来源</TableHead>
+                <TableHead className="p-3 text-xs font-bold">置信度</TableHead>
                 <TableHead className="p-3 text-xs font-bold">状态</TableHead>
                 <TableHead className="p-3 text-xs font-bold text-right">
                   操作
@@ -287,13 +277,19 @@ export function ConflictResolvePage() {
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center p-8 text-slate-500">
+                  <TableCell
+                    colSpan={6}
+                    className="text-center p-8 text-muted-foreground"
+                  >
                     加载中...
                   </TableCell>
                 </TableRow>
               ) : filteredConflicts.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center p-8 text-slate-500">
+                  <TableCell
+                    colSpan={6}
+                    className="text-center p-8 text-muted-foreground"
+                  >
                     {keyword || resolvedFilter !== "all"
                       ? "没有找到匹配的冲突记录"
                       : "暂无冲突记录，所有识别结果一致"}
@@ -303,10 +299,10 @@ export function ConflictResolvePage() {
                 filteredConflicts.map((conflict) => (
                   <TableRow
                     key={conflict.id}
-                    className="hover:bg-slate-50 dark:hover:bg-slate-700/50"
+                    className="hover:bg-muted/50"
                   >
                     <TableCell className="p-3">
-                      <span className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                      <span className="text-sm font-medium">
                         {conflict.field_name}
                       </span>
                     </TableCell>
@@ -315,7 +311,11 @@ export function ConflictResolvePage() {
                         {conflict.conflict_values.map((cv, idx) => (
                           <Badge
                             key={idx}
-                            variant={conflict.resolved_value === cv.value ? "default" : "outline"}
+                            variant={
+                              conflict.resolved_value === cv.value
+                                ? "default"
+                                : "outline"
+                            }
                             className={
                               conflict.resolved_value === cv.value
                                 ? "bg-green-500"
@@ -327,21 +327,23 @@ export function ConflictResolvePage() {
                         ))}
                       </div>
                     </TableCell>
-                    <TableCell className="p-3 text-xs text-slate-600 dark:text-slate-300">
-                      {conflict.conflict_values.map((cv) => cv.source).join(", ") || "-"}
+                    <TableCell className="p-3 text-xs text-muted-foreground">
+                      {conflict.conflict_values
+                        .map((cv) => cv.source)
+                        .join(", ") || "-"}
                     </TableCell>
-                    <TableCell className="p-3 text-xs text-slate-600 dark:text-slate-300">
+                    <TableCell className="p-3 text-xs text-muted-foreground">
                       {conflict.conflict_values[0]?.confidence
                         ? `${(conflict.conflict_values[0].confidence * 100).toFixed(1)}%`
                         : "-"}
                     </TableCell>
                     <TableCell className="p-3">
                       {conflict.resolved_value ? (
-                        <Badge className="bg-green-100 text-green-700 border-green-200">
+                        <Badge className="bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
                           已解决
                         </Badge>
                       ) : (
-                        <Badge className="bg-orange-100 text-orange-700 border-orange-200">
+                        <Badge className="bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400">
                           待解决
                         </Badge>
                       )}
@@ -370,7 +372,9 @@ export function ConflictResolvePage() {
       <Dialog open={resolveDialogOpen} onOpenChange={setResolveDialogOpen}>
         <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
-            <DialogTitle>解决字段冲突 - {selectedConflict?.field_name}</DialogTitle>
+            <DialogTitle>
+              解决字段冲突 - {selectedConflict?.field_name}
+            </DialogTitle>
           </DialogHeader>
 
           <div className="py-4 space-y-4">
@@ -383,7 +387,7 @@ export function ConflictResolvePage() {
                     className={`flex items-center gap-2 p-2 border rounded cursor-pointer ${
                       selectedValue === cv.value
                         ? "border-primary bg-primary/5"
-                        : "border-slate-200 dark:border-slate-700"
+                        : "border-border"
                     }`}
                     onClick={() => setSelectedValue(cv.value)}
                   >
@@ -395,9 +399,10 @@ export function ConflictResolvePage() {
                     />
                     <div className="flex-1">
                       <div className="text-sm font-medium">{cv.value}</div>
-                      <div className="text-xs text-slate-500">
+                      <div className="text-xs text-muted-foreground">
                         来源: {cv.source}
-                        {cv.confidence && ` | 置信度: ${(cv.confidence * 100).toFixed(1)}%`}
+                        {cv.confidence &&
+                          ` | 置信度: ${(cv.confidence * 100).toFixed(1)}%`}
                       </div>
                     </div>
                   </div>
@@ -406,7 +411,7 @@ export function ConflictResolvePage() {
                   className={`flex items-center gap-2 p-2 border rounded cursor-pointer ${
                     selectedValue === "__custom__"
                       ? "border-primary bg-primary/5"
-                      : "border-slate-200 dark:border-slate-700"
+                      : "border-border"
                   }`}
                   onClick={() => setSelectedValue("__custom__")}
                 >
@@ -449,7 +454,11 @@ export function ConflictResolvePage() {
             </Button>
             <Button
               onClick={handleResolve}
-              disabled={saving || !selectedValue || (selectedValue === "__custom__" && !customValue.trim())}
+              disabled={
+                saving ||
+                !selectedValue ||
+                (selectedValue === "__custom__" && !customValue.trim())
+              }
               className="text-xs h-8"
             >
               {saving ? "保存中..." : "确认解决"}
@@ -457,6 +466,6 @@ export function ConflictResolvePage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </DataListPage>
   )
 }

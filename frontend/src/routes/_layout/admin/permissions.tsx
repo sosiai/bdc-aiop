@@ -2,9 +2,16 @@ import { useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute, redirect } from "@tanstack/react-router"
 import { Suspense } from "react"
 
-import { Rbac权限模块Service, type PermissionResponse, UsersService } from "@/client"
+import {
+  type PermissionResponse,
+  Rbac权限模块Service,
+  UsersService,
+} from "@/client"
 import AddPermission from "@/components/Admin/Permissions/AddPermission"
-import { columns, type PermissionTableData } from "@/components/Admin/Permissions/columns"
+import {
+  columns,
+  type PermissionTableData,
+} from "@/components/Admin/Permissions/columns"
 import { DataTable } from "@/components/Common/DataTable"
 import PendingUsers from "@/components/Pending/PendingUsers"
 

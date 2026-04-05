@@ -5,7 +5,9 @@ import { createFileRoute } from "@tanstack/react-router"
 
 import { TaskDetailPage } from "@/systems/data_governance/ocr/pages/TaskDetailPage"
 
-export const Route = createFileRoute("/_layout/data-governance/ocr/tasks/$taskId")({
+export const Route = createFileRoute(
+  "/_layout/data-governance/ocr/tasks/$taskId",
+)({
   component: TaskDetailPageWrapper,
 })
 

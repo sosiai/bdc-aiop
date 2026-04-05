@@ -18,10 +18,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { ocrApi } from "@/systems/data_governance/template/api"
-import type {
-  OcrSubtaskResponse,
-  TaskStatus,
-} from "@/systems/data_governance/template/api/ocr-types"
+import type { OcrSubtaskResponse } from "@/systems/data_governance/template/api/ocr-types"
 
 const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
   pending: {
@@ -55,7 +52,10 @@ const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
   },
 }
 
-const SUBTASK_STATUS_CONFIG: Record<string, { label: string; className: string }> = {
+const SUBTASK_STATUS_CONFIG: Record<
+  string,
+  { label: string; className: string }
+> = {
   pending: {
     label: "待处理",
     className:
@@ -167,7 +167,8 @@ export function TaskDetailPage({ taskId }: TaskDetailPageProps) {
 
   const canPause = task?.status === "pending" || task?.status === "processing"
   const canResume = task?.status === "paused"
-  const canCancel = task?.status && !["completed", "cancelled"].includes(task.status)
+  const canCancel =
+    task?.status && !["completed", "cancelled"].includes(task.status)
 
   return (
     <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-900">
@@ -374,10 +375,12 @@ export function TaskDetailPage({ taskId }: TaskDetailPageProps) {
                             <Badge
                               className={
                                 SUBTASK_STATUS_CONFIG[subtask.status]
-                                  ?.className || SUBTASK_STATUS_CONFIG.pending.className
+                                  ?.className ||
+                                SUBTASK_STATUS_CONFIG.pending.className
                               }
                             >
-                              {SUBTASK_STATUS_CONFIG[subtask.status]?.label || "未知"}
+                              {SUBTASK_STATUS_CONFIG[subtask.status]?.label ||
+                                "未知"}
                             </Badge>
                           </TableCell>
                           <TableCell className="p-3 text-xs text-slate-500">

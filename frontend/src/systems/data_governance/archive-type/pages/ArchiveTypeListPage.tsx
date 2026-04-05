@@ -4,6 +4,7 @@
  * @module systems/data_governance/archive-type/pages/ArchiveTypeListPage
  */
 
+import { ArrowDown, ArrowUp, Pencil, Plus, Search, Trash2 } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
@@ -17,6 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { DataListPage } from "@/components/DataListPage/DataListPage"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -26,7 +28,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Textarea } from "@/components/ui/textarea"
 import {
   Table,
   TableBody,
@@ -35,8 +36,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { Textarea } from "@/components/ui/textarea"
 import { systemApi } from "../../template/api/system-client"
-import { ArrowDown, ArrowUp, Pencil, Plus, Search, Trash2 } from "lucide-react"
 
 /** 匹配逻辑选项 */
 const MATCH_LOGIC_OPTIONS = [
@@ -128,7 +129,8 @@ export function ArchiveTypeListPage() {
       !keyword.trim() ||
       type.type_name.toLowerCase().includes(keyword.toLowerCase()) ||
       type.type_code.toLowerCase().includes(keyword.toLowerCase())
-    const matchCategory = categoryFilter === "all" || type.category === categoryFilter
+    const matchCategory =
+      categoryFilter === "all" || type.category === categoryFilter
     return matchKeyword && matchCategory
   })
 
@@ -249,8 +251,12 @@ export function ArchiveTypeListPage() {
   }
 
   // 调整优先级
-  const adjustPriority = async (type: ArchiveTypeItem, direction: "up" | "down") => {
-    const newPriority = direction === "up" ? type.priority + 1 : type.priority - 1
+  const adjustPriority = async (
+    type: ArchiveTypeItem,
+    direction: "up" | "down",
+  ) => {
+    const newPriority =
+      direction === "up" ? type.priority + 1 : type.priority - 1
     try {
       await systemApi.updateArchiveType(type.id, { priority: newPriority })
       loadTypes()
@@ -260,77 +266,67 @@ export function ArchiveTypeListPage() {
     }
   }
 
-  return (
-    <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-900">
-      {/* 页面标题 */}
-      <header className="h-12 bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 flex items-center justify-between sticky top-0 z-20 shadow-sm">
-        <div className="flex items-center gap-2 text-sm">
-          <span className="text-slate-400 dark:text-slate-500 font-bold">
-            业务治理
-          </span>
-          <span className="text-slate-300 dark:text-slate-600">/</span>
-          <span className="text-slate-900 dark:text-slate-100 font-black">
-            档案类型管理
-          </span>
-        </div>
-        <Button onClick={openCreateDialog} size="sm" variant="default">
-          <Plus className="h-4 w-4 mr-1" />
-          新建类型
-        </Button>
-      </header>
+  // 操作按钮
+  const actions = (
+    <Button onClick={openCreateDialog} size="sm" variant="default">
+      <Plus className="h-4 w-4 mr-1" />
+      新建类型
+    </Button>
+  )
 
-      {/* 筛选区域 */}
-      <div className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 py-[15px]">
-        <div className="flex items-center gap-2">
-          {/* 分类筛选 */}
-          <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-            <SelectTrigger className="w-[160px] text-xs h-7">
-              <SelectValue placeholder="分类" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">全部分类</SelectItem>
-              {categories.map((cat) => (
-                <SelectItem key={cat} value={cat!}>
-                  {cat}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+  // 筛选区
+  const filters = (
+    <div className="flex items-center gap-2">
+      {/* 分类筛选 */}
+      <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+        <SelectTrigger className="w-[160px] text-xs h-7">
+          <SelectValue placeholder="分类" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">全部分类</SelectItem>
+          {categories.map((cat) => (
+            <SelectItem key={cat} value={cat!}>
+              {cat}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
 
-          {/* 关键词搜索 */}
-          <div className="relative flex-1 max-w-[240px]">
-            <Search className="absolute left-2 top-1.5 h-3 w-3 text-slate-400" />
-            <Input
-              placeholder="搜索类型名称/编码..."
-              value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-              className="pl-7 text-xs h-7"
-            />
-          </div>
-
-          {/* 重置按钮 */}
-          {(categoryFilter !== "all" || keyword) && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setCategoryFilter("all")
-                setKeyword("")
-              }}
-              className="text-xs h-7 px-2"
-            >
-              重置
-            </Button>
-          )}
-        </div>
+      {/* 关键词搜索 */}
+      <div className="relative flex-1 max-w-[240px]">
+        <Search className="absolute left-2 top-1.5 h-3 w-3 text-muted-foreground" />
+        <Input
+          placeholder="搜索类型名称/编码..."
+          value={keyword}
+          onChange={(e) => setKeyword(e.target.value)}
+          className="pl-7 text-xs h-7"
+        />
       </div>
 
-      {/* 主内容区 */}
-      <div className="flex-1 p-[15px] overflow-auto">
+      {/* 重置按钮 */}
+      {(categoryFilter !== "all" || keyword) && (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            setCategoryFilter("all")
+            setKeyword("")
+          }}
+          className="text-xs h-7 px-2"
+        >
+          重置
+        </Button>
+      )}
+    </div>
+  )
+
+  return (
+    <DataListPage title="档案类型管理" actions={actions} filters={filters}>
+      <div className="p-[15px]">
         <Card className="overflow-hidden">
           <Table>
             <TableHeader>
-              <TableRow className="bg-slate-50 dark:bg-slate-700/50">
+              <TableRow className="bg-muted/50">
                 <TableHead className="w-[120px] p-3 text-xs font-bold">
                   类型编码
                 </TableHead>
@@ -338,7 +334,9 @@ export function ArchiveTypeListPage() {
                   类型名称
                 </TableHead>
                 <TableHead className="p-3 text-xs font-bold">分类</TableHead>
-                <TableHead className="p-3 text-xs font-bold">匹配逻辑</TableHead>
+                <TableHead className="p-3 text-xs font-bold">
+                  匹配逻辑
+                </TableHead>
                 <TableHead className="p-3 text-xs font-bold">关键字</TableHead>
                 <TableHead className="p-3 text-xs font-bold w-[100px]">
                   优先级
@@ -352,35 +350,41 @@ export function ArchiveTypeListPage() {
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center p-8 text-slate-500">
+                  <TableCell
+                    colSpan={8}
+                    className="text-center p-8 text-muted-foreground"
+                  >
                     加载中...
                   </TableCell>
                 </TableRow>
               ) : filteredTypes.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center p-8 text-slate-500">
+                  <TableCell
+                    colSpan={8}
+                    className="text-center p-8 text-muted-foreground"
+                  >
                     {keyword || categoryFilter !== "all"
                       ? "没有找到匹配的类型"
-                      : "暂无档案类型，点击\"新建类型\"创建第一个档案类型"}
+                      : '暂无档案类型，点击"新建类型"创建第一个档案类型'}
                   </TableCell>
                 </TableRow>
               ) : (
                 filteredTypes.map((archiveType) => (
                   <TableRow
                     key={archiveType.id}
-                    className="hover:bg-slate-50 dark:hover:bg-slate-700/50"
+                    className="hover:bg-muted/50"
                   >
                     <TableCell className="p-3">
-                      <span className="text-sm font-mono text-slate-700 dark:text-slate-200">
+                      <span className="text-sm font-mono">
                         {archiveType.type_code}
                       </span>
                     </TableCell>
                     <TableCell className="p-3">
-                      <span className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                      <span className="text-sm font-medium">
                         {archiveType.type_name}
                       </span>
                     </TableCell>
-                    <TableCell className="p-3 text-xs text-slate-600 dark:text-slate-300">
+                    <TableCell className="p-3 text-xs text-muted-foreground">
                       {archiveType.category || "-"}
                     </TableCell>
                     <TableCell className="p-3">
@@ -388,16 +392,18 @@ export function ArchiveTypeListPage() {
                         variant="outline"
                         className={
                           archiveType.match_logic === "all"
-                            ? "bg-green-50 text-green-700 border-green-200"
-                            : "bg-blue-50 text-blue-700 border-blue-200"
+                            ? "bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-400"
+                            : "bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400"
                         }
                       >
-                        {archiveType.match_logic === "all" ? "全部匹配" : "任意匹配"}
+                        {archiveType.match_logic === "all"
+                          ? "全部匹配"
+                          : "任意匹配"}
                       </Badge>
                     </TableCell>
-                    <TableCell className="p-3 text-xs text-slate-600 dark:text-slate-300">
+                    <TableCell className="p-3 text-xs text-muted-foreground">
                       {archiveType.match_keywords ? (
-                        <span className="text-green-600">
+                        <span className="text-green-600 dark:text-green-400">
                           {Object.keys(archiveType.match_keywords).length} 个
                         </span>
                       ) : (
@@ -427,7 +433,7 @@ export function ArchiveTypeListPage() {
                         </Button>
                       </div>
                     </TableCell>
-                    <TableCell className="p-3 text-xs text-slate-600 dark:text-slate-300">
+                    <TableCell className="p-3 text-xs text-muted-foreground">
                       {archiveType.is_public ? "是" : "否"}
                     </TableCell>
                     <TableCell className="p-3 text-right">
@@ -585,7 +591,7 @@ export function ArchiveTypeListPage() {
                 onChange={(e) =>
                   setFormData({
                     ...formData,
-                    priority: parseInt(e.target.value) || 0,
+                    priority: parseInt(e.target.value, 10) || 0,
                   })
                 }
                 className="col-span-3 text-xs h-8"
@@ -604,7 +610,7 @@ export function ArchiveTypeListPage() {
                 onChange={(e) =>
                   setFormData({
                     ...formData,
-                    sort_order: parseInt(e.target.value) || 0,
+                    sort_order: parseInt(e.target.value, 10) || 0,
                   })
                 }
                 className="col-span-3 text-xs h-8"
@@ -629,10 +635,18 @@ export function ArchiveTypeListPage() {
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={closeDialog} className="text-xs h-8">
+            <Button
+              variant="outline"
+              onClick={closeDialog}
+              className="text-xs h-8"
+            >
               取消
             </Button>
-            <Button onClick={handleSave} disabled={saving} className="text-xs h-8">
+            <Button
+              onClick={handleSave}
+              disabled={saving}
+              className="text-xs h-8"
+            >
               {saving ? "保存中..." : "保存"}
             </Button>
           </DialogFooter>
@@ -646,14 +660,14 @@ export function ArchiveTypeListPage() {
             <DialogTitle>确认删除</DialogTitle>
           </DialogHeader>
           <div className="py-4">
-            <p className="text-sm text-slate-600 dark:text-slate-300">
+            <p className="text-sm">
               确定要删除档案类型 "
-              <span className="font-medium text-slate-900 dark:text-slate-100">
+              <span className="font-medium">
                 {deletingType?.type_name}
               </span>
               " 吗？
             </p>
-            <p className="text-xs text-slate-400 mt-2">
+            <p className="text-xs text-muted-foreground mt-2">
               删除后该类型将无法使用，但不会影响已使用该类型的档案数据。
             </p>
           </div>
@@ -676,6 +690,6 @@ export function ArchiveTypeListPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </DataListPage>
   )
 }

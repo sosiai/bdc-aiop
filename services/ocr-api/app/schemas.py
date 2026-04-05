@@ -334,3 +334,63 @@ class BatchConflictResolveRequest(BaseModel):
 
     conflicts: list[ConflictResolveRequest]
 
+
+# ===== 统计相关 Schemas =====
+
+
+class QueueBacklogItem(BaseModel):
+    """队列积压情况"""
+
+    high: int = 0  # 高优先级队列
+    normal: int = 0  # 普通优先级队列
+    low: int = 0  # 低优先级队列
+
+
+class StatisticsOverviewResponse(BaseModel):
+    """统计概览响应"""
+
+    today_processed: int = 0  # 今日处理量
+    today_total: int = 0  # 今日总任务数
+    today_success_rate: float = 0.0  # 今日识别成功率
+    avg_processing_time_ms: float = 0.0  # 平均处理时间(ms)
+    pending_tasks: int = 0  # 待处理任务数
+    processing_tasks: int = 0  # 处理中任务数
+    completed_tasks: int = 0  # 已完成任务数
+    failed_tasks: int = 0  # 失败任务数
+    queue_backlog: QueueBacklogItem = Field(default_factory=QueueBacklogItem)  # 队列积压
+
+
+class TaskTrendItem(BaseModel):
+    """每日任务趋势"""
+
+    date: str  # 日期 (YYYY-MM-DD)
+    created_count: int  # 新建任务数
+    completed_count: int  # 完成任务数
+    success_count: int  # 成功任务数
+    failed_count: int  # 失败任务数
+    success_rate: float  # 成功率
+
+
+class TaskTrendResponse(BaseModel):
+    """任务趋势响应"""
+
+    success: bool = True
+    data: list[TaskTrendItem]
+
+
+class ArchiveTypeStatsItem(BaseModel):
+    """档案类型统计"""
+
+    archive_type: str  # 档案类型
+    total_count: int  # 总处理数
+    success_count: int  # 成功数
+    failed_count: int  # 失败数
+    success_rate: float  # 成功率
+
+
+class ArchiveTypeStatsResponse(BaseModel):
+    """档案类型统计响应"""
+
+    success: bool = True
+    data: list[ArchiveTypeStatsItem]
+

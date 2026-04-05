@@ -471,12 +471,17 @@ export function TemplateValidationPage() {
                         <span className="text-slate-600 dark:text-slate-300">
                           {currentStep}
                         </span>
-                        <span className="font-bold text-blue-600">{progress}%</span>
+                        <span className="font-bold text-blue-600">
+                          {progress}%
+                        </span>
                       </div>
                       <Progress value={progress} className="h-2" />
                       {estimatedTime !== undefined && estimatedTime > 0 && (
                         <p className="text-xs text-slate-500 dark:text-slate-400">
-                          预计剩余时间：{estimatedTime < 60 ? `${estimatedTime}秒` : `${Math.floor(estimatedTime / 60)}分${estimatedTime % 60 > 0 ? estimatedTime % 60 + '秒' : ''}`}
+                          预计剩余时间：
+                          {estimatedTime < 60
+                            ? `${estimatedTime}秒`
+                            : `${Math.floor(estimatedTime / 60)}分${estimatedTime % 60 > 0 ? `${estimatedTime % 60}秒` : ""}`}
                         </p>
                       )}
                     </div>

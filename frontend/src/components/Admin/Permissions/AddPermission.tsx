@@ -5,10 +5,7 @@ import { useState } from "react"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 
-import {
-  Rbac权限模块Service,
-  type PermissionCreate,
-} from "@/client"
+import { type PermissionCreate, Rbac权限模块Service } from "@/client"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -124,7 +121,11 @@ const AddPermission = () => {
                       权限名称 <span className="text-destructive">*</span>
                     </FormLabel>
                     <FormControl>
-                      <Input placeholder="如: 提交OCR任务" {...field} required />
+                      <Input
+                        placeholder="如: 提交OCR任务"
+                        {...field}
+                        required
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -140,7 +141,11 @@ const AddPermission = () => {
                       资源类型 <span className="text-destructive">*</span>
                     </FormLabel>
                     <FormControl>
-                      <Input placeholder="如: ocr、template" {...field} required />
+                      <Input
+                        placeholder="如: ocr、template"
+                        {...field}
+                        required
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -156,7 +161,11 @@ const AddPermission = () => {
                       操作 <span className="text-destructive">*</span>
                     </FormLabel>
                     <FormControl>
-                      <Input placeholder="如: create、read、update、delete" {...field} required />
+                      <Input
+                        placeholder="如: create、read、update、delete"
+                        {...field}
+                        required
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>

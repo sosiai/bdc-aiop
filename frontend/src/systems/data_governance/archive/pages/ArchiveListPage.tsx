@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import { DataListPage } from "@/components/DataListPage/DataListPage"
 import { Input } from "@/components/ui/input"
 import {
   Select,
@@ -25,25 +26,23 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { archiveApi } from "@/systems/data_governance/template/api"
-import { useSystemData } from "@/systems/data_governance/template/hooks/useSystemData"
 import type {
   ArchiveBatchResponse,
   ArchiveResponse,
   PaginatedArchiveResponse,
 } from "@/systems/data_governance/template/api/types"
+import { useSystemData } from "@/systems/data_governance/template/hooks/useSystemData"
 
 /** 文件状态配置 */
 const FILE_STATUS_CONFIG: Record<string, { label: string; className: string }> =
   {
     ready: {
       label: "已处理",
-      className:
-        "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
+      className: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
     },
     pending: {
       label: "待处理",
-      className:
-        "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400",
+      className: "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400",
     },
     failed: {
       label: "处理失败",
@@ -51,8 +50,7 @@ const FILE_STATUS_CONFIG: Record<string, { label: string; className: string }> =
     },
     none: {
       label: "无文件",
-      className:
-        "bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-400",
+      className: "bg-muted text-muted-foreground",
     },
   }
 
@@ -131,94 +129,80 @@ export function ArchiveListPage() {
     setKeyword("")
   }
 
-  return (
-    <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-900">
-      {/* 页面标题 */}
-      <header className="h-12 bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 flex items-center justify-between sticky top-0 z-20 shadow-sm">
-        <div className="flex items-center gap-2 text-sm">
-          <span className="text-slate-400 dark:text-slate-500 font-bold">
-            业务治理
-          </span>
-          <span className="text-slate-300 dark:text-slate-600">/</span>
-          <span className="text-slate-900 dark:text-slate-100 font-black">
-            档案管理
-          </span>
-        </div>
-      </header>
+  // 筛选区
+  const filters = (
+    <div className="flex items-center gap-2">
+      <Select
+        value={selectedBatchId || "all"}
+        onValueChange={(v) => setSelectedBatchId(v === "all" ? "" : v)}
+      >
+        <SelectTrigger className="w-[180px] text-xs h-7">
+          <SelectValue placeholder="档案批次..." />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">全部批次</SelectItem>
+          {batches.map((b) => (
+            <SelectItem key={b.id} value={String(b.id)}>
+              {b.batch_name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
 
-      {/* 筛选区域 */}
-      <div className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 py-[15px]">
-        <div className="flex items-center gap-2">
-          <Select
-            value={selectedBatchId || "all"}
-            onValueChange={(v) => setSelectedBatchId(v === "all" ? "" : v)}
-          >
-            <SelectTrigger className="w-[180px] text-xs h-7">
-              <SelectValue placeholder="档案批次..." />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">全部批次</SelectItem>
-              {batches.map((b) => (
-                <SelectItem key={b.id} value={String(b.id)}>
-                  {b.batch_name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+      <Select
+        value={selectedArchiveType || "all"}
+        onValueChange={(v) => setSelectedArchiveType(v === "all" ? "" : v)}
+      >
+        <SelectTrigger className="w-[160px] text-xs h-7">
+          <SelectValue placeholder="档案类别..." />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">全部类型</SelectItem>
+          {archiveTypes.map((t) => (
+            <SelectItem key={t} value={t}>
+              {t}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
 
-          <Select
-            value={selectedArchiveType || "all"}
-            onValueChange={(v) => setSelectedArchiveType(v === "all" ? "" : v)}
-          >
-            <SelectTrigger className="w-[160px] text-xs h-7">
-              <SelectValue placeholder="档案类别..." />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">全部类型</SelectItem>
-              {archiveTypes.map((t) => (
-                <SelectItem key={t} value={t}>
-                  {t}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          <div className="relative flex-1 min-w-[180px] max-w-[240px]">
-            <Input
-              placeholder="搜索业务号..."
-              value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-              className="text-xs pl-8 h-7"
-            />
-          </div>
-
-          <Button
-            size="sm"
-            variant="default"
-            onClick={() => loadArchives(1)}
-            className="text-xs h-7"
-          >
-            查询
-          </Button>
-          {(selectedBatchId || selectedArchiveType || keyword) && (
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={handleReset}
-              className="text-xs h-7 px-2"
-            >
-              重置
-            </Button>
-          )}
-        </div>
+      <div className="relative flex-1 min-w-[180px] max-w-[240px]">
+        <Input
+          placeholder="搜索业务号..."
+          value={keyword}
+          onChange={(e) => setKeyword(e.target.value)}
+          className="text-xs pl-8 h-7"
+        />
       </div>
 
-      {/* 主内容区 */}
-      <div className="flex-1 p-[15px] overflow-auto">
+      <Button
+        size="sm"
+        variant="default"
+        onClick={() => loadArchives(1)}
+        className="text-xs h-7"
+      >
+        查询
+      </Button>
+      {(selectedBatchId || selectedArchiveType || keyword) && (
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={handleReset}
+          className="text-xs h-7 px-2"
+        >
+          重置
+        </Button>
+      )}
+    </div>
+  )
+
+  return (
+    <DataListPage title="档案管理" filters={filters}>
+      <div className="p-[15px]">
         <Card className="overflow-hidden">
           <Table>
             <TableHeader>
-              <TableRow className="bg-slate-50 dark:bg-slate-700/50">
+              <TableRow className="bg-muted/50">
                 <TableHead className="p-3 text-xs font-bold">业务号</TableHead>
                 <TableHead className="p-3 text-xs font-bold">
                   档案类型
@@ -238,7 +222,7 @@ export function ArchiveListPage() {
                 <TableRow>
                   <TableCell
                     colSpan={6}
-                    className="text-center p-8 text-slate-500"
+                    className="text-center p-8 text-muted-foreground"
                   >
                     加载中...
                   </TableCell>
@@ -247,7 +231,7 @@ export function ArchiveListPage() {
                 <TableRow>
                   <TableCell
                     colSpan={6}
-                    className="text-center p-8 text-slate-500"
+                    className="text-center p-8 text-muted-foreground"
                   >
                     暂无档案数据
                   </TableCell>
@@ -261,20 +245,20 @@ export function ArchiveListPage() {
                   return (
                     <TableRow
                       key={archive.id}
-                      className="hover:bg-slate-50 dark:hover:bg-slate-700/50 cursor-pointer"
+                      className="hover:bg-muted/50 cursor-pointer"
                     >
                       <TableCell className="p-3">
-                        <span className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                        <span className="text-sm font-medium">
                           {archive.business_id}
                         </span>
                       </TableCell>
-                      <TableCell className="p-3 text-xs text-slate-600 dark:text-slate-300">
+                      <TableCell className="p-3 text-xs text-muted-foreground">
                         {archive.archive_type || "-"}
                       </TableCell>
-                      <TableCell className="p-3 text-xs text-slate-600 dark:text-slate-300">
+                      <TableCell className="p-3 text-xs text-muted-foreground">
                         {batch?.batch_name ?? "-"}
                       </TableCell>
-                      <TableCell className="p-3 text-xs text-slate-600 dark:text-slate-300">
+                      <TableCell className="p-3 text-xs text-muted-foreground">
                         {archive.page_count}页
                       </TableCell>
                       <TableCell className="p-3">
@@ -285,7 +269,7 @@ export function ArchiveListPage() {
                           {statusConfig.label}
                         </Badge>
                       </TableCell>
-                      <TableCell className="p-3 text-xs text-slate-400">
+                      <TableCell className="p-3 text-xs text-muted-foreground">
                         {archive.updated_at
                           ? new Date(archive.updated_at).toLocaleDateString()
                           : "-"}
@@ -309,7 +293,7 @@ export function ArchiveListPage() {
             >
               上一页
             </Button>
-            <span className="text-sm text-slate-600 dark:text-slate-300">
+            <span className="text-sm text-muted-foreground">
               第 {page} / {totalPages} 页，共 {total} 条
             </span>
             <Button
@@ -323,6 +307,6 @@ export function ArchiveListPage() {
           </div>
         )}
       </div>
-    </div>
+    </DataListPage>
   )
 }

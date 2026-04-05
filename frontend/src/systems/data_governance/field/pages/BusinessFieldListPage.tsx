@@ -4,11 +4,13 @@
  * @module systems/data_governance/field/pages/BusinessFieldListPage
  */
 
+import { Pencil, Plus, Search, Trash2 } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
   DialogContent,
@@ -16,9 +18,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { DataListPage } from "@/components/DataListPage/DataListPage"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Checkbox } from "@/components/ui/checkbox"
 import {
   Select,
   SelectContent,
@@ -26,7 +28,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Textarea } from "@/components/ui/textarea"
 import {
   Table,
   TableBody,
@@ -35,8 +36,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { Textarea } from "@/components/ui/textarea"
 import { systemApi } from "../../template/api/system-client"
-import { Pencil, Plus, Search, Trash2 } from "lucide-react"
 
 /** 字段类型选项 */
 const FIELD_TYPE_OPTIONS = [
@@ -48,28 +49,29 @@ const FIELD_TYPE_OPTIONS = [
 ]
 
 /** 字段类型徽章映射 */
-const FIELD_TYPE_CONFIG: Record<string, { label: string; className: string }> = {
-  text: {
-    label: "文本",
-    className: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
-  },
-  number: {
-    label: "数字",
-    className: "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400",
-  },
-  date: {
-    label: "日期",
-    className: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400",
-  },
-  enum: {
-    label: "枚举",
-    className: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
-  },
-  boolean: {
-    label: "布尔",
-    className: "bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300",
-  },
-}
+const FIELD_TYPE_CONFIG: Record<string, { label: string; className: string }> =
+  {
+    text: {
+      label: "文本",
+      className: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
+    },
+    number: {
+      label: "数字",
+      className: "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400",
+    },
+    date: {
+      label: "日期",
+      className: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400",
+    },
+    enum: {
+      label: "枚举",
+      className: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
+    },
+    boolean: {
+      label: "布尔",
+      className: "bg-muted text-muted-foreground",
+    },
+  }
 
 interface BusinessFieldItem {
   id: number
@@ -131,13 +133,17 @@ export function BusinessFieldListPage() {
 
   // 新建/编辑对话框
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [editingField, setEditingField] = useState<BusinessFieldItem | null>(null)
+  const [editingField, setEditingField] = useState<BusinessFieldItem | null>(
+    null,
+  )
   const [formData, setFormData] = useState<FieldFormData>(initialFormData)
   const [saving, setSaving] = useState(false)
 
   // 删除确认对话框
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
-  const [deletingField, setDeletingField] = useState<BusinessFieldItem | null>(null)
+  const [deletingField, setDeletingField] = useState<BusinessFieldItem | null>(
+    null,
+  )
   const [deleting, setDeleting] = useState(false)
 
   // 加载字段列表
@@ -227,12 +233,17 @@ export function BusinessFieldListPage() {
         validation_rule: formData.validation_rule || null,
         example_value: formData.example_value || null,
         is_enum: formData.is_enum,
-        enum_values: formData.is_enum && formData.enum_values
-          ? formData.enum_values.split("\n").map((v) => v.trim()).filter(Boolean).reduce<Record<string, unknown>>((acc, v, i) => {
-              acc[v] = i
-              return acc
-            }, {})
-          : null,
+        enum_values:
+          formData.is_enum && formData.enum_values
+            ? formData.enum_values
+                .split("\n")
+                .map((v) => v.trim())
+                .filter(Boolean)
+                .reduce<Record<string, unknown>>((acc, v, i) => {
+                  acc[v] = i
+                  return acc
+                }, {})
+            : null,
         enum_description: formData.is_enum ? formData.enum_description : null,
         is_public: formData.is_public,
         sort_order: formData.sort_order,
@@ -281,77 +292,67 @@ export function BusinessFieldListPage() {
     }
   }
 
-  return (
-    <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-900">
-      {/* 页面标题 */}
-      <header className="h-12 bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 flex items-center justify-between sticky top-0 z-20 shadow-sm">
-        <div className="flex items-center gap-2 text-sm">
-          <span className="text-slate-400 dark:text-slate-500 font-bold">
-            业务治理
-          </span>
-          <span className="text-slate-300 dark:text-slate-600">/</span>
-          <span className="text-slate-900 dark:text-slate-100 font-black">
-            业务字段管理
-          </span>
-        </div>
-        <Button onClick={openCreateDialog} size="sm" variant="default">
-          <Plus className="h-4 w-4 mr-1" />
-          新建字段
-        </Button>
-      </header>
+  // 操作按钮
+  const actions = (
+    <Button onClick={openCreateDialog} size="sm" variant="default">
+      <Plus className="h-4 w-4 mr-1" />
+      新建字段
+    </Button>
+  )
 
-      {/* 筛选区域 */}
-      <div className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 py-[15px]">
-        <div className="flex items-center gap-2">
-          {/* 字段类型筛选 */}
-          <Select value={typeFilter} onValueChange={setTypeFilter}>
-            <SelectTrigger className="w-[140px] text-xs h-7">
-              <SelectValue placeholder="字段类型" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">全部类型</SelectItem>
-              {FIELD_TYPE_OPTIONS.map((opt) => (
-                <SelectItem key={opt.value} value={opt.value}>
-                  {opt.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+  // 筛选区
+  const filters = (
+    <div className="flex items-center gap-2">
+      {/* 字段类型筛选 */}
+      <Select value={typeFilter} onValueChange={setTypeFilter}>
+        <SelectTrigger className="w-[140px] text-xs h-7">
+          <SelectValue placeholder="字段类型" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">全部类型</SelectItem>
+          {FIELD_TYPE_OPTIONS.map((opt) => (
+            <SelectItem key={opt.value} value={opt.value}>
+              {opt.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
 
-          {/* 关键词搜索 */}
-          <div className="relative flex-1 max-w-[240px]">
-            <Search className="absolute left-2 top-1.5 h-3 w-3 text-slate-400" />
-            <Input
-              placeholder="搜索字段名称/编码..."
-              value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-              className="pl-7 text-xs h-7"
-            />
-          </div>
-
-          {/* 重置按钮 */}
-          {(typeFilter !== "all" || keyword) && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setTypeFilter("all")
-                setKeyword("")
-              }}
-              className="text-xs h-7 px-2"
-            >
-              重置
-            </Button>
-          )}
-        </div>
+      {/* 关键词搜索 */}
+      <div className="relative flex-1 max-w-[240px]">
+        <Search className="absolute left-2 top-1.5 h-3 w-3 text-muted-foreground" />
+        <Input
+          placeholder="搜索字段名称/编码..."
+          value={keyword}
+          onChange={(e) => setKeyword(e.target.value)}
+          className="pl-7 text-xs h-7"
+        />
       </div>
 
-      {/* 主内容区 */}
-      <div className="flex-1 p-[15px] overflow-auto">
+      {/* 重置按钮 */}
+      {(typeFilter !== "all" || keyword) && (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            setTypeFilter("all")
+            setKeyword("")
+          }}
+          className="text-xs h-7 px-2"
+        >
+          重置
+        </Button>
+      )}
+    </div>
+  )
+
+  return (
+    <DataListPage title="业务字段管理" actions={actions} filters={filters}>
+      <div className="p-[15px]">
         <Card className="overflow-hidden">
           <Table>
             <TableHeader>
-              <TableRow className="bg-slate-50 dark:bg-slate-700/50">
+              <TableRow className="bg-muted/50">
                 <TableHead className="w-[150px] p-3 text-xs font-bold">
                   字段编码
                 </TableHead>
@@ -371,60 +372,73 @@ export function BusinessFieldListPage() {
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center p-8 text-slate-500">
+                  <TableCell
+                    colSpan={8}
+                    className="text-center p-8 text-muted-foreground"
+                  >
                     加载中...
                   </TableCell>
                 </TableRow>
               ) : filteredFields.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center p-8 text-slate-500">
+                  <TableCell
+                    colSpan={8}
+                    className="text-center p-8 text-muted-foreground"
+                  >
                     {keyword || typeFilter !== "all"
                       ? "没有找到匹配的字段"
-                      : "暂无字段，点击\"新建字段\"创建第一个业务字段"}
+                      : '暂无字段，点击"新建字段"创建第一个业务字段'}
                   </TableCell>
                 </TableRow>
               ) : (
                 filteredFields.map((field) => {
                   const typeConfig =
-                    FIELD_TYPE_CONFIG[field.field_type] || FIELD_TYPE_CONFIG.text
+                    FIELD_TYPE_CONFIG[field.field_type] ||
+                    FIELD_TYPE_CONFIG.text
                   return (
-                    <TableRow key={field.id} className="hover:bg-slate-50 dark:hover:bg-slate-700/50">
+                    <TableRow
+                      key={field.id}
+                      className="hover:bg-muted/50"
+                    >
                       <TableCell className="p-3">
-                        <span className="text-sm font-mono text-slate-700 dark:text-slate-200">
+                        <span className="text-sm font-mono">
                           {field.field_code}
                         </span>
                       </TableCell>
                       <TableCell className="p-3">
-                        <span className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                        <span className="text-sm font-medium">
                           {field.field_name}
                         </span>
                         {field.description && (
-                          <p className="text-xs text-slate-400 mt-0.5 truncate max-w-[200px]">
+                          <p className="text-xs text-muted-foreground mt-0.5 truncate max-w-[200px]">
                             {field.description}
                           </p>
                         )}
                       </TableCell>
                       <TableCell className="p-3">
-                        <Badge className={typeConfig.className} variant="secondary">
+                        <Badge
+                          className={typeConfig.className}
+                          variant="secondary"
+                        >
                           {typeConfig.label}
                         </Badge>
                       </TableCell>
-                      <TableCell className="p-3 text-xs text-slate-600 dark:text-slate-300">
+                      <TableCell className="p-3 text-xs text-muted-foreground">
                         {field.field_category || "-"}
                       </TableCell>
-                      <TableCell className="p-3 text-xs text-slate-600 dark:text-slate-300">
+                      <TableCell className="p-3 text-xs text-muted-foreground">
                         {field.is_enum && field.enum_values ? (
-                          <span className="text-green-600">
+                          <span className="text-green-600 dark:text-green-400">
                             {Object.keys(field.enum_values).length} 个值
                           </span>
                         ) : (
                           "-"
                         )}
                       </TableCell>
-                      <TableCell className="p-3 text-xs text-slate-600 dark:text-slate-300">
+                      <TableCell className="p-3 text-xs text-muted-foreground">
                         {field.is_public ? "是" : "否"}
                       </TableCell>
-                      <TableCell className="p-3 text-xs text-slate-600 dark:text-slate-300">
+                      <TableCell className="p-3 text-xs text-muted-foreground">
                         {field.sort_order}
                       </TableCell>
                       <TableCell className="p-3 text-right">
@@ -460,9 +474,7 @@ export function BusinessFieldListPage() {
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
-            <DialogTitle>
-              {editingField ? "编辑字段" : "新建字段"}
-            </DialogTitle>
+            <DialogTitle>{editingField ? "编辑字段" : "新建字段"}</DialogTitle>
           </DialogHeader>
 
           <div className="grid gap-4 py-4 max-h-[60vh] overflow-y-auto">
@@ -599,7 +611,7 @@ export function BusinessFieldListPage() {
                 onChange={(e) =>
                   setFormData({
                     ...formData,
-                    sort_order: parseInt(e.target.value) || 0,
+                    sort_order: parseInt(e.target.value, 10) || 0,
                   })
                 }
                 className="col-span-3 text-xs h-8"
@@ -656,7 +668,10 @@ export function BusinessFieldListPage() {
                   />
                 </div>
                 <div className="grid grid-cols-4 items-center gap-2">
-                  <Label htmlFor="enum_description" className="text-right text-xs">
+                  <Label
+                    htmlFor="enum_description"
+                    className="text-right text-xs"
+                  >
                     枚举说明
                   </Label>
                   <Input
@@ -677,10 +692,18 @@ export function BusinessFieldListPage() {
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={closeDialog} className="text-xs h-8">
+            <Button
+              variant="outline"
+              onClick={closeDialog}
+              className="text-xs h-8"
+            >
               取消
             </Button>
-            <Button onClick={handleSave} disabled={saving} className="text-xs h-8">
+            <Button
+              onClick={handleSave}
+              disabled={saving}
+              className="text-xs h-8"
+            >
               {saving ? "保存中..." : "保存"}
             </Button>
           </DialogFooter>
@@ -694,14 +717,14 @@ export function BusinessFieldListPage() {
             <DialogTitle>确认删除</DialogTitle>
           </DialogHeader>
           <div className="py-4">
-            <p className="text-sm text-slate-600 dark:text-slate-300">
+            <p className="text-sm">
               确定要删除字段 "
-              <span className="font-medium text-slate-900 dark:text-slate-100">
+              <span className="font-medium">
                 {deletingField?.field_name}
               </span>
               " 吗？
             </p>
-            <p className="text-xs text-slate-400 mt-2">
+            <p className="text-xs text-muted-foreground mt-2">
               删除后该字段将无法使用，但不会影响已使用该字段的历史数据。
             </p>
           </div>
@@ -724,6 +747,6 @@ export function BusinessFieldListPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </DataListPage>
   )
 }

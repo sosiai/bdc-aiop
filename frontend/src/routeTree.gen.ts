@@ -21,6 +21,7 @@ import { Route as LayoutAdminRouteImport } from './routes/_layout/admin'
 import { Route as LayoutAdminIndexRouteImport } from './routes/_layout/admin/index'
 import { Route as LayoutDataGovernanceTemplateValidationRouteImport } from './routes/_layout/data-governance/template-validation'
 import { Route as LayoutDataGovernanceTemplateRouteImport } from './routes/_layout/data-governance/template'
+import { Route as LayoutDataGovernanceStatisticsRouteImport } from './routes/_layout/data-governance/statistics'
 import { Route as LayoutDataGovernanceOcrRouteImport } from './routes/_layout/data-governance/ocr'
 import { Route as LayoutDataGovernanceBusinessFieldRouteImport } from './routes/_layout/data-governance/business-field'
 import { Route as LayoutDataGovernanceArchiveTypeRouteImport } from './routes/_layout/data-governance/archive-type'
@@ -28,6 +29,7 @@ import { Route as LayoutAdminRolesRouteImport } from './routes/_layout/admin/rol
 import { Route as LayoutAdminPermissionsRouteImport } from './routes/_layout/admin/permissions'
 import { Route as LayoutAdminMenusRouteImport } from './routes/_layout/admin/menus'
 import { Route as LayoutDataGovernanceTemplateIndexRouteImport } from './routes/_layout/data-governance/template/index'
+import { Route as LayoutDataGovernanceStatisticsIndexRouteImport } from './routes/_layout/data-governance/statistics/index'
 import { Route as LayoutDataGovernanceArchiveIndexRouteImport } from './routes/_layout/data-governance/archive/index'
 import { Route as LayoutDataGovernanceTemplateNewRouteImport } from './routes/_layout/data-governance/template/new'
 import { Route as LayoutDataGovernanceOcrTasksRouteImport } from './routes/_layout/data-governance/ocr/tasks'
@@ -97,6 +99,12 @@ const LayoutDataGovernanceTemplateRoute =
     path: '/data-governance/template',
     getParentRoute: () => LayoutRoute,
   } as any)
+const LayoutDataGovernanceStatisticsRoute =
+  LayoutDataGovernanceStatisticsRouteImport.update({
+    id: '/data-governance/statistics',
+    path: '/data-governance/statistics',
+    getParentRoute: () => LayoutRoute,
+  } as any)
 const LayoutDataGovernanceOcrRoute = LayoutDataGovernanceOcrRouteImport.update({
   id: '/data-governance/ocr',
   path: '/data-governance/ocr',
@@ -134,6 +142,12 @@ const LayoutDataGovernanceTemplateIndexRoute =
     id: '/',
     path: '/',
     getParentRoute: () => LayoutDataGovernanceTemplateRoute,
+  } as any)
+const LayoutDataGovernanceStatisticsIndexRoute =
+  LayoutDataGovernanceStatisticsIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => LayoutDataGovernanceStatisticsRoute,
   } as any)
 const LayoutDataGovernanceArchiveIndexRoute =
   LayoutDataGovernanceArchiveIndexRouteImport.update({
@@ -193,12 +207,14 @@ export interface FileRoutesByFullPath {
   '/data-governance/archive-type': typeof LayoutDataGovernanceArchiveTypeRoute
   '/data-governance/business-field': typeof LayoutDataGovernanceBusinessFieldRoute
   '/data-governance/ocr': typeof LayoutDataGovernanceOcrRouteWithChildren
+  '/data-governance/statistics': typeof LayoutDataGovernanceStatisticsRouteWithChildren
   '/data-governance/template': typeof LayoutDataGovernanceTemplateRouteWithChildren
   '/data-governance/template-validation': typeof LayoutDataGovernanceTemplateValidationRoute
   '/admin/': typeof LayoutAdminIndexRoute
   '/data-governance/ocr/tasks': typeof LayoutDataGovernanceOcrTasksRouteWithChildren
   '/data-governance/template/new': typeof LayoutDataGovernanceTemplateNewRoute
   '/data-governance/archive/': typeof LayoutDataGovernanceArchiveIndexRoute
+  '/data-governance/statistics/': typeof LayoutDataGovernanceStatisticsIndexRoute
   '/data-governance/template/': typeof LayoutDataGovernanceTemplateIndexRoute
   '/data-governance/ocr/tasks/$taskId': typeof LayoutDataGovernanceOcrTasksTaskIdRoute
   '/data-governance/ocr/tasks/new': typeof LayoutDataGovernanceOcrTasksNewRoute
@@ -223,6 +239,7 @@ export interface FileRoutesByTo {
   '/admin': typeof LayoutAdminIndexRoute
   '/data-governance/template/new': typeof LayoutDataGovernanceTemplateNewRoute
   '/data-governance/archive': typeof LayoutDataGovernanceArchiveIndexRoute
+  '/data-governance/statistics': typeof LayoutDataGovernanceStatisticsIndexRoute
   '/data-governance/template': typeof LayoutDataGovernanceTemplateIndexRoute
   '/data-governance/ocr/tasks/$taskId': typeof LayoutDataGovernanceOcrTasksTaskIdRoute
   '/data-governance/ocr/tasks/new': typeof LayoutDataGovernanceOcrTasksNewRoute
@@ -246,12 +263,14 @@ export interface FileRoutesById {
   '/_layout/data-governance/archive-type': typeof LayoutDataGovernanceArchiveTypeRoute
   '/_layout/data-governance/business-field': typeof LayoutDataGovernanceBusinessFieldRoute
   '/_layout/data-governance/ocr': typeof LayoutDataGovernanceOcrRouteWithChildren
+  '/_layout/data-governance/statistics': typeof LayoutDataGovernanceStatisticsRouteWithChildren
   '/_layout/data-governance/template': typeof LayoutDataGovernanceTemplateRouteWithChildren
   '/_layout/data-governance/template-validation': typeof LayoutDataGovernanceTemplateValidationRoute
   '/_layout/admin/': typeof LayoutAdminIndexRoute
   '/_layout/data-governance/ocr/tasks': typeof LayoutDataGovernanceOcrTasksRouteWithChildren
   '/_layout/data-governance/template/new': typeof LayoutDataGovernanceTemplateNewRoute
   '/_layout/data-governance/archive/': typeof LayoutDataGovernanceArchiveIndexRoute
+  '/_layout/data-governance/statistics/': typeof LayoutDataGovernanceStatisticsIndexRoute
   '/_layout/data-governance/template/': typeof LayoutDataGovernanceTemplateIndexRoute
   '/_layout/data-governance/ocr/tasks/$taskId': typeof LayoutDataGovernanceOcrTasksTaskIdRoute
   '/_layout/data-governance/ocr/tasks/new': typeof LayoutDataGovernanceOcrTasksNewRoute
@@ -275,12 +294,14 @@ export interface FileRouteTypes {
     | '/data-governance/archive-type'
     | '/data-governance/business-field'
     | '/data-governance/ocr'
+    | '/data-governance/statistics'
     | '/data-governance/template'
     | '/data-governance/template-validation'
     | '/admin/'
     | '/data-governance/ocr/tasks'
     | '/data-governance/template/new'
     | '/data-governance/archive/'
+    | '/data-governance/statistics/'
     | '/data-governance/template/'
     | '/data-governance/ocr/tasks/$taskId'
     | '/data-governance/ocr/tasks/new'
@@ -305,6 +326,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/data-governance/template/new'
     | '/data-governance/archive'
+    | '/data-governance/statistics'
     | '/data-governance/template'
     | '/data-governance/ocr/tasks/$taskId'
     | '/data-governance/ocr/tasks/new'
@@ -327,12 +349,14 @@ export interface FileRouteTypes {
     | '/_layout/data-governance/archive-type'
     | '/_layout/data-governance/business-field'
     | '/_layout/data-governance/ocr'
+    | '/_layout/data-governance/statistics'
     | '/_layout/data-governance/template'
     | '/_layout/data-governance/template-validation'
     | '/_layout/admin/'
     | '/_layout/data-governance/ocr/tasks'
     | '/_layout/data-governance/template/new'
     | '/_layout/data-governance/archive/'
+    | '/_layout/data-governance/statistics/'
     | '/_layout/data-governance/template/'
     | '/_layout/data-governance/ocr/tasks/$taskId'
     | '/_layout/data-governance/ocr/tasks/new'
@@ -434,6 +458,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutDataGovernanceTemplateRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/data-governance/statistics': {
+      id: '/_layout/data-governance/statistics'
+      path: '/data-governance/statistics'
+      fullPath: '/data-governance/statistics'
+      preLoaderRoute: typeof LayoutDataGovernanceStatisticsRouteImport
+      parentRoute: typeof LayoutRoute
+    }
     '/_layout/data-governance/ocr': {
       id: '/_layout/data-governance/ocr'
       path: '/data-governance/ocr'
@@ -482,6 +513,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/data-governance/template/'
       preLoaderRoute: typeof LayoutDataGovernanceTemplateIndexRouteImport
       parentRoute: typeof LayoutDataGovernanceTemplateRoute
+    }
+    '/_layout/data-governance/statistics/': {
+      id: '/_layout/data-governance/statistics/'
+      path: '/'
+      fullPath: '/data-governance/statistics/'
+      preLoaderRoute: typeof LayoutDataGovernanceStatisticsIndexRouteImport
+      parentRoute: typeof LayoutDataGovernanceStatisticsRoute
     }
     '/_layout/data-governance/archive/': {
       id: '/_layout/data-governance/archive/'
@@ -588,6 +626,21 @@ const LayoutDataGovernanceOcrRouteWithChildren =
     LayoutDataGovernanceOcrRouteChildren,
   )
 
+interface LayoutDataGovernanceStatisticsRouteChildren {
+  LayoutDataGovernanceStatisticsIndexRoute: typeof LayoutDataGovernanceStatisticsIndexRoute
+}
+
+const LayoutDataGovernanceStatisticsRouteChildren: LayoutDataGovernanceStatisticsRouteChildren =
+  {
+    LayoutDataGovernanceStatisticsIndexRoute:
+      LayoutDataGovernanceStatisticsIndexRoute,
+  }
+
+const LayoutDataGovernanceStatisticsRouteWithChildren =
+  LayoutDataGovernanceStatisticsRoute._addFileChildren(
+    LayoutDataGovernanceStatisticsRouteChildren,
+  )
+
 interface LayoutDataGovernanceTemplateRouteChildren {
   LayoutDataGovernanceTemplateNewRoute: typeof LayoutDataGovernanceTemplateNewRoute
   LayoutDataGovernanceTemplateIndexRoute: typeof LayoutDataGovernanceTemplateIndexRoute
@@ -616,6 +669,7 @@ interface LayoutRouteChildren {
   LayoutDataGovernanceArchiveTypeRoute: typeof LayoutDataGovernanceArchiveTypeRoute
   LayoutDataGovernanceBusinessFieldRoute: typeof LayoutDataGovernanceBusinessFieldRoute
   LayoutDataGovernanceOcrRoute: typeof LayoutDataGovernanceOcrRouteWithChildren
+  LayoutDataGovernanceStatisticsRoute: typeof LayoutDataGovernanceStatisticsRouteWithChildren
   LayoutDataGovernanceTemplateRoute: typeof LayoutDataGovernanceTemplateRouteWithChildren
   LayoutDataGovernanceTemplateValidationRoute: typeof LayoutDataGovernanceTemplateValidationRoute
   LayoutDataGovernanceArchiveIndexRoute: typeof LayoutDataGovernanceArchiveIndexRoute
@@ -630,6 +684,8 @@ const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutDataGovernanceBusinessFieldRoute:
     LayoutDataGovernanceBusinessFieldRoute,
   LayoutDataGovernanceOcrRoute: LayoutDataGovernanceOcrRouteWithChildren,
+  LayoutDataGovernanceStatisticsRoute:
+    LayoutDataGovernanceStatisticsRouteWithChildren,
   LayoutDataGovernanceTemplateRoute:
     LayoutDataGovernanceTemplateRouteWithChildren,
   LayoutDataGovernanceTemplateValidationRoute:

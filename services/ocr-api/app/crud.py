@@ -831,3 +831,246 @@ async def batch_resolve_conflicts(
                 resolved.append(conflict)
 
     return resolved
+
+
+# ===== 统计查询 =====
+
+
+async def get_statistics_overview(
+    session: AsyncSession,
+    division_ids: list[int] | None = None,
+) -> dict:
+    """
+    获取统计概览
+
+    Args:
+        session: 数据库会话
+        division_ids: 按区县ID列表筛选（数据访问隔离）
+
+    Returns:
+        统计概览字典
+    """
+    from datetime import date
+    today = date.today()
+    today_start = datetime.combine(today, datetime.min.time())
+    today_end = datetime.combine(today, datetime.max.time())
+
+    # 基础查询条件
+    def apply_division_filter(query):
+        if division_ids is not None and len(division_ids) > 0:
+            return query.where(OcrTask.division_id.in_(division_ids))
+        return query
+
+    # 1. 今日处理量（子任务维度）
+    subtask_query = model_select(OcrSubtask).where(
+        OcrSubtask.completed_at >= today_start,
+        OcrSubtask.completed_at <= today_end,
+        OcrSubtask.status == SubtaskStatus.COMPLETED,
+    )
+    if division_ids is not None and len(division_ids) > 0:
+        subtask_query = subtask_query.where(OcrSubtask.division_id.in_(division_ids))
+    today_result = await session.execute(select(func.count()).select_from(subtask_query.subquery()))
+    today_processed = today_result.scalar() or 0
+
+    # 2. 今日总子任务数
+    today_total_query = model_select(OcrSubtask).where(
+        OcrSubtask.created_at >= today_start,
+        OcrSubtask.created_at <= today_end,
+    )
+    if division_ids is not None and len(division_ids) > 0:
+        today_total_query = today_total_query.where(OcrSubtask.division_id.in_(division_ids))
+    today_total_result = await session.execute(select(func.count()).select_from(today_total_query.subquery()))
+    today_total = today_total_result.scalar() or 0
+
+    # 3. 今日识别成功率
+    today_success_rate = (today_processed / today_total * 100) if today_total > 0 else 0.0
+
+    # 4. 平均处理时间
+    avg_time_query = model_select(func.avg(OcrSubtask.processing_time_ms)).where(
+        OcrSubtask.processing_time_ms.isnot(None),
+        OcrSubtask.status == SubtaskStatus.COMPLETED,
+    )
+    if division_ids is not None and len(division_ids) > 0:
+        avg_time_query = avg_time_query.where(OcrSubtask.division_id.in_(division_ids))
+    avg_time_result = await session.execute(avg_time_query)
+    avg_time = avg_time_result.scalar() or 0.0
+
+    # 5. 任务状态统计（主任务维度）
+    task_query = model_select(OcrTask).where(OcrTask.is_deleted == False)
+    if division_ids is not None and len(division_ids) > 0:
+        task_query = task_query.where(OcrTask.division_id.in_(division_ids))
+
+    pending_query = task_query.where(OcrTask.status == TaskStatus.PENDING)
+    pending_result = await session.execute(select(func.count()).select_from(pending_query.subquery()))
+    pending_tasks = pending_result.scalar() or 0
+
+    processing_query = task_query.where(OcrTask.status == TaskStatus.PROCESSING)
+    processing_result = await session.execute(select(func.count()).select_from(processing_query.subquery()))
+    processing_tasks = processing_result.scalar() or 0
+
+    completed_query = task_query.where(OcrTask.status == TaskStatus.COMPLETED)
+    completed_result = await session.execute(select(func.count()).select_from(completed_query.subquery()))
+    completed_tasks = completed_result.scalar() or 0
+
+    failed_query = task_query.where(OcrTask.status == TaskStatus.FAILED)
+    failed_result = await session.execute(select(func.count()).select_from(failed_query.subquery()))
+    failed_tasks = failed_result.scalar() or 0
+
+    return {
+        "today_processed": today_processed,
+        "today_total": today_total,
+        "today_success_rate": round(today_success_rate, 2),
+        "avg_processing_time_ms": round(avg_time, 2) if avg_time else 0.0,
+        "pending_tasks": pending_tasks,
+        "processing_tasks": processing_tasks,
+        "completed_tasks": completed_tasks,
+        "failed_tasks": failed_tasks,
+        "queue_backlog": {"high": 0, "normal": 0, "low": 0},  # TODO: 从 RabbitMQ 获取
+    }
+
+
+async def get_task_trend(
+    session: AsyncSession,
+    days: int = 7,
+    division_ids: list[int] | None = None,
+) -> list[dict]:
+    """
+    获取任务趋势（近N天）
+
+    Args:
+        session: 数据库会话
+        days: 天数
+        division_ids: 按区县ID列表筛选（数据访问隔离）
+
+    Returns:
+        每日趋势列表
+    """
+    from datetime import date, timedelta
+
+    trend_data = []
+    today = date.today()
+
+    for i in range(days - 1, -1, -1):
+        target_date = today - timedelta(days=i)
+        day_start = datetime.combine(target_date, datetime.min.time())
+        day_end = datetime.combine(target_date, datetime.max.time())
+
+        # 新建任务数
+        created_query = select(func.count(OcrTask.id)).where(
+            OcrTask.created_at >= day_start,
+            OcrTask.created_at <= day_end,
+        )
+        if division_ids is not None and len(division_ids) > 0:
+            created_query = created_query.where(OcrTask.division_id.in_(division_ids))
+        created_result = await session.execute(created_query)
+        created_count = created_result.scalar() or 0
+
+        # 完成任务数
+        completed_query = select(func.count(OcrSubtask.id)).where(
+            OcrSubtask.completed_at >= day_start,
+            OcrSubtask.completed_at <= day_end,
+            OcrSubtask.status == SubtaskStatus.COMPLETED,
+        )
+        if division_ids is not None and len(division_ids) > 0:
+            completed_query = completed_query.where(OcrSubtask.division_id.in_(division_ids))
+        completed_result = await session.execute(completed_query)
+        completed_count = completed_result.scalar() or 0
+
+        # 成功任务数
+        success_query = select(func.count(OcrSubtask.id)).where(
+            OcrSubtask.completed_at >= day_start,
+            OcrSubtask.completed_at <= day_end,
+            OcrSubtask.status == SubtaskStatus.COMPLETED,
+        )
+        if division_ids is not None and len(division_ids) > 0:
+            success_query = success_query.where(OcrSubtask.division_id.in_(division_ids))
+        success_result = await session.execute(success_query)
+        success_count = success_result.scalar() or 0
+
+        # 失败任务数
+        failed_query = select(func.count(OcrSubtask.id)).where(
+            OcrSubtask.completed_at >= day_start,
+            OcrSubtask.completed_at <= day_end,
+            OcrSubtask.status == SubtaskStatus.FAILED,
+        )
+        if division_ids is not None and len(division_ids) > 0:
+            failed_query = failed_query.where(OcrSubtask.division_id.in_(division_ids))
+        failed_result = await session.execute(failed_query)
+        failed_count = failed_result.scalar() or 0
+
+        success_rate = (success_count / completed_count * 100) if completed_count > 0 else 0.0
+
+        trend_data.append({
+            "date": target_date.isoformat(),
+            "created_count": created_count,
+            "completed_count": completed_count,
+            "success_count": success_count,
+            "failed_count": failed_count,
+            "success_rate": round(success_rate, 2),
+        })
+
+    return trend_data
+
+
+async def get_archive_type_stats(
+    session: AsyncSession,
+    division_ids: list[int] | None = None,
+) -> list[dict]:
+    """
+    获取档案类型统计
+
+    Args:
+        session: 数据库会话
+        division_ids: 按区县ID列表筛选（数据访问隔离）
+
+    Returns:
+        各档案类型统计列表
+    """
+    # 获取所有档案类型的统计
+    query = select(
+        OcrSubtask.archive_type,
+        func.count(OcrSubtask.id).label("total_count"),
+    ).group_by(OcrSubtask.archive_type)
+
+    if division_ids is not None and len(division_ids) > 0:
+        query = query.where(OcrSubtask.division_id.in_(division_ids))
+
+    result = await session.execute(query)
+    rows = result.all()
+
+    stats_data = []
+    for row in rows:
+        archive_type = row.archive_type or "UNKNOWN"
+
+        # 成功数
+        success_query = select(func.count(OcrSubtask.id)).where(
+            OcrSubtask.archive_type == archive_type,
+            OcrSubtask.status == SubtaskStatus.COMPLETED,
+        )
+        if division_ids is not None and len(division_ids) > 0:
+            success_query = success_query.where(OcrSubtask.division_id.in_(division_ids))
+        success_result = await session.execute(success_query)
+        success_count = success_result.scalar() or 0
+
+        # 失败数
+        failed_query = select(func.count(OcrSubtask.id)).where(
+            OcrSubtask.archive_type == archive_type,
+            OcrSubtask.status == SubtaskStatus.FAILED,
+        )
+        if division_ids is not None and len(division_ids) > 0:
+            failed_query = failed_query.where(OcrSubtask.division_id.in_(division_ids))
+        failed_result = await session.execute(failed_query)
+        failed_count = failed_result.scalar() or 0
+
+        total_count = row.total_count
+        success_rate = (success_count / total_count * 100) if total_count > 0 else 0.0
+
+        stats_data.append({
+            "archive_type": archive_type,
+            "total_count": total_count,
+            "success_count": success_count,
+            "failed_count": failed_count,
+            "success_rate": round(success_rate, 2),
+        })
+
+    return stats_data
