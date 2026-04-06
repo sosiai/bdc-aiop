@@ -5,6 +5,16 @@ import { ChevronRight } from "lucide-react"
 import { Footer } from "@/components/Common/Footer"
 import AppSidebar from "@/components/Sidebar/AppSidebar"
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -56,9 +66,41 @@ function Layout() {
   // Page title from child pages
   const [pageTitle, setPageTitle] = useState("")
 
+  // 区县切换确认对话框状态
+  const [pendingDivision, setPendingDivision] = useState<{
+    id: number | null
+    name: string
+  } | null>(null)
+
   useEffect(() => {
     loadDivisions(user?.id)
   }, [loadDivisions, user?.id])
+
+  // 处理区县切换
+  const handleDivisionChange = (value: string) => {
+    const newDivisionId = value === "all" ? null : Number(value)
+    const divisionName = value === "all" ? "全部区县" : divisions.find(d => d.id === newDivisionId)?.name || "未知区县"
+
+    // 如果切换到当前选中的区县，不需要确认
+    if (newDivisionId === selectedDivisionId) {
+      return
+    }
+
+    // 显示确认对话框
+    setPendingDivision({ id: newDivisionId, name: divisionName })
+  }
+
+  // 确认切换区县
+  const confirmDivisionChange = () => {
+    if (pendingDivision) {
+      setSelectedDivisionId(pendingDivision.id)
+      // 清除可能存在的缓存
+      localStorage.removeItem("template_cache")
+      localStorage.removeItem("task_cache")
+      // 刷新页面
+      window.location.reload()
+    }
+  }
 
   return (
     <PageTitleContext.Provider value={{ title: pageTitle, setTitle: setPageTitle }}>
@@ -91,9 +133,7 @@ function Layout() {
                       ? String(selectedDivisionId)
                       : "all"
                   }
-                  onValueChange={(v) =>
-                    setSelectedDivisionId(v === "all" ? null : Number(v))
-                  }
+                  onValueChange={handleDivisionChange}
                 >
                   <SelectTrigger className="w-40 text-xs h-8">
                     <SelectValue placeholder="选择区县" />
@@ -118,6 +158,22 @@ function Layout() {
           <Footer />
         </SidebarInset>
       </SidebarProvider>
+
+      {/* 区县切换确认对话框 */}
+      <AlertDialog open={pendingDivision !== null} onOpenChange={() => setPendingDivision(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>确认切换区县</AlertDialogTitle>
+            <AlertDialogDescription>
+              确定要切换到「{pendingDivision?.name}」吗？切换后页面将刷新，数据将按新区县过滤。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setPendingDivision(null)}>取消</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmDivisionChange}>确认切换</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </PageTitleContext.Provider>
   )
 }
