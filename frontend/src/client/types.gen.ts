@@ -89,6 +89,77 @@ export type app__platform__user__schemas__UserUpdate = {
 };
 
 /**
+ * 档案类型创建 Schema
+ */
+export type ArchiveTypeCreate = {
+    /**
+     * 类型编码
+     */
+    type_code: string;
+    /**
+     * 类型名称
+     */
+    type_name: string;
+    /**
+     * 分类
+     */
+    category?: (string | null);
+    /**
+     * 父级类型编码
+     */
+    parent_code?: (string | null);
+    /**
+     * 匹配关键字
+     */
+    match_keywords?: ({
+    [key: string]: unknown;
+} | null);
+    /**
+     * 匹配逻辑：any/all
+     */
+    match_logic?: string;
+    /**
+     * 档案类型优先级
+     */
+    priority?: number;
+    /**
+     * 排序号
+     */
+    sort_order?: number;
+    /**
+     * 是否全局共享
+     */
+    is_public?: boolean;
+    /**
+     * 所属区县
+     */
+    division_id?: (number | null);
+    /**
+     * 是否启用
+     */
+    is_active?: boolean;
+};
+
+/**
+ * 档案类型更新 Schema
+ */
+export type ArchiveTypeUpdate = {
+    type_code?: (string | null);
+    type_name?: (string | null);
+    category?: (string | null);
+    parent_code?: (string | null);
+    match_keywords?: ({
+    [key: string]: unknown;
+} | null);
+    match_logic?: (string | null);
+    priority?: (number | null);
+    sort_order?: (number | null);
+    is_public?: (boolean | null);
+    division_id?: (number | null);
+    is_active?: (boolean | null);
+};
+
+/**
  * 分配菜单请求
  */
 export type AssignMenusRequest = {
@@ -103,6 +174,16 @@ export type AssignPermissionsRequest = {
      * 权限ID列表
      */
     permission_ids: Array<(number)>;
+};
+
+/**
+ * 分配角色请求
+ */
+export type AssignRolesRequest = {
+    /**
+     * 角色ID列表
+     */
+    role_ids: Array<(number)>;
 };
 
 /**
@@ -136,6 +217,92 @@ export type Body_login_login_access_token = {
     scope?: string;
     client_id?: (string | null);
     client_secret?: (string | null);
+};
+
+/**
+ * 业务字段创建 Schema
+ */
+export type BusinessFieldCreate = {
+    /**
+     * 字段编码，唯一标识
+     */
+    field_code: string;
+    /**
+     * 字段名称，如 登记时间
+     */
+    field_name: string;
+    /**
+     * 字段类型：text/number/date/enum/boolean
+     */
+    field_type: string;
+    /**
+     * 字段分类
+     */
+    field_category?: (string | null);
+    /**
+     * 字段描述
+     */
+    description?: (string | null);
+    /**
+     * 验证规则正则
+     */
+    validation_rule?: (string | null);
+    /**
+     * 示例值
+     */
+    example_value?: (string | null);
+    /**
+     * 是否枚举类型
+     */
+    is_enum?: boolean;
+    /**
+     * 枚举值列表
+     */
+    enum_values?: ({
+    [key: string]: unknown;
+} | null);
+    /**
+     * 枚举值说明
+     */
+    enum_description?: (string | null);
+    /**
+     * 是否全局共享
+     */
+    is_public?: boolean;
+    /**
+     * 所属区县（私有字段）
+     */
+    division_id?: (number | null);
+    /**
+     * 是否启用
+     */
+    is_active?: boolean;
+    /**
+     * 排序号
+     */
+    sort_order?: number;
+};
+
+/**
+ * 业务字段更新 Schema
+ */
+export type BusinessFieldUpdate = {
+    field_code?: (string | null);
+    field_name?: (string | null);
+    field_type?: (string | null);
+    field_category?: (string | null);
+    description?: (string | null);
+    validation_rule?: (string | null);
+    example_value?: (string | null);
+    is_enum?: (boolean | null);
+    enum_values?: ({
+    [key: string]: unknown;
+} | null);
+    enum_description?: (string | null);
+    is_public?: (boolean | null);
+    division_id?: (number | null);
+    is_active?: (boolean | null);
+    sort_order?: (number | null);
 };
 
 /**
@@ -459,6 +626,43 @@ export type PermissionUpdate = {
     description?: (string | null);
 };
 
+/**
+ * 用户公开信息（API 响应）
+ */
+export type PlatformUserPublic = {
+    /**
+     * 登录账号
+     */
+    username: string;
+    /**
+     * 真实姓名
+     */
+    real_name: string;
+    /**
+     * 邮箱
+     */
+    email?: (string | null);
+    /**
+     * 手机号
+     */
+    phone?: (string | null);
+    /**
+     * 头像URL
+     */
+    avatar_url?: (string | null);
+    /**
+     * 是否启用
+     */
+    is_active?: boolean;
+    /**
+     * 是否超级用户
+     */
+    is_superuser?: boolean;
+    id: number;
+    last_login_at?: (string | null);
+    created_at?: (string | null);
+};
+
 export type PrivateUserCreate = {
     email: string;
     password: string;
@@ -673,8 +877,16 @@ export type UserResponse = {
     created_at?: (string | null);
 };
 
+/**
+ * 用户角色响应
+ */
+export type UserRolesResponse = {
+    user_id: number;
+    roles: Array<RoleResponse>;
+};
+
 export type UsersPublic = {
-    data: Array<UserPublic>;
+    data: Array<unknown>;
     count: number;
 };
 
@@ -913,6 +1125,19 @@ export type Rbac权限模块GetUserPermissionsData = {
 
 export type Rbac权限模块GetUserPermissionsResponse = (UserPermissionsResponse);
 
+export type Rbac权限模块GetUserRolesData = {
+    userId: number;
+};
+
+export type Rbac权限模块GetUserRolesResponse = (UserRolesResponse);
+
+export type Rbac权限模块assignRolesData = {
+    requestBody: AssignRolesRequest;
+    userId: number;
+};
+
+export type Rbac权限模块assignRolesResponse = (UserRolesResponse);
+
 export type UsersReadUsersData = {
     limit?: number;
     skip?: number;
@@ -926,7 +1151,7 @@ export type UsersCreateUserData = {
 
 export type UsersCreateUserResponse = (UserPublic);
 
-export type UsersReadUserMeResponse = (UserPublic);
+export type UsersReadUserMeResponse = (PlatformUserPublic);
 
 export type UsersDeleteUserMeResponse = (Message);
 
@@ -962,6 +1187,107 @@ export type UtilsTestEmailData = {
 export type UtilsTestEmailResponse = (Message);
 
 export type UtilsHealthCheckResponse = (boolean);
+
+export type 数据治理主数据ListBusinessFieldsData = {
+    divisionId?: (number | null);
+    fieldCategory?: (string | null);
+    isActive?: boolean;
+    isPublic?: (boolean | null);
+};
+
+export type 数据治理主数据ListBusinessFieldsResponse = (Array<{
+    [key: string]: unknown;
+}>);
+
+export type 数据治理主数据CreateBusinessFieldData = {
+    requestBody: BusinessFieldCreate;
+};
+
+export type 数据治理主数据CreateBusinessFieldResponse = ({
+    [key: string]: unknown;
+});
+
+export type 数据治理主数据GetBusinessFieldData = {
+    fieldId: number;
+};
+
+export type 数据治理主数据GetBusinessFieldResponse = ({
+    [key: string]: unknown;
+});
+
+export type 数据治理主数据UpdateBusinessFieldData = {
+    fieldId: number;
+    requestBody: BusinessFieldUpdate;
+};
+
+export type 数据治理主数据UpdateBusinessFieldResponse = ({
+    [key: string]: unknown;
+});
+
+export type 数据治理主数据DeleteBusinessFieldData = {
+    fieldId: number;
+};
+
+export type 数据治理主数据DeleteBusinessFieldResponse = (void);
+
+export type 数据治理主数据ListArchiveTypesData = {
+    category?: (string | null);
+    divisionId?: (number | null);
+    isActive?: boolean;
+    isPublic?: (boolean | null);
+};
+
+export type 数据治理主数据ListArchiveTypesResponse = (Array<{
+    [key: string]: unknown;
+}>);
+
+export type 数据治理主数据CreateArchiveTypeData = {
+    requestBody: ArchiveTypeCreate;
+};
+
+export type 数据治理主数据CreateArchiveTypeResponse = ({
+    [key: string]: unknown;
+});
+
+export type 数据治理主数据GetArchiveTypeData = {
+    typeId: number;
+};
+
+export type 数据治理主数据GetArchiveTypeResponse = ({
+    [key: string]: unknown;
+});
+
+export type 数据治理主数据UpdateArchiveTypeData = {
+    requestBody: ArchiveTypeUpdate;
+    typeId: number;
+};
+
+export type 数据治理主数据UpdateArchiveTypeResponse = ({
+    [key: string]: unknown;
+});
+
+export type 数据治理主数据DeleteArchiveTypeData = {
+    typeId: number;
+};
+
+export type 数据治理主数据DeleteArchiveTypeResponse = (void);
+
+export type 数据治理主数据ListOcrModelsData = {
+    isActive?: boolean;
+    provider?: (string | null);
+};
+
+export type 数据治理主数据ListOcrModelsResponse = (Array<{
+    [key: string]: unknown;
+}>);
+
+export type 数据治理主数据GetOcrModelData = {
+    modelId: number;
+};
+
+export type 数据治理主数据GetOcrModelResponse = ({
+    [key: string]: unknown;
+});
 
 export type 用户管理模块GetUserData = {
     userId: number;

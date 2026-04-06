@@ -3,7 +3,7 @@
 import type { CancelablePromise } from './core/CancelablePromise';
 import { OpenAPI } from './core/OpenAPI';
 import { request as __request } from './core/request';
-import type { ItemsReadItemsData, ItemsReadItemsResponse, ItemsCreateItemData, ItemsCreateItemResponse, ItemsReadItemData, ItemsReadItemResponse, ItemsUpdateItemData, ItemsUpdateItemResponse, ItemsDeleteItemData, ItemsDeleteItemResponse, LoginLoginAccessTokenData, LoginLoginAccessTokenResponse, LoginTestTokenResponse, LoginRecoverPasswordData, LoginRecoverPasswordResponse, LoginResetPasswordData, LoginResetPasswordResponse, LoginRecoverPasswordHtmlContentData, LoginRecoverPasswordHtmlContentResponse, PrivateCreateUserData, PrivateCreateUserResponse, Rbac权限模块CreateDivisionData, Rbac权限模块CreateDivisionResponse, Rbac权限模块GetDivisionsData, Rbac权限模块GetDivisionsResponse, Rbac权限模块GetDivisionTreeResponse, Rbac权限模块GetDivisionData, Rbac权限模块GetDivisionResponse, Rbac权限模块UpdateDivisionData, Rbac权限模块UpdateDivisionResponse, Rbac权限模块DeleteDivisionData, Rbac权限模块DeleteDivisionResponse, Rbac权限模块CreateRoleData, Rbac权限模块CreateRoleResponse, Rbac权限模块GetRolesData, Rbac权限模块GetRolesResponse, Rbac权限模块GetRoleData, Rbac权限模块GetRoleResponse, Rbac权限模块UpdateRoleData, Rbac权限模块UpdateRoleResponse, Rbac权限模块DeleteRoleData, Rbac权限模块DeleteRoleResponse, Rbac权限模块GetRolePermissionsData, Rbac权限模块GetRolePermissionsResponse, Rbac权限模块assignPermissionsData, Rbac权限模块assignPermissionsResponse, Rbac权限模块CreatePermissionData, Rbac权限模块CreatePermissionResponse, Rbac权限模块GetPermissionsData, Rbac权限模块GetPermissionsResponse, Rbac权限模块GetPermissionsGroupedResponse, Rbac权限模块GetPermissionData, Rbac权限模块GetPermissionResponse, Rbac权限模块UpdatePermissionData, Rbac权限模块UpdatePermissionResponse, Rbac权限模块DeletePermissionData, Rbac权限模块DeletePermissionResponse, Rbac权限模块GetUserDivisionsData, Rbac权限模块GetUserDivisionsResponse, Rbac权限模块assignUserDivisionsData, Rbac权限模块assignUserDivisionsResponse, Rbac权限模块GetUserPermissionsData, Rbac权限模块GetUserPermissionsResponse, UsersReadUsersData, UsersReadUsersResponse, UsersCreateUserData, UsersCreateUserResponse, UsersReadUserMeResponse, UsersDeleteUserMeResponse, UsersUpdateUserMeData, UsersUpdateUserMeResponse, UsersUpdatePasswordMeData, UsersUpdatePasswordMeResponse, UsersRegisterUserData, UsersRegisterUserResponse, UsersUpdateUserData, UsersUpdateUserResponse, UtilsTestEmailData, UtilsTestEmailResponse, UtilsHealthCheckResponse, 用户管理模块GetUserData, 用户管理模块GetUserResponse, 用户管理模块DeleteUserData, 用户管理模块DeleteUserResponse, 用户管理模块UpdateUserData, 用户管理模块UpdateUserResponse, 用户管理模块CreateUserData, 用户管理模块CreateUserResponse, 用户管理模块GetUsersData, 用户管理模块GetUsersResponse, 用户管理模块SearchUsersData, 用户管理模块SearchUsersResponse, 用户管理模块ResetUserPasswordData, 用户管理模块ResetUserPasswordResponse, 用户管理模块BatchUpdateStatusData, 用户管理模块BatchUpdateStatusResponse, 用户管理模块BatchDeleteUsersData, 用户管理模块BatchDeleteUsersResponse, 菜单管理模块CreateMenuData, 菜单管理模块CreateMenuResponse, 菜单管理模块GetMenusData, 菜单管理模块GetMenusResponse, 菜单管理模块GetMenuTreeResponse, 菜单管理模块GetAllMenusResponse, 菜单管理模块GetVisibleMenusResponse, 菜单管理模块GetMenuData, 菜单管理模块GetMenuResponse, 菜单管理模块UpdateMenuData, 菜单管理模块UpdateMenuResponse, 菜单管理模块DeleteMenuData, 菜单管理模块DeleteMenuResponse, 菜单管理模块GetRoleMenusData, 菜单管理模块GetRoleMenusResponse, 菜单管理模块assignMenusData, 菜单管理模块assignMenusResponse, 菜单管理模块GetUserMenusData, 菜单管理模块GetUserMenusResponse, 认证模块LoginData, 认证模块LoginResponse, 认证模块LogoutResponse, 认证模块RefreshTokenData, 认证模块RefreshTokenResponse, 认证模块ChangePasswordData, 认证模块ChangePasswordResponse, 认证模块GetCurrentUserInfoResponse } from './types.gen';
+import type { ItemsReadItemsData, ItemsReadItemsResponse, ItemsCreateItemData, ItemsCreateItemResponse, ItemsReadItemData, ItemsReadItemResponse, ItemsUpdateItemData, ItemsUpdateItemResponse, ItemsDeleteItemData, ItemsDeleteItemResponse, LoginLoginAccessTokenData, LoginLoginAccessTokenResponse, LoginTestTokenResponse, LoginRecoverPasswordData, LoginRecoverPasswordResponse, LoginResetPasswordData, LoginResetPasswordResponse, LoginRecoverPasswordHtmlContentData, LoginRecoverPasswordHtmlContentResponse, PrivateCreateUserData, PrivateCreateUserResponse, Rbac权限模块CreateDivisionData, Rbac权限模块CreateDivisionResponse, Rbac权限模块GetDivisionsData, Rbac权限模块GetDivisionsResponse, Rbac权限模块GetDivisionTreeResponse, Rbac权限模块GetDivisionData, Rbac权限模块GetDivisionResponse, Rbac权限模块UpdateDivisionData, Rbac权限模块UpdateDivisionResponse, Rbac权限模块DeleteDivisionData, Rbac权限模块DeleteDivisionResponse, Rbac权限模块CreateRoleData, Rbac权限模块CreateRoleResponse, Rbac权限模块GetRolesData, Rbac权限模块GetRolesResponse, Rbac权限模块GetRoleData, Rbac权限模块GetRoleResponse, Rbac权限模块UpdateRoleData, Rbac权限模块UpdateRoleResponse, Rbac权限模块DeleteRoleData, Rbac权限模块DeleteRoleResponse, Rbac权限模块GetRolePermissionsData, Rbac权限模块GetRolePermissionsResponse, Rbac权限模块assignPermissionsData, Rbac权限模块assignPermissionsResponse, Rbac权限模块CreatePermissionData, Rbac权限模块CreatePermissionResponse, Rbac权限模块GetPermissionsData, Rbac权限模块GetPermissionsResponse, Rbac权限模块GetPermissionsGroupedResponse, Rbac权限模块GetPermissionData, Rbac权限模块GetPermissionResponse, Rbac权限模块UpdatePermissionData, Rbac权限模块UpdatePermissionResponse, Rbac权限模块DeletePermissionData, Rbac权限模块DeletePermissionResponse, Rbac权限模块GetUserDivisionsData, Rbac权限模块GetUserDivisionsResponse, Rbac权限模块assignUserDivisionsData, Rbac权限模块assignUserDivisionsResponse, Rbac权限模块GetUserPermissionsData, Rbac权限模块GetUserPermissionsResponse, Rbac权限模块GetUserRolesData, Rbac权限模块GetUserRolesResponse, Rbac权限模块assignRolesData, Rbac权限模块assignRolesResponse, UsersReadUsersData, UsersReadUsersResponse, UsersCreateUserData, UsersCreateUserResponse, UsersReadUserMeResponse, UsersDeleteUserMeResponse, UsersUpdateUserMeData, UsersUpdateUserMeResponse, UsersUpdatePasswordMeData, UsersUpdatePasswordMeResponse, UsersRegisterUserData, UsersRegisterUserResponse, UsersUpdateUserData, UsersUpdateUserResponse, UtilsTestEmailData, UtilsTestEmailResponse, UtilsHealthCheckResponse, 数据治理主数据ListBusinessFieldsData, 数据治理主数据ListBusinessFieldsResponse, 数据治理主数据CreateBusinessFieldData, 数据治理主数据CreateBusinessFieldResponse, 数据治理主数据GetBusinessFieldData, 数据治理主数据GetBusinessFieldResponse, 数据治理主数据UpdateBusinessFieldData, 数据治理主数据UpdateBusinessFieldResponse, 数据治理主数据DeleteBusinessFieldData, 数据治理主数据DeleteBusinessFieldResponse, 数据治理主数据ListArchiveTypesData, 数据治理主数据ListArchiveTypesResponse, 数据治理主数据CreateArchiveTypeData, 数据治理主数据CreateArchiveTypeResponse, 数据治理主数据GetArchiveTypeData, 数据治理主数据GetArchiveTypeResponse, 数据治理主数据UpdateArchiveTypeData, 数据治理主数据UpdateArchiveTypeResponse, 数据治理主数据DeleteArchiveTypeData, 数据治理主数据DeleteArchiveTypeResponse, 数据治理主数据ListOcrModelsData, 数据治理主数据ListOcrModelsResponse, 数据治理主数据GetOcrModelData, 数据治理主数据GetOcrModelResponse, 用户管理模块GetUserData, 用户管理模块GetUserResponse, 用户管理模块DeleteUserData, 用户管理模块DeleteUserResponse, 用户管理模块UpdateUserData, 用户管理模块UpdateUserResponse, 用户管理模块CreateUserData, 用户管理模块CreateUserResponse, 用户管理模块GetUsersData, 用户管理模块GetUsersResponse, 用户管理模块SearchUsersData, 用户管理模块SearchUsersResponse, 用户管理模块ResetUserPasswordData, 用户管理模块ResetUserPasswordResponse, 用户管理模块BatchUpdateStatusData, 用户管理模块BatchUpdateStatusResponse, 用户管理模块BatchDeleteUsersData, 用户管理模块BatchDeleteUsersResponse, 菜单管理模块CreateMenuData, 菜单管理模块CreateMenuResponse, 菜单管理模块GetMenusData, 菜单管理模块GetMenusResponse, 菜单管理模块GetMenuTreeResponse, 菜单管理模块GetAllMenusResponse, 菜单管理模块GetVisibleMenusResponse, 菜单管理模块GetMenuData, 菜单管理模块GetMenuResponse, 菜单管理模块UpdateMenuData, 菜单管理模块UpdateMenuResponse, 菜单管理模块DeleteMenuData, 菜单管理模块DeleteMenuResponse, 菜单管理模块GetRoleMenusData, 菜单管理模块GetRoleMenusResponse, 菜单管理模块assignMenusData, 菜单管理模块assignMenusResponse, 菜单管理模块GetUserMenusData, 菜单管理模块GetUserMenusResponse, 认证模块LoginData, 认证模块LoginResponse, 认证模块LogoutResponse, 认证模块RefreshTokenData, 认证模块RefreshTokenResponse, 认证模块ChangePasswordData, 认证模块ChangePasswordResponse, 认证模块GetCurrentUserInfoResponse } from './types.gen';
 
 export class ItemsService {
     /**
@@ -701,6 +701,51 @@ export class Rbac权限模块Service {
             }
         });
     }
+    
+    /**
+     * 获取用户角色
+     * 获取用户直接分配的角色列表
+     * @param data The data for the request.
+     * @param data.userId
+     * @returns UserRolesResponse Successful Response
+     * @throws ApiError
+     */
+    public static getUserRoles(data: Rbac权限模块GetUserRolesData): CancelablePromise<Rbac权限模块GetUserRolesResponse> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/api/v1/rbac/users/{user_id}/roles',
+            path: {
+                user_id: data.userId
+            },
+            errors: {
+                422: 'Validation Error'
+            }
+        });
+    }
+    
+    /**
+     * 分配角色
+     * 为用户分配角色（覆盖模式，直接角色关联）
+     * @param data The data for the request.
+     * @param data.userId
+     * @param data.requestBody
+     * @returns UserRolesResponse Successful Response
+     * @throws ApiError
+     */
+    public static assignRoles(data: Rbac权限模块assignRolesData): CancelablePromise<Rbac权限模块assignRolesResponse> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/api/v1/rbac/users/{user_id}/roles',
+            path: {
+                user_id: data.userId
+            },
+            body: data.requestBody,
+            mediaType: 'application/json',
+            errors: {
+                422: 'Validation Error'
+            }
+        });
+    }
 }
 
 export class UsersService {
@@ -750,7 +795,7 @@ export class UsersService {
     /**
      * Read User Me
      * Get current user.
-     * @returns UserPublic Successful Response
+     * @returns PlatformUserPublic Successful Response
      * @throws ApiError
      */
     public static readUserMe(): CancelablePromise<UsersReadUserMeResponse> {
@@ -889,6 +934,310 @@ export class UtilsService {
         return __request(OpenAPI, {
             method: 'GET',
             url: '/api/v1/utils/health-check/'
+        });
+    }
+}
+
+export class 数据治理主数据Service {
+    /**
+     * List Business Fields
+     * 获取业务字段列表
+     *
+     * - **division_id**: 区县ID（可选，返回该区县的私有字段）
+     * - **is_public**: 是否公开字段（可选）
+     * - **is_active**: 是否启用（默认True）
+     * - **field_category**: 字段分类（可选）
+     * @param data The data for the request.
+     * @param data.divisionId
+     * @param data.isPublic
+     * @param data.isActive
+     * @param data.fieldCategory
+     * @returns unknown Successful Response
+     * @throws ApiError
+     */
+    public static listBusinessFields(data: 数据治理主数据ListBusinessFieldsData = {}): CancelablePromise<数据治理主数据ListBusinessFieldsResponse> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/api/v1/dg/business-fields',
+            query: {
+                division_id: data.divisionId,
+                is_public: data.isPublic,
+                is_active: data.isActive,
+                field_category: data.fieldCategory
+            },
+            errors: {
+                422: 'Validation Error'
+            }
+        });
+    }
+    
+    /**
+     * Create Business Field
+     * 创建业务字段
+     *
+     * - **field_code**: 字段编码（唯一）
+     * - **field_name**: 字段名称
+     * - **field_type**: 字段类型（text/number/date/enum/boolean）
+     * - **is_enum**: 是否枚举类型
+     * - **enum_values**: 枚举值列表（JSON对象）
+     * @param data The data for the request.
+     * @param data.requestBody
+     * @returns unknown Successful Response
+     * @throws ApiError
+     */
+    public static createBusinessField(data: 数据治理主数据CreateBusinessFieldData): CancelablePromise<数据治理主数据CreateBusinessFieldResponse> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/api/v1/dg/business-fields',
+            body: data.requestBody,
+            mediaType: 'application/json',
+            errors: {
+                422: 'Validation Error'
+            }
+        });
+    }
+    
+    /**
+     * Get Business Field
+     * 获取业务字段详情
+     * @param data The data for the request.
+     * @param data.fieldId
+     * @returns unknown Successful Response
+     * @throws ApiError
+     */
+    public static getBusinessField(data: 数据治理主数据GetBusinessFieldData): CancelablePromise<数据治理主数据GetBusinessFieldResponse> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/api/v1/dg/business-fields/{field_id}',
+            path: {
+                field_id: data.fieldId
+            },
+            errors: {
+                422: 'Validation Error'
+            }
+        });
+    }
+    
+    /**
+     * Update Business Field
+     * 更新业务字段
+     *
+     * 所有字段可选，只更新提供的字段
+     * @param data The data for the request.
+     * @param data.fieldId
+     * @param data.requestBody
+     * @returns unknown Successful Response
+     * @throws ApiError
+     */
+    public static updateBusinessField(data: 数据治理主数据UpdateBusinessFieldData): CancelablePromise<数据治理主数据UpdateBusinessFieldResponse> {
+        return __request(OpenAPI, {
+            method: 'PUT',
+            url: '/api/v1/dg/business-fields/{field_id}',
+            path: {
+                field_id: data.fieldId
+            },
+            body: data.requestBody,
+            mediaType: 'application/json',
+            errors: {
+                422: 'Validation Error'
+            }
+        });
+    }
+    
+    /**
+     * Delete Business Field
+     * 删除业务字段
+     *
+     * 支持软删除（设置 is_active=False）
+     * @param data The data for the request.
+     * @param data.fieldId
+     * @returns void Successful Response
+     * @throws ApiError
+     */
+    public static deleteBusinessField(data: 数据治理主数据DeleteBusinessFieldData): CancelablePromise<数据治理主数据DeleteBusinessFieldResponse> {
+        return __request(OpenAPI, {
+            method: 'DELETE',
+            url: '/api/v1/dg/business-fields/{field_id}',
+            path: {
+                field_id: data.fieldId
+            },
+            errors: {
+                422: 'Validation Error'
+            }
+        });
+    }
+    
+    /**
+     * List Archive Types
+     * 获取档案类型列表
+     *
+     * - **division_id**: 区县ID（可选）
+     * - **is_public**: 是否公开（可选）
+     * - **is_active**: 是否启用（默认True）
+     * - **category**: 分类（可选）
+     * @param data The data for the request.
+     * @param data.divisionId
+     * @param data.isPublic
+     * @param data.isActive
+     * @param data.category
+     * @returns unknown Successful Response
+     * @throws ApiError
+     */
+    public static listArchiveTypes(data: 数据治理主数据ListArchiveTypesData = {}): CancelablePromise<数据治理主数据ListArchiveTypesResponse> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/api/v1/dg/archive-types',
+            query: {
+                division_id: data.divisionId,
+                is_public: data.isPublic,
+                is_active: data.isActive,
+                category: data.category
+            },
+            errors: {
+                422: 'Validation Error'
+            }
+        });
+    }
+    
+    /**
+     * Create Archive Type
+     * 创建档案类型
+     *
+     * - **type_code**: 类型编码（唯一）
+     * - **type_name**: 类型名称
+     * - **match_keywords**: 匹配关键字（JSON对象）
+     * - **priority**: 优先级（数字越大优先级越高）
+     * @param data The data for the request.
+     * @param data.requestBody
+     * @returns unknown Successful Response
+     * @throws ApiError
+     */
+    public static createArchiveType(data: 数据治理主数据CreateArchiveTypeData): CancelablePromise<数据治理主数据CreateArchiveTypeResponse> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/api/v1/dg/archive-types',
+            body: data.requestBody,
+            mediaType: 'application/json',
+            errors: {
+                422: 'Validation Error'
+            }
+        });
+    }
+    
+    /**
+     * Get Archive Type
+     * 获取档案类型详情
+     * @param data The data for the request.
+     * @param data.typeId
+     * @returns unknown Successful Response
+     * @throws ApiError
+     */
+    public static getArchiveType(data: 数据治理主数据GetArchiveTypeData): CancelablePromise<数据治理主数据GetArchiveTypeResponse> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/api/v1/dg/archive-types/{type_id}',
+            path: {
+                type_id: data.typeId
+            },
+            errors: {
+                422: 'Validation Error'
+            }
+        });
+    }
+    
+    /**
+     * Update Archive Type
+     * 更新档案类型
+     *
+     * 所有字段可选，只更新提供的字段
+     * @param data The data for the request.
+     * @param data.typeId
+     * @param data.requestBody
+     * @returns unknown Successful Response
+     * @throws ApiError
+     */
+    public static updateArchiveType(data: 数据治理主数据UpdateArchiveTypeData): CancelablePromise<数据治理主数据UpdateArchiveTypeResponse> {
+        return __request(OpenAPI, {
+            method: 'PUT',
+            url: '/api/v1/dg/archive-types/{type_id}',
+            path: {
+                type_id: data.typeId
+            },
+            body: data.requestBody,
+            mediaType: 'application/json',
+            errors: {
+                422: 'Validation Error'
+            }
+        });
+    }
+    
+    /**
+     * Delete Archive Type
+     * 删除档案类型
+     *
+     * 支持软删除（设置 is_active=False）
+     * @param data The data for the request.
+     * @param data.typeId
+     * @returns void Successful Response
+     * @throws ApiError
+     */
+    public static deleteArchiveType(data: 数据治理主数据DeleteArchiveTypeData): CancelablePromise<数据治理主数据DeleteArchiveTypeResponse> {
+        return __request(OpenAPI, {
+            method: 'DELETE',
+            url: '/api/v1/dg/archive-types/{type_id}',
+            path: {
+                type_id: data.typeId
+            },
+            errors: {
+                422: 'Validation Error'
+            }
+        });
+    }
+    
+    /**
+     * List Ocr Models
+     * 获取 OCR 模型列表
+     *
+     * - **provider**: 提供方（ollama/internal/custom）
+     * - **is_active**: 是否启用（默认True）
+     * @param data The data for the request.
+     * @param data.provider
+     * @param data.isActive
+     * @returns unknown Successful Response
+     * @throws ApiError
+     */
+    public static listOcrModels(data: 数据治理主数据ListOcrModelsData = {}): CancelablePromise<数据治理主数据ListOcrModelsResponse> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/api/v1/dg/ocr-models',
+            query: {
+                provider: data.provider,
+                is_active: data.isActive
+            },
+            errors: {
+                422: 'Validation Error'
+            }
+        });
+    }
+    
+    /**
+     * Get Ocr Model
+     * 获取 OCR 模型详情
+     * @param data The data for the request.
+     * @param data.modelId
+     * @returns unknown Successful Response
+     * @throws ApiError
+     */
+    public static getOcrModel(data: 数据治理主数据GetOcrModelData): CancelablePromise<数据治理主数据GetOcrModelResponse> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/api/v1/dg/ocr-models/{model_id}',
+            path: {
+                model_id: data.modelId
+            },
+            errors: {
+                422: 'Validation Error'
+            }
         });
     }
 }
