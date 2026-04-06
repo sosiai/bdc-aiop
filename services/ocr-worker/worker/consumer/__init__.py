@@ -38,6 +38,26 @@ class RabbitMQConsumer:
             settings.OCR_QUEUE_NORMAL,
             settings.OCR_QUEUE_LOW,
         ]
+        # 每个 task_id 对应的信号量
+        self._task_semaphores: dict[int, asyncio.Semaphore] = {}
+        self._semaphore_lock = asyncio.Lock()
+
+    async def _get_task_semaphore(self, task_id: int, concurrency: int) -> asyncio.Semaphore:
+        """
+        获取或创建指定 task_id 的信号量
+
+        Args:
+            task_id: 任务ID
+            concurrency: 并发数上限
+
+        Returns:
+            asyncio.Semaphore: 该任务的信号量
+        """
+        async with self._semaphore_lock:
+            if task_id not in self._task_semaphores:
+                self._task_semaphores[task_id] = asyncio.Semaphore(concurrency)
+                logger.info(f"为任务 {task_id} 创建信号量，并发数={concurrency}")
+            return self._task_semaphores[task_id]
 
     async def connect(self) -> None:
         """建立 RabbitMQ 连接"""
@@ -52,6 +72,7 @@ class RabbitMQConsumer:
             await self._connection.close()
             self._connection = None
             self._channel = None
+            self._task_semaphores.clear()
             logger.info("RabbitMQ 连接已关闭")
 
     async def start_consuming(self) -> None:
@@ -78,20 +99,34 @@ class RabbitMQConsumer:
             body = json.loads(message.body.decode())
             payload = body.get("payload", {})
 
+            task_id = int(payload.get("task_id", 0))
+            subtask_id = payload.get("subtask_id")
+
+            # 从 payload 获取并发数，默认为 5
+            concurrency = payload.get("concurrency", 5)
+
             logger.info(
-                f"收到任务: subtask_id={payload.get('subtask_id')}, "
-                f"queue={message.routing_key}"
+                f"收到任务: subtask_id={subtask_id}, task_id={task_id}, "
+                f"concurrency={concurrency}, queue={message.routing_key}"
             )
 
-            await ocr_processor.process_task(payload)
-            await message.ack()
-            logger.info(f"任务完成: subtask_id={payload.get('subtask_id')}")
+            # 获取该任务的信号量并等待获取许可
+            semaphore = await self._get_task_semaphore(task_id, concurrency)
+
+            async with semaphore:
+                try:
+                    await ocr_processor.process_task(payload)
+                    await message.ack()
+                    logger.info(f"任务完成: subtask_id={subtask_id}")
+                except Exception as e:
+                    logger.error(f"任务处理异常: {e}")
+                    await message.reject(requeue=True)  # 重试
 
         except json.JSONDecodeError as e:
             logger.error(f"消息解析失败: {e}")
             await message.reject(requeue=False)
         except Exception as e:
-            logger.error(f"任务处理异常: {e}")
+            logger.error(f"消息处理异常: {e}")
             await message.reject(requeue=False)
 
 

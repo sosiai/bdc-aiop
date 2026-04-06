@@ -40,6 +40,14 @@ const TASK_TYPE_OPTIONS = [
   { value: "validation", label: "验证任务" },
 ]
 
+const CONCURRENCY_OPTIONS = [
+  { value: "1", label: "1（串行）" },
+  { value: "3", label: "3" },
+  { value: "5", label: "5（默认）" },
+  { value: "10", label: "10" },
+  { value: "20", label: "20" },
+]
+
 export function TaskCreatePage() {
   const navigate = useNavigate()
 
@@ -53,6 +61,7 @@ export function TaskCreatePage() {
   const [templateId, setTemplateId] = useState<string | null>(null)
   const [batchId, setBatchId] = useState<string>("")
   const [description, setDescription] = useState("")
+  const [concurrency, setConcurrency] = useState<string>("5")
 
   // Load templates on mount
   useEffect(() => {
@@ -98,6 +107,7 @@ export function TaskCreatePage() {
           priority: priority,
           template_id: parseInt(templateId!, 10),
           description: description || undefined,
+          concurrency: parseInt(concurrency, 10),
         }
 
         if (taskType === "batch") {
@@ -118,7 +128,7 @@ export function TaskCreatePage() {
         setSubmitting(false)
       }
     },
-    [taskType, priority, templateId, batchId, description, navigate],
+    [taskType, priority, templateId, batchId, description, concurrency, navigate],
   )
 
   return (
@@ -246,6 +256,29 @@ export function TaskCreatePage() {
                       ))}
                     </SelectContent>
                   </Select>
+                </div>
+
+                {/* 并发数 */}
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">并发数</label>
+                  <Select
+                    value={concurrency}
+                    onValueChange={(v) => setConcurrency(v)}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {CONCURRENCY_OPTIONS.map((opt) => (
+                        <SelectItem key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-sm text-muted-foreground">
+                    同时处理的档案数量，默认 5
+                  </p>
                 </div>
 
                 {/* 任务描述 */}

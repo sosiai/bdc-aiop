@@ -33,9 +33,11 @@ async def get_current_user_id(
 
     返回:
         dict: 包含 user_id 和 division_ids 的字典
+        - division_ids 为 None 时表示不限制区县
+        - division_ids 为空列表时表示用户没有任何区县权限
     """
     user_id = None
-    division_ids: list[int] = []
+    division_ids: list[int] | None = None  # 改为 None 表示不限制
 
     if x_user_id:
         try:
@@ -43,11 +45,12 @@ async def get_current_user_id(
         except ValueError:
             pass
 
-    if x_division_ids:
+    # 只有明确传递了 x_division_ids 头才解析
+    if x_division_ids is not None and x_division_ids.strip():
         try:
             division_ids = [int(d.strip()) for d in x_division_ids.split(",") if d.strip()]
         except ValueError:
-            pass
+            division_ids = []
 
     return {
         "user_id": user_id,

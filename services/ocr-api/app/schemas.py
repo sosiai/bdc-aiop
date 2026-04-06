@@ -158,6 +158,7 @@ class OcrTaskCreate(BaseModel):
     archive_ids: list[int] | None = None  # 指定档案ID列表，为空则处理整个批次
     description: str | None = None
     division_id: int | None = None
+    concurrency: int = Field(default=5, ge=1, le=50, description="任务并发数，限制同时处理的子任务数")
 
 
 class OcrTaskResponse(BaseModel):
@@ -177,6 +178,7 @@ class OcrTaskResponse(BaseModel):
     description: str | None
     division_id: int | None
     created_by: int | None
+    concurrency: int = 5
     created_at: datetime
     started_at: datetime | None
     completed_at: datetime | None

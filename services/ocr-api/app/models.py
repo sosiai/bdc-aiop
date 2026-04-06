@@ -237,6 +237,7 @@ class OcrTaskBase(SQLModel):
     batch_id: int | None = Field(default=None)  # 批次ID
     description: str | None = Field(default=None, max_length=500)
     division_id: int | None = Field(default=None, index=True)  # 区县ID，用于数据隔离
+    concurrency: int = Field(default=5, nullable=False)  # 并发数限制
 
 
 class OcrTask(OcrTaskBase, TimestampMixin, SoftDeleteMixin, table=True):

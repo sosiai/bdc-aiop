@@ -48,6 +48,7 @@ def _task_to_response(task: OcrTask) -> OcrTaskResponse:
         description=task.description,
         division_id=task.division_id,
         created_by=task.created_by,
+        concurrency=task.concurrency,
         created_at=task.created_at,
         started_at=task.started_at,
         completed_at=task.completed_at,
@@ -139,6 +140,7 @@ async def create_task(
         "division_id": task_data.division_id,
         "status": TaskStatus.PENDING,
         "total_count": len(archive_ids),
+        "concurrency": task_data.concurrency,
     }
     task = await crud.create_ocr_task(session, task_dict)
 
@@ -191,6 +193,7 @@ async def create_task(
             "img_type": template.archive_type,  # OCR 图像类型
             "file_paths": file_paths,  # MinIO 文件路径列表
             "model_provider": template.model_provider.value,  # ollama / internal / custom
+            "concurrency": task_data.concurrency,  # 并发数限制
             # Ollama 配置（model_provider=ollama 时使用）
             "ollama_config": {
                 "model_name": template.model_name,
@@ -310,6 +313,7 @@ async def get_task(
         description=task.description,
         division_id=task.division_id,
         created_by=task.created_by,
+        concurrency=task.concurrency,
         created_at=task.created_at,
         started_at=task.started_at,
         completed_at=task.completed_at,

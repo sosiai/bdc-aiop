@@ -6,7 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import SessionDep, get_current_user
+from app.api.deps import DBSession, CurrentUserInfo
 from app.crud import (
     create_alert_record,
     create_alert_rule,
@@ -32,8 +32,8 @@ router = APIRouter(prefix="/dg/alerts", tags=["预警管理"])
 
 @router.get("/rules", response_model=AlertRuleListResponse)
 async def list_alert_rules(
-    session: SessionDep,
-    current_user: Annotated[dict, Depends(get_current_user)],
+    session: DBSession,
+    current_user: CurrentUserInfo,
     division_id: int | None = Query(None, description="区县ID"),
     enabled: bool | None = Query(None, description="是否启用"),
 ) -> AlertRuleListResponse:
@@ -49,8 +49,8 @@ async def list_alert_rules(
 
 @router.get("/rules/{rule_id}", response_model=AlertRuleResponse)
 async def get_alert_rule_detail(
-    session: SessionDep,
-    current_user: Annotated[dict, Depends(get_current_user)],
+    session: DBSession,
+    current_user: CurrentUserInfo,
     rule_id: int,
 ) -> AlertRuleResponse:
     """获取预警规则详情"""
@@ -67,8 +67,8 @@ async def get_alert_rule_detail(
     status_code=status.HTTP_201_CREATED,
 )
 async def create_alert_rule_endpoint(
-    session: SessionDep,
-    current_user: Annotated[dict, Depends(get_current_user)],
+    session: DBSession,
+    current_user: CurrentUserInfo,
     rule_data: AlertRuleCreate,
 ) -> AlertRuleResponse:
     """创建预警规则"""
@@ -79,8 +79,8 @@ async def create_alert_rule_endpoint(
 
 @router.put("/rules/{rule_id}", response_model=AlertRuleResponse)
 async def update_alert_rule_endpoint(
-    session: SessionDep,
-    current_user: Annotated[dict, Depends(get_current_user)],
+    session: DBSession,
+    current_user: CurrentUserInfo,
     rule_id: int,
     rule_data: AlertRuleUpdate,
 ) -> AlertRuleResponse:
@@ -94,8 +94,8 @@ async def update_alert_rule_endpoint(
 
 @router.delete("/rules/{rule_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_alert_rule_endpoint(
-    session: SessionDep,
-    current_user: Annotated[dict, Depends(get_current_user)],
+    session: DBSession,
+    current_user: CurrentUserInfo,
     rule_id: int,
 ) -> None:
     """删除预警规则"""
@@ -109,8 +109,8 @@ async def delete_alert_rule_endpoint(
 
 @router.get("/records", response_model=AlertRecordListResponse)
 async def list_alert_records(
-    session: SessionDep,
-    current_user: Annotated[dict, Depends(get_current_user)],
+    session: DBSession,
+    current_user: CurrentUserInfo,
     division_id: int | None = Query(None, description="区县ID"),
     is_resolved: bool | None = Query(None, description="是否已解决"),
     alert_type: str | None = Query(None, description="预警类型"),
@@ -138,8 +138,8 @@ async def list_alert_records(
 
 @router.get("/records/{record_id}", response_model=AlertRecordResponse)
 async def get_alert_record_detail(
-    session: SessionDep,
-    current_user: Annotated[dict, Depends(get_current_user)],
+    session: DBSession,
+    current_user: CurrentUserInfo,
     record_id: int,
 ) -> AlertRecordResponse:
     """获取预警记录详情"""
@@ -152,8 +152,8 @@ async def get_alert_record_detail(
 
 @router.post("/records/{record_id}/resolve", response_model=AlertRecordResponse)
 async def resolve_alert_record_endpoint(
-    session: SessionDep,
-    current_user: Annotated[dict, Depends(get_current_user)],
+    session: DBSession,
+    current_user: CurrentUserInfo,
     record_id: int,
 ) -> AlertRecordResponse:
     """标记预警记录为已解决"""

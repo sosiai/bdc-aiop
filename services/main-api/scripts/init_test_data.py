@@ -181,20 +181,23 @@ def create_test_data():
                     session.merge(rp)
 
             # ========== 6. 用户-区县关联 ==========
-            admin_uuid = uuid.UUID("11111111-1111-1111-1111-111111111111")
-            operator_uuid = uuid.UUID("22222222-2222-2222-2222-222222222222")
-            user_divisions = [
-                UserDivision(user_id=admin_uuid, division_id=1, is_primary=True),
-                UserDivision(user_id=admin_uuid, division_id=2, is_primary=False),
-                UserDivision(user_id=operator_uuid, division_id=2, is_primary=True),
-            ]
-            for ud in user_divisions:
-                existing = session.exec(select(UserDivision).where(
-                    UserDivision.user_id == ud.user_id,
-                    UserDivision.division_id == ud.division_id
-                )).first()
-                if not existing:
-                    session.merge(ud)
+            # 通过用户名查询用户 ID，而不是使用硬编码的 UUID
+            admin_user = session.exec(select(PlatformUser).where(PlatformUser.username == "admin")).first()
+            operator_user = session.exec(select(PlatformUser).where(PlatformUser.username == "operator")).first()
+
+            if admin_user and operator_user:
+                user_divisions = [
+                    UserDivision(user_id=admin_user.id, division_id=1, is_primary=True),
+                    UserDivision(user_id=admin_user.id, division_id=2, is_primary=False),
+                    UserDivision(user_id=operator_user.id, division_id=2, is_primary=True),
+                ]
+                for ud in user_divisions:
+                    existing = session.exec(select(UserDivision).where(
+                        UserDivision.user_id == ud.user_id,
+                        UserDivision.division_id == ud.division_id
+                    )).first()
+                    if not existing:
+                        session.merge(ud)
 
             # ========== 7. 业务字段数据 (bdc_business_field) ==========
             business_fields = [
@@ -383,16 +386,24 @@ def create_test_data():
 
             # ========== 15. 菜单数据 (bdc_menu) ==========
             menus = [
-                Menu(name="数据治理", code="dg", path="/data-governance", component="Layout", icon="Database", order_num=1, menu_type="directory", is_visible=True),
-                Menu(name="系统管理", code="system", path="/system", component="Layout", icon="Settings", order_num=99, menu_type="directory", is_visible=True),
-                Menu(name="模板验证", code="dg-template-validation", path="/data-governance/template-validation", component="/data-governance/template-validation/index", icon="FileCheck", order_num=1, menu_type="menu", parent_id=1, is_visible=True),
-                Menu(name="模板管理", code="dg-template-list", path="/data-governance/template-list", component="/data-governance/template-list/index", icon="Files", order_num=2, menu_type="menu", parent_id=1, is_visible=True),
-                Menu(name="档案管理", code="dg-archive", path="/data-governance/archive", component="/data-governance/archive/index", icon="FolderOpen", order_num=3, menu_type="menu", parent_id=1, is_visible=True),
-                Menu(name="用户管理", code="sys-user", path="/system/user", component="/system/user/index", icon="Users", order_num=1, menu_type="menu", parent_id=2, is_visible=True),
-                Menu(name="角色管理", code="sys-role", path="/system/role", component="/system/role/index", icon="Shield", order_num=2, menu_type="menu", parent_id=2, is_visible=True),
-                Menu(name="区县管理", code="sys-division", path="/system/division", component="/system/division/index", icon="MapPin", order_num=3, menu_type="menu", parent_id=2, is_visible=True),
-                Menu(name="数据源配置", code="sys-datasource", path="/system/datasource", component="/system/datasource/index", icon="Database", order_num=4, menu_type="menu", parent_id=2, is_visible=True),
-                Menu(name="操作日志", code="sys-audit", path="/system/audit", component="/system/audit/index", icon="ScrollText", order_num=5, menu_type="menu", parent_id=2, is_visible=True),
+                # 父菜单
+                Menu(id=1, name="首页", code="home", path="/", component="/index", icon="Home", order_num=0, menu_type="menu", is_visible=True),
+                Menu(id=2, name="数据治理", code="dg", path="/data-governance", component="Layout", icon="Database", order_num=1, menu_type="directory", is_visible=True),
+                Menu(id=3, name="系统管理", code="sys", path="/admin", component="Layout", icon="Settings", order_num=99, menu_type="directory", is_visible=True),
+                # 数据治理子菜单
+                Menu(id=10, name="模板验证", code="dg-template-validation", path="/data-governance/template-validation", component="/data-governance/template-validation/index", icon="FileCheck", order_num=1, menu_type="menu", parent_id=2, is_visible=True),
+                Menu(id=11, name="模板管理", code="dg-template-list", path="/data-governance/template", component="/data-governance/template/index", icon="Files", order_num=2, menu_type="menu", parent_id=2, is_visible=True),
+                Menu(id=12, name="OCR任务", code="dg-ocr-tasks", path="/data-governance/ocr/tasks", component="/data-governance/ocr/tasks/index", icon="ClipboardList", order_num=3, menu_type="menu", parent_id=2, is_visible=True),
+                Menu(id=13, name="档案管理", code="dg-archive", path="/data-governance/archive", component="/data-governance/archive/index", icon="FolderOpen", order_num=4, menu_type="menu", parent_id=2, is_visible=True),
+                Menu(id=14, name="业务字段", code="dg-field", path="/data-governance/business-field", component="/data-governance/business-field/index", icon="List", order_num=5, menu_type="menu", parent_id=2, is_visible=True),
+                Menu(id=15, name="冲突管理", code="dg-conflict", path="/data-governance/conflict", component="/data-governance/conflict/index", icon="AlertTriangle", order_num=6, menu_type="menu", parent_id=2, is_visible=True),
+                Menu(id=16, name="统计分析", code="dg-statistics", path="/data-governance/statistics", component="/data-governance/statistics/index", icon="BarChart", order_num=7, menu_type="menu", parent_id=2, is_visible=True),
+                # 系统管理子菜单
+                Menu(id=20, name="权限管理", code="sys-permission", path="/admin/permissions", component="/admin/permissions/index", icon="Lock", order_num=1, menu_type="menu", parent_id=3, is_visible=True),
+                Menu(id=21, name="用户管理", code="sys-user", path="/admin/users", component="/admin/users/index", icon="Users", order_num=2, menu_type="menu", parent_id=3, is_visible=True),
+                Menu(id=22, name="角色管理", code="sys-role", path="/admin/roles", component="/admin/roles/index", icon="Shield", order_num=3, menu_type="menu", parent_id=3, is_visible=True),
+                Menu(id=23, name="菜单管理", code="sys-menu", path="/admin/menus", component="/admin/menus/index", icon="Menu", order_num=4, menu_type="menu", parent_id=3, is_visible=True),
+                Menu(id=24, name="区县管理", code="sys-division", path="/admin/divisions", component="/admin/divisions/index", icon="MapPin", order_num=5, menu_type="menu", parent_id=3, is_visible=True),
             ]
             for m in menus:
                 existing = session.exec(select(Menu).where(Menu.code == m.code)).first()
@@ -400,27 +411,21 @@ def create_test_data():
                     session.merge(m)
 
             # ========== 16. 角色-菜单关联 ==========
+            # 菜单 ID: 1=首页, 2=数据治理(父), 3=系统管理(父)
+            #          10-16=数据治理子菜单, 20-24=系统管理子菜单
+            all_menu_ids = [1, 2, 3, 10, 11, 12, 13, 14, 15, 16, 20, 21, 22, 23, 24]
+            dg_menu_ids = [10, 11, 12, 13, 14, 15, 16]
+            sys_menu_ids = [20, 21, 22, 23, 24]
+            basic_menu_ids = [10, 11, 12, 13]  # 基础菜单
+
             role_menus = [
-                RoleMenu(role_id=1, menu_id=1),
-                RoleMenu(role_id=1, menu_id=2),
-                RoleMenu(role_id=1, menu_id=3),
-                RoleMenu(role_id=1, menu_id=4),
-                RoleMenu(role_id=1, menu_id=5),
-                RoleMenu(role_id=1, menu_id=6),
-                RoleMenu(role_id=1, menu_id=7),
-                RoleMenu(role_id=1, menu_id=8),
-                RoleMenu(role_id=1, menu_id=9),
-                RoleMenu(role_id=1, menu_id=10),
-                RoleMenu(role_id=2, menu_id=1),
-                RoleMenu(role_id=2, menu_id=3),
-                RoleMenu(role_id=2, menu_id=4),
-                RoleMenu(role_id=2, menu_id=5),
-                RoleMenu(role_id=2, menu_id=6),
-                RoleMenu(role_id=2, menu_id=7),
-                RoleMenu(role_id=4, menu_id=1),
-                RoleMenu(role_id=4, menu_id=3),
-                RoleMenu(role_id=4, menu_id=4),
-                RoleMenu(role_id=4, menu_id=5),
+                # SUPER_ADMIN (role_id=1) -> 所有菜单
+                *[RoleMenu(role_id=1, menu_id=mid) for mid in all_menu_ids],
+                # CITY_ADMIN (role_id=2) -> 数据治理 + 系统管理(权限/用户/角色)
+                *[RoleMenu(role_id=2, menu_id=mid) for mid in dg_menu_ids],
+                *[RoleMenu(role_id=2, menu_id=mid) for mid in [20, 21, 22]],  # 权限/用户/角色管理
+                # OPERATOR (role_id=4) -> 基础菜单
+                *[RoleMenu(role_id=4, menu_id=mid) for mid in basic_menu_ids],
             ]
             for rm in role_menus:
                 existing = session.exec(select(RoleMenu).where(

@@ -127,6 +127,7 @@ export interface OcrTaskResponse {
   description?: string
   division_id?: number
   created_by?: number
+  concurrency?: number
   created_at: string
   started_at?: string
   completed_at?: string
@@ -193,6 +194,7 @@ export interface OcrTaskCreate {
   archive_ids?: number[]
   description?: string
   division_id?: number
+  concurrency?: number
 }
 
 export interface ValidationResultResponse {
