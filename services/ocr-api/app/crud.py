@@ -24,6 +24,8 @@ from app.models import (
     TemplateValidation,
     TemplateVersion,
     VersionChangeType,
+    AlertRule,
+    AlertRecord,
 )
 
 
@@ -1074,3 +1076,168 @@ async def get_archive_type_stats(
         })
 
     return stats_data
+
+
+# ===== 预警规则 CRUD =====
+
+
+async def create_alert_rule(
+    session: AsyncSession,
+    rule_data: dict[str, Any],
+) -> AlertRule:
+    """创建预警规则"""
+    rule = AlertRule(**rule_data)
+    session.add(rule)
+    await session.flush()
+    await session.refresh(rule)
+    return rule
+
+
+async def get_alert_rule(
+    session: AsyncSession,
+    rule_id: int,
+) -> AlertRule | None:
+    """获取预警规则详情"""
+    result = await session.execute(
+        model_select(AlertRule).where(AlertRule.id == rule_id)
+    )
+    return result.scalar_one_or_none()
+
+
+async def get_alert_rules(
+    session: AsyncSession,
+    division_id: int | None = None,
+    enabled: bool | None = None,
+) -> list[AlertRule]:
+    """获取预警规则列表"""
+    query = model_select(AlertRule)
+
+    if division_id is not None:
+        query = query.where(
+            (AlertRule.division_id == division_id) | (AlertRule.division_id.is_(None))
+        )
+
+    if enabled is not None:
+        query = query.where(AlertRule.enabled == enabled)
+
+    query = query.order_by(AlertRule.id.desc())
+    result = await session.execute(query)
+    return list(result.scalars().all())
+
+
+async def update_alert_rule(
+    session: AsyncSession,
+    rule_id: int,
+    rule_data: dict[str, Any],
+) -> AlertRule | None:
+    """更新预警规则"""
+    rule = await get_alert_rule(session, rule_id)
+    if not rule:
+        return None
+
+    for key, value in rule_data.items():
+        if value is not None:
+            setattr(rule, key, value)
+
+    session.add(rule)
+    await session.flush()
+    await session.refresh(rule)
+    return rule
+
+
+async def delete_alert_rule(
+    session: AsyncSession,
+    rule_id: int,
+) -> bool:
+    """删除预警规则"""
+    rule = await get_alert_rule(session, rule_id)
+    if not rule:
+        return False
+
+    await session.delete(rule)
+    await session.flush()
+    return True
+
+
+# ===== 预警记录 CRUD =====
+
+
+async def create_alert_record(
+    session: AsyncSession,
+    record_data: dict[str, Any],
+) -> AlertRecord:
+    """创建预警记录"""
+    record = AlertRecord(**record_data)
+    session.add(record)
+    await session.flush()
+    await session.refresh(record)
+    return record
+
+
+async def get_alert_record(
+    session: AsyncSession,
+    record_id: int,
+) -> AlertRecord | None:
+    """获取预警记录详情"""
+    result = await session.execute(
+        model_select(AlertRecord).where(AlertRecord.id == record_id)
+    )
+    return result.scalar_one_or_none()
+
+
+async def get_alert_records(
+    session: AsyncSession,
+    division_id: int | None = None,
+    is_resolved: bool | None = None,
+    alert_type: str | None = None,
+    page: int = 1,
+    page_size: int = 20,
+) -> tuple[list[AlertRecord], int]:
+    """获取预警记录列表（分页）"""
+    query = model_select(AlertRecord)
+
+    if division_id is not None:
+        query = query.where(
+            (AlertRecord.division_id == division_id) | (AlertRecord.division_id.is_(None))
+        )
+
+    if is_resolved is not None:
+        query = query.where(AlertRecord.is_resolved == is_resolved)
+
+    if alert_type:
+        query = query.where(AlertRecord.alert_type == alert_type)
+
+    # 获取总数
+    count_query = select(func.count()).select_from(query.subquery())
+    count_result = await session.execute(count_query)
+    total = count_result.scalar() or 0
+
+    # 分页
+    query = query.order_by(AlertRecord.created_at.desc())
+    query = query.offset((page - 1) * page_size).limit(page_size)
+
+    result = await session.execute(query)
+    records = list(result.scalars().all())
+
+    return records, total
+
+
+async def resolve_alert_record(
+    session: AsyncSession,
+    record_id: int,
+    resolved_by: int | None = None,
+) -> AlertRecord | None:
+    """标记预警记录为已解决"""
+    record = await get_alert_record(session, record_id)
+    if not record:
+        return None
+
+    record.is_resolved = True
+    record.resolved_at = datetime.utcnow()
+    if resolved_by:
+        record.resolved_by = resolved_by
+
+    session.add(record)
+    await session.flush()
+    await session.refresh(record)
+    return record

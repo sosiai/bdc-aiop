@@ -52,10 +52,14 @@ interface ValidationInfo {
   progress: number
 }
 
+interface ConflictResolvePageProps {
+  validationId: string
+}
+
 /**
  * 冲突解决页面
  */
-export function ConflictResolvePage() {
+export function ConflictResolvePage({ validationId }: ConflictResolvePageProps) {
   const [conflicts, setConflicts] = useState<ConflictItem[]>([])
   const [loading, setLoading] = useState(true)
   const [_validation, setValidation] = useState<ValidationInfo | null>(null)
@@ -74,9 +78,6 @@ export function ConflictResolvePage() {
   const [selectedValue, setSelectedValue] = useState("")
   const [customValue, setCustomValue] = useState("")
   const [saving, setSaving] = useState(false)
-
-  // 验证ID（从URL参数或props获取，这里用固定值或props）
-  const validationId = "1" // TODO: 从路由参数获取
 
   // 加载冲突列表
   const loadConflicts = useCallback(async () => {

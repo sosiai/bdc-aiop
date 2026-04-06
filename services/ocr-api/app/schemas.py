@@ -394,3 +394,93 @@ class ArchiveTypeStatsResponse(BaseModel):
     success: bool = True
     data: list[ArchiveTypeStatsItem]
 
+
+# ===== 预警规则 Schemas =====
+
+
+class AlertRuleBase(BaseModel):
+    """预警规则基础字段"""
+
+    rule_name: str = Field(max_length=100, description="规则名称")
+    alert_type: str = Field(max_length=50, description="预警类型: SUCCESS_RATE/QUEUE_BACKLOG/PROCESSING_TIME")
+    threshold_value: float = Field(description="阈值")
+    threshold_period_minutes: int = Field(default=5, description="统计周期(分钟)")
+    enabled: bool = Field(default=True, description="是否启用")
+    division_id: int | None = Field(default=None, description="区县ID，NULL表示全局")
+    notify_emails: str | None = Field(default=None, max_length=500, description="通知邮箱列表")
+    description: str | None = Field(default=None, max_length=500, description="规则描述")
+
+
+class AlertRuleCreate(AlertRuleBase):
+    """创建预警规则请求"""
+
+    pass
+
+
+class AlertRuleUpdate(BaseModel):
+    """更新预警规则请求"""
+
+    rule_name: str | None = Field(default=None, max_length=100)
+    alert_type: str | None = Field(default=None, max_length=50)
+    threshold_value: float | None = None
+    threshold_period_minutes: int | None = None
+    enabled: bool | None = None
+    division_id: int | None = None
+    notify_emails: str | None = Field(default=None, max_length=500)
+    description: str | None = Field(default=None, max_length=500)
+
+
+class AlertRuleResponse(BaseModel):
+    """预警规则响应"""
+
+    id: int
+    rule_name: str
+    alert_type: str
+    threshold_value: float
+    threshold_period_minutes: int
+    enabled: bool
+    division_id: int | None
+    notify_emails: str | None
+    description: str | None
+    created_at: datetime
+    updated_at: datetime | None
+
+    model_config = {"from_attributes": True}
+
+
+class AlertRuleListResponse(BaseModel):
+    """预警规则列表响应"""
+
+    success: bool = True
+    data: list[AlertRuleResponse]
+    total: int
+
+
+class AlertRecordResponse(BaseModel):
+    """预警记录响应"""
+
+    id: int
+    rule_id: int | None
+    alert_type: str
+    trigger_value: float
+    threshold_value: float
+    message: str
+    is_resolved: bool
+    resolved_at: datetime | None
+    resolved_by: int | None
+    division_id: int | None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class AlertRecordListResponse(BaseModel):
+    """预警记录列表响应"""
+
+    success: bool = True
+    data: list[AlertRecordResponse]
+    total: int
+    page: int
+    page_size: int
+
+

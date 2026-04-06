@@ -356,3 +356,37 @@ class FieldConflict(TimestampMixin, table=True):
     conflict_values: list[dict[str, Any]] = Field(default=None, sa_type=JSONType)
     resolved_value: str | None = Field(default=None)
     resolution: str | None = Field(default=None, max_length=50)  # manual/auto
+
+
+class AlertRule(TimestampMixin, table=True):
+    """预警规则配置表"""
+
+    __tablename__ = "bdc_alert_rule"
+
+    id: int = Field(default=None, primary_key=True)
+    rule_name: str = Field(max_length=100, nullable=False, description="规则名称")
+    alert_type: str = Field(max_length=50, nullable=False, description="预警类型: SUCCESS_RATE/QUEUE_BACKLOG/PROCESSING_TIME")
+    threshold_value: float = Field(nullable=False, description="阈值")
+    threshold_period_minutes: int = Field(default=5, description="统计周期(分钟)")
+    enabled: bool = Field(default=True, nullable=False)
+    division_id: int | None = Field(default=None, index=True, description="区县ID，NULL表示全局")
+    notify_emails: str | None = Field(default=None, max_length=500, description="通知邮箱列表，逗号分隔")
+    description: str | None = Field(default=None, max_length=500, description="规则描述")
+
+
+class AlertRecord(TimestampMixin, table=True):
+    """预警记录表"""
+
+    __tablename__ = "bdc_alert_record"
+
+    id: int = Field(default=None, primary_key=True)
+    rule_id: int | None = Field(default=None, foreign_key="bdc_alert_rule.id")
+    alert_type: str = Field(max_length=50, nullable=False, description="预警类型")
+    trigger_value: float = Field(nullable=False, description="触发时的实际值")
+    threshold_value: float = Field(nullable=False, description="阈值")
+    message: str = Field(max_length=500, nullable=False, description="预警消息")
+    is_resolved: bool = Field(default=False, nullable=False)
+    resolved_at: datetime | None = Field(default=None)
+    resolved_by: int | None = Field(default=None, description="解决人")
+    division_id: int | None = Field(default=None, index=True, description="区县ID")
+
