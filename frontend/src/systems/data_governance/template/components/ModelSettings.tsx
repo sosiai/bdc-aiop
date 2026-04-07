@@ -5,7 +5,8 @@
  * @module systems/data_governance/template/components/ModelSettings
  */
 
-import { History, Lightbulb } from "lucide-react"
+import { History, Lightbulb, RefreshCcw } from "lucide-react"
+import type { KeyboardEvent } from "react"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -49,6 +50,8 @@ export interface ModelSettingsProps {
   onSetSystemPrompt: (prompt: string) => void
   /** 设置用户提示词回调 */
   onSetUserPrompt: (prompt: string) => void
+  /** 重新生成用户提示词 */
+  onRegenerateUserPrompt?: () => void
 }
 
 /** 最大字数限制 */
@@ -67,9 +70,19 @@ export function ModelSettings({
   onSetOcrModel,
   onSetSystemPrompt,
   onSetUserPrompt,
+  onRegenerateUserPrompt,
 }: ModelSettingsProps) {
   const userPromptLength = userPrompt.length
   const isOverLimit = userPromptLength > MAX_PROMPT_LENGTH
+  const handleTemplateKeyDown = (
+    event: KeyboardEvent<HTMLButtonElement>,
+    action: () => void,
+  ) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault()
+      action()
+    }
+  }
 
   return (
     <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4 shadow-sm">
@@ -131,16 +144,22 @@ export function ModelSettings({
                   <div className="space-y-2">
                     {promptTemplates.length > 0 ? (
                       promptTemplates.map((template) => (
-                        <div
+                        <button
+                          type="button"
                           key={template.id}
                           className="p-3 border rounded cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-700"
                           onClick={() => onSetSystemPrompt(template.content)}
+                          onKeyDown={(event) =>
+                            handleTemplateKeyDown(event, () =>
+                              onSetSystemPrompt(template.content),
+                            )
+                          }
                         >
                           <p className="text-xs font-medium">{template.name}</p>
                           <p className="text-[10px] text-slate-500 truncate">
                             {template.content.slice(0, 100)}...
                           </p>
-                        </div>
+                        </button>
                       ))
                     ) : (
                       <p className="text-xs text-slate-500 text-center py-4">
@@ -167,6 +186,17 @@ export function ModelSettings({
               用户提示词
             </Label>
             <div className="flex items-center gap-2">
+              {onRegenerateUserPrompt ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-xs h-6"
+                  onClick={onRegenerateUserPrompt}
+                >
+                  <RefreshCcw className="h-3 w-3 mr-1" />
+                  重新生成
+                </Button>
+              ) : null}
               {/* 历史按钮 */}
               <Dialog>
                 <DialogTrigger asChild>
@@ -183,15 +213,21 @@ export function ModelSettings({
                     <div className="space-y-2">
                       {promptHistory.length > 0 ? (
                         promptHistory.map((prompt, index) => (
-                          <div
+                          <button
+                            type="button"
                             key={index}
                             className="p-3 border rounded cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-700"
                             onClick={() => onSetUserPrompt(prompt)}
+                            onKeyDown={(event) =>
+                              handleTemplateKeyDown(event, () =>
+                                onSetUserPrompt(prompt),
+                              )
+                            }
                           >
                             <p className="text-[10px] text-slate-500 truncate">
                               {prompt.slice(0, 100)}...
                             </p>
-                          </div>
+                          </button>
                         ))
                       ) : (
                         <p className="text-xs text-slate-500 text-center py-4">

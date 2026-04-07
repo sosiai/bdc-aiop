@@ -8,10 +8,10 @@ import { useNavigate } from "@tanstack/react-router"
 import { Pencil, Plus, Search, Trash2 } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
+import { DataListPage } from "@/components/DataListPage/DataListPage"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { DataListPage } from "@/components/DataListPage/DataListPage"
 import { Input } from "@/components/ui/input"
 import {
   Select,
@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/table"
 import { ocrApi } from "../api/ocr-client"
 import type { OcrTemplateResponse } from "../api/ocr-types"
+import { systemApi } from "../api/system-client"
 
 /** 状态徽章映射 */
 const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
@@ -39,7 +40,8 @@ const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
   },
   official: {
     label: "正式",
-    className: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
+    className:
+      "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
   },
   deprecated: {
     label: "已废弃",
@@ -58,6 +60,9 @@ export function TemplateListPage() {
   const [page, setPage] = useState(1)
   const [totalPages, setTotalPages] = useState(1)
   const [total, setTotal] = useState(0)
+  const [archiveTypeOptions, setArchiveTypeOptions] = useState<
+    Array<{ code: string; name: string }>
+  >([])
 
   // 筛选条件
   const [statusFilter, setStatusFilter] = useState<string>("all")
@@ -106,10 +111,24 @@ export function TemplateListPage() {
     loadTemplates(1)
   }, [loadTemplates])
 
-  // 初始化加载
+  // 初始化档案类型选项
   useEffect(() => {
-    loadTemplates(1)
-  }, [loadTemplates])
+    const loadArchiveTypes = async () => {
+      try {
+        const response = await systemApi.listArchiveTypes({ is_active: true })
+        setArchiveTypeOptions(
+          response.map((item) => ({
+            code: item.type_code,
+            name: item.type_name,
+          })),
+        )
+      } catch (error) {
+        console.error("加载档案类型失败:", error)
+      }
+    }
+
+    void loadArchiveTypes()
+  }, [])
 
   // 删除模板
   const handleDelete = async (id: string) => {
@@ -152,19 +171,17 @@ export function TemplateListPage() {
       </Select>
 
       {/* 档案类型筛选 */}
-      <Select
-        value={archiveTypeFilter}
-        onValueChange={setArchiveTypeFilter}
-      >
+      <Select value={archiveTypeFilter} onValueChange={setArchiveTypeFilter}>
         <SelectTrigger className="w-[180px] text-xs h-7">
           <SelectValue placeholder="档案类型" />
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="all">全部类型</SelectItem>
-          <SelectItem value="MAINTENANCE_CONTRACT">维护合同</SelectItem>
-          <SelectItem value="SALES_CONTRACT">销售合同</SelectItem>
-          <SelectItem value="ID_CARD">身份证</SelectItem>
-          <SelectItem value="REGISTRATION_FORM">登记申请表</SelectItem>
+          {archiveTypeOptions.map((item) => (
+            <SelectItem key={item.code} value={item.code}>
+              {item.name}
+            </SelectItem>
+          ))}
         </SelectContent>
       </Select>
 
@@ -180,9 +197,7 @@ export function TemplateListPage() {
       </div>
 
       {/* 重置按钮 */}
-      {(statusFilter !== "all" ||
-        archiveTypeFilter !== "all" ||
-        keyword) && (
+      {(statusFilter !== "all" || archiveTypeFilter !== "all" || keyword) && (
         <Button
           variant="ghost"
           size="sm"
@@ -200,7 +215,12 @@ export function TemplateListPage() {
   )
 
   return (
-    <DataListPage title="模板管理" actions={actions} filters={filters}>
+    <DataListPage
+      title="模板管理"
+      description="统一管理 OCR 模板版本、档案类型和状态，支持直接进入模板验证工作台。"
+      actions={actions}
+      filters={filters}
+    >
       <div className="p-[15px]">
         <Card className="overflow-hidden">
           <Table>
@@ -235,11 +255,38 @@ export function TemplateListPage() {
                 </TableRow>
               ) : templates.length === 0 ? (
                 <TableRow>
-                  <TableCell
-                    colSpan={7}
-                    className="text-center p-8 text-muted-foreground"
-                  >
-                    暂无模板，点击"新建模板"创建第一个 OCR 模板
+                  <TableCell colSpan={7} className="p-0">
+                    <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
+                      <div className="space-y-1">
+                        <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+                          还没有可用模板
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          从模板验证开始创建第一份 OCR
+                          模板，或调整筛选条件查看已有模板。
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          onClick={() =>
+                            navigate({ to: "/data-governance/template/new" })
+                          }
+                        >
+                          <Plus className="mr-1 h-4 w-4" />
+                          新建模板
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            navigate({ to: "/data-governance/template/new" })
+                          }
+                        >
+                          进入模板验证
+                        </Button>
+                      </div>
+                    </div>
                   </TableCell>
                 </TableRow>
               ) : (
@@ -268,7 +315,9 @@ export function TemplateListPage() {
                         )}
                       </TableCell>
                       <TableCell className="p-3 text-xs text-muted-foreground">
-                        {template.archive_type}
+                        {archiveTypeOptions.find(
+                          (item) => item.code === template.archive_type,
+                        )?.name ?? template.archive_type}
                       </TableCell>
                       <TableCell className="p-3 text-xs text-muted-foreground">
                         {template.model_name}

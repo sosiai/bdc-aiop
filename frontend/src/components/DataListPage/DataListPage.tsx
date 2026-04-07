@@ -9,13 +9,15 @@
  * @module components/DataListPage
  */
 
-import { useEffect } from "react"
 import type { ReactNode } from "react"
+import { useEffect } from "react"
 import { usePageTitle } from "@/routes/_layout"
 
 interface DataListPageProps {
   /** 页面标题（不含"业务治理"前缀） */
   title: string
+  /** 页面副标题 */
+  description?: string
   /** 面包屑路径（可选） */
   breadcrumb?: string
   /** 右侧操作按钮区 */
@@ -31,6 +33,7 @@ interface DataListPageProps {
  */
 export function DataListPage({
   title,
+  description,
   actions,
   filters,
   children,
@@ -45,18 +48,24 @@ export function DataListPage({
 
   return (
     <div className="flex flex-col flex-1 overflow-hidden">
-      {/* 页面操作区 - 与筛选区在一起 */}
-      {actions && (
-        <div className="border-b bg-background px-4 py-2 shrink-0 flex items-center justify-end">
-          {actions}
+      {(description || actions) && (
+        <div className="shrink-0 border-b bg-background px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1">
+              {description ? (
+                <p className="text-sm text-muted-foreground">{description}</p>
+              ) : null}
+            </div>
+            {actions ? (
+              <div className="flex items-center gap-2">{actions}</div>
+            ) : null}
+          </div>
         </div>
       )}
 
       {/* 筛选区 */}
       {filters && (
-        <div className="border-b bg-muted/30 px-4 py-3 shrink-0">
-          {filters}
-        </div>
+        <div className="shrink-0 border-b bg-muted/30 px-4 py-3">{filters}</div>
       )}
 
       {/* 主内容区 */}

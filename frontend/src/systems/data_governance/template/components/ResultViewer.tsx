@@ -5,8 +5,7 @@
  * @module systems/data_governance/template/components/ResultViewer
  */
 
-import { Loader2, Play } from "lucide-react"
-
+import { useMemo, useState } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
@@ -38,12 +37,12 @@ export interface ResultViewerProps {
   result: OcrResult | null
   /** 当前高亮的标注ID（点击图片标注时设置） */
   highlightedAnnotationId?: string | null
+  /** 点击结果字段回调 */
+  onSelectField?: (fieldName: string, page?: number) => void
   /** 满意度评分 */
   satisfactionRating?: "satisfied" | "neutral" | "unsatisfied"
   /** 满意度反馈 */
   satisfactionFeedback?: string
-  /** 执行 OCR 回调 */
-  onExecute: () => void
   /** 设置满意度评分回调 */
   onSetSatisfactionRating: (
     rating: "satisfied" | "neutral" | "unsatisfied",
@@ -64,13 +63,17 @@ export function ResultViewer({
   estimatedTime,
   result,
   highlightedAnnotationId,
+  onSelectField,
   satisfactionRating,
   satisfactionFeedback = "",
-  onExecute,
   onSetSatisfactionRating,
   onSetSatisfactionFeedback,
   onSubmitFeedback,
 }: ResultViewerProps) {
+  const [fieldFilter, setFieldFilter] = useState<
+    "all" | "low_confidence" | "empty"
+  >("all")
+
   /** 格式化剩余时间 */
   const formatTime = (seconds: number): string => {
     if (seconds < 60) return `${seconds}秒`
@@ -80,6 +83,12 @@ export function ResultViewer({
       ? `${minutes}分${remainingSeconds}秒`
       : `${minutes}分钟`
   }
+
+  const filteredFields = useMemo(() => {
+    if (!result) return []
+    if (fieldFilter === "all") return result.fields
+    return result.fields.filter((field) => field.status === fieldFilter)
+  }, [fieldFilter, result])
 
   return (
     <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4 shadow-sm">
@@ -94,26 +103,6 @@ export function ResultViewer({
       </div>
 
       <div className="space-y-4">
-        {/* 执行按钮 */}
-        <Button
-          onClick={onExecute}
-          disabled={processState === "loading"}
-          className="w-full bg-primary hover:bg-primary/90"
-          size="lg"
-        >
-          {processState === "loading" ? (
-            <>
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              处理中...
-            </>
-          ) : (
-            <>
-              <Play className="mr-2 h-4 w-4" />
-              执行提取
-            </>
-          )}
-        </Button>
-
         {/* 处理中状态 */}
         {processState === "loading" && (
           <div className="space-y-3 p-4 bg-slate-50 dark:bg-slate-700/30 rounded-lg">
@@ -135,6 +124,38 @@ export function ResultViewer({
         {/* 处理完成结果 */}
         {processState === "success" && result && (
           <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant={fieldFilter === "all" ? "default" : "outline"}
+                className="h-7 text-xs"
+                onClick={() => setFieldFilter("all")}
+              >
+                全部字段
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={
+                  fieldFilter === "low_confidence" ? "default" : "outline"
+                }
+                className="h-7 text-xs"
+                onClick={() => setFieldFilter("low_confidence")}
+              >
+                低置信度
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={fieldFilter === "empty" ? "default" : "outline"}
+                className="h-7 text-xs"
+                onClick={() => setFieldFilter("empty")}
+              >
+                空值
+              </Button>
+            </div>
+
             <Tabs defaultValue="form" className="w-full">
               <TabsList className="grid w-full grid-cols-2">
                 <TabsTrigger value="form">表单视图</TabsTrigger>
@@ -149,6 +170,7 @@ export function ResultViewer({
                       <TableRow>
                         <TableHead className="text-xs">字段名称</TableHead>
                         <TableHead className="text-xs">识别值</TableHead>
+                        <TableHead className="text-xs">定位</TableHead>
                         <TableHead className="text-xs text-right">
                           置信度
                         </TableHead>
@@ -158,20 +180,43 @@ export function ResultViewer({
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {result.fields.map((field, index) => (
+                      {filteredFields.map((field, index) => (
                         <TableRow
                           key={index}
-                          className={
+                          className={`cursor-pointer transition-colors ${
                             highlightedAnnotationId === field.name
-                              ? "bg-yellow-100 dark:bg-yellow-900/30 transition-colors"
-                              : ""
+                              ? "bg-yellow-100 dark:bg-yellow-900/30"
+                              : field.status === "low_confidence"
+                                ? "bg-amber-50/80 dark:bg-amber-950/20"
+                                : ""
+                          }`}
+                          onClick={() =>
+                            onSelectField?.(field.name, field.page)
                           }
                         >
                           <TableCell className="text-xs font-medium">
-                            {field.name}
+                            <div className="space-y-1">
+                              <div>{field.name}</div>
+                              {field.sourceFieldName ? (
+                                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                                  来源: {field.sourceFieldName}
+                                </div>
+                              ) : null}
+                            </div>
                           </TableCell>
                           <TableCell className="text-xs">
                             {String(field.value)}
+                          </TableCell>
+                          <TableCell className="text-xs">
+                            {field.bbox ? (
+                              <Badge variant="outline" className="text-[10px]">
+                                第 {field.page ?? field.bbox.page ?? 1} 页
+                              </Badge>
+                            ) : (
+                              <span className="text-slate-400 dark:text-slate-500">
+                                无定位
+                              </span>
+                            )}
                           </TableCell>
                           <TableCell className="text-xs text-right">
                             {(field.confidence * 100).toFixed(1)}%
@@ -179,17 +224,33 @@ export function ResultViewer({
                           <TableCell className="text-xs text-right">
                             <Badge
                               variant={
-                                field.confidence >= 0.8
+                                field.status === "success"
                                   ? "default"
-                                  : "secondary"
+                                  : field.status === "empty"
+                                    ? "outline"
+                                    : "secondary"
                               }
                               className="text-[10px]"
                             >
-                              {field.confidence >= 0.8 ? "成功" : "低置信度"}
+                              {field.status === "success"
+                                ? "成功"
+                                : field.status === "empty"
+                                  ? "空值"
+                                  : "低置信度"}
                             </Badge>
                           </TableCell>
                         </TableRow>
                       ))}
+                      {filteredFields.length === 0 ? (
+                        <TableRow>
+                          <TableCell
+                            colSpan={5}
+                            className="py-8 text-center text-xs text-slate-500"
+                          >
+                            当前筛选条件下没有字段。
+                          </TableCell>
+                        </TableRow>
+                      ) : null}
                     </TableBody>
                   </Table>
                 </ScrollArea>

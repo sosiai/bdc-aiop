@@ -184,6 +184,11 @@ export interface TemplateStore
     mappingId: string,
     direction: "up" | "down",
   ) => void
+  reorderMapping: (
+    fieldId: string,
+    fromMappingId: string,
+    toMappingId: string,
+  ) => void
   updateMapping: (
     fieldId: string,
     mappingId: string,
@@ -447,11 +452,6 @@ export const useTemplateStore = create<TemplateStore>()((set, get) => ({
     }),
 
   loadArchives: async (_page?: number) => {
-    const {
-      selectedBatchId,
-      selectedArchiveType,
-      loadArchives: _loadArchives,
-    } = get()
     // 实际加载逻辑由 hook 中的 archiveApi 调用后 setArchives 更新
     set({ archivePage: _page ?? 1 })
   },
@@ -500,6 +500,24 @@ export const useTemplateStore = create<TemplateStore>()((set, get) => ({
       const newIdx = direction === "up" ? idx - 1 : idx + 1
       if (newIdx < 0 || newIdx >= list.length) return s
       ;[list[idx], list[newIdx]] = [list[newIdx], list[idx]]
+      return { fieldMappings: { ...s.fieldMappings, [fieldId]: list } }
+    }),
+
+  reorderMapping: (fieldId, fromMappingId, toMappingId) =>
+    set((s) => {
+      if (fromMappingId === toMappingId) return s
+
+      const list = [...(s.fieldMappings[fieldId] ?? [])]
+      const fromIndex = list.findIndex(
+        (mapping) => mapping.id === fromMappingId,
+      )
+      const toIndex = list.findIndex((mapping) => mapping.id === toMappingId)
+
+      if (fromIndex < 0 || toIndex < 0) return s
+
+      const [moved] = list.splice(fromIndex, 1)
+      list.splice(toIndex, 0, moved)
+
       return { fieldMappings: { ...s.fieldMappings, [fieldId]: list } }
     }),
 

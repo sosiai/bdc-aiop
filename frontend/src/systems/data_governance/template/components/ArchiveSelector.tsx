@@ -6,8 +6,9 @@
  */
 
 import { ChevronLeft, ChevronRight, Search, Upload } from "lucide-react"
-import { useCallback } from "react"
+import { useCallback, useState } from "react"
 
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -31,6 +32,7 @@ import type { Archive, ArchiveBatch } from "../types"
 
 /** 单文件大小限制：20MB */
 const MAX_FILE_SIZE = 20 * 1024 * 1024
+const MAX_UPLOAD_FILES = 10
 
 export interface ArchiveSelectorProps {
   /** 档案批次列表 */
@@ -118,41 +120,62 @@ export function ArchiveSelector({
   onRemoveFile,
   onSearch,
 }: ArchiveSelectorProps) {
+  const [uploadFeedback, setUploadFeedback] = useState<string | null>(null)
+
+  const validateFiles = useCallback((files: File[]) => {
+    const accepted: File[] = []
+    const rejectedMessages: string[] = []
+
+    files.forEach((file) => {
+      if (!["image/jpeg", "image/png", "application/pdf"].includes(file.type)) {
+        rejectedMessages.push(`${file.name} 格式不支持`)
+        return
+      }
+
+      if (file.size > MAX_FILE_SIZE) {
+        rejectedMessages.push(`${file.name} 超过 20MB`)
+        return
+      }
+
+      accepted.push(file)
+    })
+
+    if (accepted.length > MAX_UPLOAD_FILES) {
+      rejectedMessages.push(`单次最多上传 ${MAX_UPLOAD_FILES} 个文件`)
+    }
+
+    setUploadFeedback(
+      rejectedMessages.length > 0 ? rejectedMessages.join("；") : null,
+    )
+
+    return accepted.slice(0, MAX_UPLOAD_FILES)
+  }, [])
+
   /** 处理文件拖拽 */
   const handleFileDrop = useCallback(
     (e: React.DragEvent) => {
       e.preventDefault()
       onSetDragOver(false)
 
-      const files = Array.from(e.dataTransfer.files).filter(
-        (f) =>
-          ["image/jpeg", "image/png", "application/pdf"].includes(f.type) &&
-          f.size <= MAX_FILE_SIZE,
-      )
-
-      if (files.length === 0) {
-        // 可以在这里添加文件大小超过限制的提示
-        console.warn("部分文件因超过 2MB 限制被过滤")
+      const files = validateFiles(Array.from(e.dataTransfer.files))
+      if (files.length > 0) {
+        onAddFiles(files)
       }
-
-      onAddFiles(files.slice(0, 10))
     },
-    [onSetDragOver, onAddFiles],
+    [onAddFiles, onSetDragOver, validateFiles],
   )
 
   /** 处理文件选择 */
   const handleFileSelect = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
-      const files = Array.from(e.target.files || []).filter(
-        (f) =>
-          ["image/jpeg", "image/png", "application/pdf"].includes(f.type) &&
-          f.size <= MAX_FILE_SIZE,
-      )
-      onAddFiles(files.slice(0, 10))
+      const files = validateFiles(Array.from(e.target.files || []))
+      if (files.length > 0) {
+        onAddFiles(files)
+      }
       // 重置 input 以便重复选择同一文件
       e.target.value = ""
     },
-    [onAddFiles],
+    [onAddFiles, validateFiles],
   )
 
   return (
@@ -281,6 +304,9 @@ export function ArchiveSelector({
                   <TableHead className="p-2 text-xs font-bold">
                     业务号
                   </TableHead>
+                  <TableHead className="p-2 text-xs font-bold">
+                    档案类型
+                  </TableHead>
                   <TableHead className="p-2 text-right text-xs font-bold">
                     页数
                   </TableHead>
@@ -311,11 +337,29 @@ export function ArchiveSelector({
                     <TableCell className="p-2 text-xs font-medium tracking-tight text-slate-800 dark:text-slate-100">
                       {archive.businessId}
                     </TableCell>
+                    <TableCell className="p-2 text-xs text-slate-500 dark:text-slate-300">
+                      <div className="space-y-1">
+                        <div>{archive.archiveType}</div>
+                        <Badge variant="outline" className="text-[10px]">
+                          {archive.pages > 0 ? "可预览" : "待处理"}
+                        </Badge>
+                      </div>
+                    </TableCell>
                     <TableCell className="p-2 text-right text-xs text-slate-400 dark:text-slate-400">
                       {archive.pages}页
                     </TableCell>
                   </TableRow>
                 ))}
+                {archives.length === 0 ? (
+                  <TableRow>
+                    <TableCell
+                      colSpan={4}
+                      className="p-6 text-center text-xs text-slate-500"
+                    >
+                      当前筛选条件下没有档案，请调整批次、档案类型或业务号关键词。
+                    </TableCell>
+                  </TableRow>
+                ) : null}
               </TableBody>
             </Table>
           </div>
@@ -383,7 +427,8 @@ export function ArchiveSelector({
           </div>
 
           {/* 拖拽上传区域 */}
-          <div
+          <button
+            type="button"
             className={`border-2 border-dashed rounded-xl py-8 text-center transition-all ${
               uploadArchiveType
                 ? uploadDragOver
@@ -415,9 +460,15 @@ export function ArchiveSelector({
               点击或拖拽文件到此处上传
             </p>
             <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1">
-              支持 JPG、PNG、PDF 格式，单文件最大 20MB
+              支持 JPG、PNG、PDF 格式，单文件最大 20MB，单次最多 10 个文件
             </p>
-          </div>
+          </button>
+
+          {uploadFeedback ? (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:border-amber-800 dark:bg-amber-950/20 dark:text-amber-300">
+              {uploadFeedback}
+            </div>
+          ) : null}
 
           {/* 已上传文件列表 */}
           {uploadedFiles.length > 0 && (

@@ -5,9 +5,6 @@
  * @module systems/data_governance/template/components/TemplateSaver
  */
 
-import { Save, TestTube } from "lucide-react"
-
-import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -32,12 +29,6 @@ export interface TemplateSaverProps {
   onSetTemplateStatus: (status: TemplateStatus) => void
   /** 设置变更说明回调 */
   onSetChangeDescription: (desc: string) => void
-  /** 保存模板回调 */
-  onSave: () => void
-  /** 保存并测试回调 */
-  onSaveAndTest: (executeOcr: () => Promise<void>) => void
-  /** 执行 OCR 回调 */
-  onExecuteOcr: () => Promise<void>
 }
 
 /**
@@ -52,9 +43,6 @@ export function TemplateSaver({
   onSetTemplateName,
   onSetTemplateStatus,
   onSetChangeDescription,
-  onSave,
-  onSaveAndTest,
-  onExecuteOcr,
 }: TemplateSaverProps) {
   return (
     <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4 shadow-sm">
@@ -148,27 +136,6 @@ export function TemplateSaver({
             </div>
           </CardContent>
         </Card>
-
-        {/* 保存按钮 */}
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            className="flex-1 text-xs"
-            onClick={onSave}
-            disabled={!templateName}
-          >
-            <Save className="mr-2 h-4 w-4" />
-            保存模板
-          </Button>
-          <Button
-            className="flex-1 text-xs bg-primary hover:bg-primary/90"
-            onClick={() => onSaveAndTest(onExecuteOcr)}
-            disabled={!templateName}
-          >
-            <TestTube className="mr-2 h-4 w-4" />
-            保存并测试
-          </Button>
-        </div>
       </div>
     </div>
   )

@@ -5,6 +5,7 @@
  */
 
 import type { LucideIcon } from "lucide-react"
+import type { AbsoluteBBox, BBox } from "../utils/bbox"
 
 /** 页面类型 */
 export type PageKey = "dashboard" | "template-validation"
@@ -82,6 +83,10 @@ export interface OcrResult {
     name: string
     value: string | number | boolean
     confidence: number
+    sourceFieldName?: string
+    bbox?: BBox | AbsoluteBBox
+    page?: number
+    status?: "success" | "low_confidence" | "empty"
   }>
   rawJson: Record<string, unknown>
 }

@@ -1,7 +1,7 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router"
-import { useEffect, useState } from "react"
-
 import { ChevronRight } from "lucide-react"
+// Context to pass page title to layout
+import { createContext, useContext, useEffect, useState } from "react"
 import { Footer } from "@/components/Common/Footer"
 import AppSidebar from "@/components/Sidebar/AppSidebar"
 import {
@@ -28,9 +28,6 @@ import {
 } from "@/components/ui/sidebar"
 import useAuth, { isLoggedIn } from "@/hooks/useAuth"
 import { useDistrictStore } from "@/hooks/useDistrictStore"
-
-// Context to pass page title to layout
-import { createContext, useContext } from "react"
 
 interface PageTitleContextType {
   title: string
@@ -79,7 +76,10 @@ function Layout() {
   // 处理区县切换
   const handleDivisionChange = (value: string) => {
     const newDivisionId = value === "all" ? null : Number(value)
-    const divisionName = value === "all" ? "全部区县" : divisions.find(d => d.id === newDivisionId)?.name || "未知区县"
+    const divisionName =
+      value === "all"
+        ? "全部区县"
+        : divisions.find((d) => d.id === newDivisionId)?.name || "未知区县"
 
     // 如果切换到当前选中的区县，不需要确认
     if (newDivisionId === selectedDivisionId) {
@@ -103,17 +103,23 @@ function Layout() {
   }
 
   return (
-    <PageTitleContext.Provider value={{ title: pageTitle, setTitle: setPageTitle }}>
+    <PageTitleContext.Provider
+      value={{ title: pageTitle, setTitle: setPageTitle }}
+    >
       <SidebarProvider>
         <AppSidebar />
         <SidebarInset>
           {/* 业务治理面包屑 - 固定在顶部 */}
           <div className="sticky top-0 z-20 flex h-10 items-center gap-2 border-b bg-background px-4">
-            <span className="text-sm text-muted-foreground font-bold">业务治理</span>
+            <span className="text-sm text-muted-foreground font-bold">
+              业务治理
+            </span>
             {pageTitle && (
               <>
                 <ChevronRight className="h-3 w-3 text-muted-foreground/50" />
-                <span className="text-sm text-foreground font-black">{pageTitle}</span>
+                <span className="text-sm text-foreground font-black">
+                  {pageTitle}
+                </span>
               </>
             )}
           </div>
@@ -125,7 +131,9 @@ function Layout() {
             {/* 右侧区县下拉 */}
             <div className="ml-auto flex items-center gap-3">
               {loading ? (
-                <span className="text-xs text-muted-foreground">加载区县...</span>
+                <span className="text-xs text-muted-foreground">
+                  加载区县...
+                </span>
               ) : (
                 <Select
                   value={
@@ -160,17 +168,25 @@ function Layout() {
       </SidebarProvider>
 
       {/* 区县切换确认对话框 */}
-      <AlertDialog open={pendingDivision !== null} onOpenChange={() => setPendingDivision(null)}>
+      <AlertDialog
+        open={pendingDivision !== null}
+        onOpenChange={() => setPendingDivision(null)}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>确认切换区县</AlertDialogTitle>
             <AlertDialogDescription>
-              确定要切换到「{pendingDivision?.name}」吗？切换后页面将刷新，数据将按新区县过滤。
+              确定要切换到「{pendingDivision?.name}
+              」吗？切换后页面将刷新，数据将按新区县过滤。
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setPendingDivision(null)}>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmDivisionChange}>确认切换</AlertDialogAction>
+            <AlertDialogCancel onClick={() => setPendingDivision(null)}>
+              取消
+            </AlertDialogCancel>
+            <AlertDialogAction onClick={confirmDivisionChange}>
+              确认切换
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

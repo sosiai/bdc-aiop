@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/dialog"
 import { Toggle } from "@/components/ui/toggle"
 import type { AbsoluteBBox, BBox } from "../utils/bbox"
+import { isValidBBox } from "../utils/bbox"
 
 export interface ImagePreviewProps {
   /** 图片 URL 列表 */
@@ -49,7 +50,7 @@ export interface ImagePreviewProps {
     id: string
     label: string
     confidence: number
-    bbox: BBox
+    bbox: BBox | AbsoluteBBox
   }>
   /** 档案文件列表（用于下载和缩略图） */
   archiveFiles?: Array<{
@@ -95,7 +96,7 @@ export function ImagePreview({
   rotation,
   showAnnotations,
   annotations = [],
-  archiveFiles = [],
+  archiveFiles: _archiveFiles = [],
   imageWidth: propImageWidth,
   imageHeight: propImageHeight,
   onPrevPage,
@@ -159,18 +160,18 @@ export function ImagePreview({
   }
 
   /** Lightbox 上一页 */
-  const handleLightboxPrev = () => {
+  const handleLightboxPrev = useCallback(() => {
     if (currentPage > 1) {
       onGoToPage(currentPage - 1)
     }
-  }
+  }, [currentPage, onGoToPage])
 
   /** Lightbox 下一页 */
-  const handleLightboxNext = () => {
+  const handleLightboxNext = useCallback(() => {
     if (currentPage < totalPages) {
       onGoToPage(currentPage + 1)
     }
-  }
+  }, [currentPage, onGoToPage, totalPages])
 
   /** 下载当前页 */
   const handleDownload = () => {
@@ -224,13 +225,22 @@ export function ImagePreview({
   }
 
   /** 将相对坐标转换为绝对坐标 */
-  const toAbsolute = (bbox: BBox): AbsoluteBBox => ({
-    x: bbox.x * imageWidth,
-    y: bbox.y * imageHeight,
-    width: bbox.width * imageWidth,
-    height: bbox.height * imageHeight,
-    page: bbox.page,
-  })
+  const toAbsolute = (bbox: BBox | AbsoluteBBox): AbsoluteBBox =>
+    isValidBBox(bbox)
+      ? {
+          x: bbox.x * imageWidth,
+          y: bbox.y * imageHeight,
+          width: bbox.width * imageWidth,
+          height: bbox.height * imageHeight,
+          page: bbox.page,
+        }
+      : {
+          x: bbox.x,
+          y: bbox.y,
+          width: bbox.width,
+          height: bbox.height,
+          page: bbox.page,
+        }
 
   /** 计算缩略图列表（最多 MAX_THUMBNAIL_PAGES 页） */
   const thumbnailPages =
@@ -386,14 +396,19 @@ export function ImagePreview({
           {imageUrl ? (
             <>
               {/* 图片（点击打开 Lightbox） */}
-              <img
-                src={imageUrl}
-                alt={`档案第 ${currentPage} 页`}
-                className="max-w-full max-h-full object-contain shadow-lg cursor-zoom-in"
-                style={{ width: imageWidth, height: imageHeight }}
-                onLoad={handleImageLoad}
+              <button
+                type="button"
+                className="cursor-zoom-in"
                 onClick={openLightbox}
-              />
+              >
+                <img
+                  src={imageUrl}
+                  alt={`档案第 ${currentPage} 页`}
+                  className="max-w-full max-h-full object-contain shadow-lg"
+                  style={{ width: imageWidth, height: imageHeight }}
+                  onLoad={handleImageLoad}
+                />
+              </button>
 
               {/* 标注层 */}
               {showAnnotations &&
@@ -402,8 +417,9 @@ export function ImagePreview({
                   .map((annotation) => {
                     const absBbox = toAbsolute(annotation.bbox)
                     return (
-                      <div
+                      <button
                         key={annotation.id}
+                        type="button"
                         className="absolute border-2 border-red-500 cursor-pointer hover:bg-red-500/10 transition-colors"
                         style={{
                           left: absBbox.x,
@@ -421,7 +437,7 @@ export function ImagePreview({
                           {annotation.label}{" "}
                           {(annotation.confidence * 100).toFixed(0)}%
                         </div>
-                      </div>
+                      </button>
                     )
                   })}
             </>
@@ -446,6 +462,7 @@ export function ImagePreview({
             ) : (
               <button
                 key={pageNum}
+                type="button"
                 onClick={() => onGoToPage(pageNum)}
                 className={`flex-shrink-0 w-8 h-8 text-xs rounded border transition-colors ${
                   pageNum === currentPage
@@ -560,10 +577,7 @@ export function ImagePreview({
           )}
 
           {/* Lightbox 图片 */}
-          <div
-            className="w-full h-full flex items-center justify-center overflow-auto"
-            onClick={closeLightbox}
-          >
+          <div className="w-full h-full flex items-center justify-center overflow-auto">
             {imageUrl && (
               <img
                 src={imageUrl}
@@ -573,7 +587,6 @@ export function ImagePreview({
                   transform: `scale(${lightboxZoom}) rotate(${lightboxRotation}deg)`,
                   transition: "transform 0.2s ease",
                 }}
-                onClick={(e) => e.stopPropagation()}
               />
             )}
           </div>

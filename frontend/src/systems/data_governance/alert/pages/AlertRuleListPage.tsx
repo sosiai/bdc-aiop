@@ -1,21 +1,63 @@
 /**
  * 预警规则管理页面
  */
-import { useCallback, useEffect, useState } from "react"
 
 import { AlertCircle, Plus, Trash2 } from "lucide-react"
+import { useCallback, useEffect, useState } from "react"
 
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
 
-import { ALERT_TYPES, alertApi, type AlertRule, type AlertRuleCreate, type AlertRuleUpdate } from "../api/client"
+import {
+  ALERT_TYPES,
+  type AlertRule,
+  type AlertRuleCreate,
+  type AlertRuleUpdate,
+  alertApi,
+} from "../api/client"
 
 export function AlertRuleListPage() {
   const [rules, setRules] = useState<AlertRule[]>([])
@@ -83,11 +125,20 @@ export function AlertRuleListPage() {
     try {
       if (editingRule) {
         const updateData: AlertRuleUpdate = {}
-        if (formData.rule_name !== editingRule.rule_name) updateData.rule_name = formData.rule_name
-        if (formData.alert_type !== editingRule.alert_type) updateData.alert_type = formData.alert_type
-        if (formData.threshold_value !== editingRule.threshold_value) updateData.threshold_value = formData.threshold_value
-        if (formData.threshold_period_minutes !== editingRule.threshold_period_minutes) updateData.threshold_period_minutes = formData.threshold_period_minutes
-        if (formData.enabled !== editingRule.enabled) updateData.enabled = formData.enabled
+        if (formData.rule_name !== editingRule.rule_name)
+          updateData.rule_name = formData.rule_name
+        if (formData.alert_type !== editingRule.alert_type)
+          updateData.alert_type = formData.alert_type
+        if (formData.threshold_value !== editingRule.threshold_value)
+          updateData.threshold_value = formData.threshold_value
+        if (
+          formData.threshold_period_minutes !==
+          editingRule.threshold_period_minutes
+        )
+          updateData.threshold_period_minutes =
+            formData.threshold_period_minutes
+        if (formData.enabled !== editingRule.enabled)
+          updateData.enabled = formData.enabled
 
         await alertApi.updateRule(editingRule.id, updateData)
       } else {
@@ -135,7 +186,9 @@ export function AlertRuleListPage() {
       <Card>
         <CardHeader>
           <CardTitle>预警规则列表</CardTitle>
-          <CardDescription>管理系统中的预警规则，包括识别成功率、队列积压、处理超时等预警</CardDescription>
+          <CardDescription>
+            管理系统中的预警规则，包括识别成功率、队列积压、处理超时等预警
+          </CardDescription>
         </CardHeader>
         <CardContent>
           {loading ? (
@@ -163,7 +216,9 @@ export function AlertRuleListPage() {
               <TableBody>
                 {rules.map((rule) => (
                   <TableRow key={rule.id}>
-                    <TableCell className="font-medium">{rule.rule_name}</TableCell>
+                    <TableCell className="font-medium">
+                      {rule.rule_name}
+                    </TableCell>
                     <TableCell>{getAlertTypeLabel(rule.alert_type)}</TableCell>
                     <TableCell>
                       {rule.alert_type === "SUCCESS_RATE"
@@ -184,12 +239,20 @@ export function AlertRuleListPage() {
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
-                        <Button variant="ghost" size="sm" onClick={() => openEditDialog(rule)}>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => openEditDialog(rule)}
+                        >
                           编辑
                         </Button>
                         <AlertDialog>
                           <AlertDialogTrigger asChild>
-                            <Button variant="ghost" size="sm" className="text-red-600">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="text-red-600"
+                            >
                               <Trash2 className="h-4 w-4" />
                             </Button>
                           </AlertDialogTrigger>
@@ -197,12 +260,15 @@ export function AlertRuleListPage() {
                             <AlertDialogHeader>
                               <AlertDialogTitle>确认删除</AlertDialogTitle>
                               <AlertDialogDescription>
-                                确定要删除预警规则 "{rule.rule_name}" 吗？此操作不可撤销。
+                                确定要删除预警规则 "{rule.rule_name}"
+                                吗？此操作不可撤销。
                               </AlertDialogDescription>
                             </AlertDialogHeader>
                             <AlertDialogFooter>
                               <AlertDialogCancel>取消</AlertDialogCancel>
-                              <AlertDialogAction onClick={() => handleDelete(rule.id)}>
+                              <AlertDialogAction
+                                onClick={() => handleDelete(rule.id)}
+                              >
                                 删除
                               </AlertDialogAction>
                             </AlertDialogFooter>
@@ -222,7 +288,9 @@ export function AlertRuleListPage() {
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
-            <DialogTitle>{editingRule ? "编辑预警规则" : "新建预警规则"}</DialogTitle>
+            <DialogTitle>
+              {editingRule ? "编辑预警规则" : "新建预警规则"}
+            </DialogTitle>
             <DialogDescription>
               {editingRule ? "修改预警规则配置" : "创建新的预警规则"}
             </DialogDescription>
@@ -233,7 +301,9 @@ export function AlertRuleListPage() {
               <Input
                 id="rule_name"
                 value={formData.rule_name}
-                onChange={(e) => setFormData({ ...formData, rule_name: e.target.value })}
+                onChange={(e) =>
+                  setFormData({ ...formData, rule_name: e.target.value })
+                }
                 placeholder="如：识别成功率预警"
               />
             </div>
@@ -242,7 +312,9 @@ export function AlertRuleListPage() {
               <Label htmlFor="alert_type">预警类型</Label>
               <Select
                 value={formData.alert_type}
-                onValueChange={(value) => setFormData({ ...formData, alert_type: value })}
+                onValueChange={(value) =>
+                  setFormData({ ...formData, alert_type: value })
+                }
               >
                 <SelectTrigger>
                   <SelectValue placeholder="选择预警类型" />
@@ -269,7 +341,10 @@ export function AlertRuleListPage() {
                 max={formData.alert_type === "SUCCESS_RATE" ? 1 : undefined}
                 value={formData.threshold_value}
                 onChange={(e) =>
-                  setFormData({ ...formData, threshold_value: parseFloat(e.target.value) })
+                  setFormData({
+                    ...formData,
+                    threshold_value: parseFloat(e.target.value),
+                  })
                 }
               />
             </div>
@@ -282,7 +357,10 @@ export function AlertRuleListPage() {
                 min="1"
                 value={formData.threshold_period_minutes}
                 onChange={(e) =>
-                  setFormData({ ...formData, threshold_period_minutes: parseInt(e.target.value) })
+                  setFormData({
+                    ...formData,
+                    threshold_period_minutes: parseInt(e.target.value, 10),
+                  })
                 }
               />
             </div>
@@ -291,7 +369,9 @@ export function AlertRuleListPage() {
               <Switch
                 id="enabled"
                 checked={formData.enabled}
-                onCheckedChange={(checked) => setFormData({ ...formData, enabled: checked })}
+                onCheckedChange={(checked) =>
+                  setFormData({ ...formData, enabled: checked })
+                }
               />
               <Label htmlFor="enabled">启用此规则</Label>
             </div>
@@ -301,7 +381,9 @@ export function AlertRuleListPage() {
               <Input
                 id="notify_emails"
                 value={formData.notify_emails || ""}
-                onChange={(e) => setFormData({ ...formData, notify_emails: e.target.value })}
+                onChange={(e) =>
+                  setFormData({ ...formData, notify_emails: e.target.value })
+                }
                 placeholder="如：admin@example.com,user@example.com"
               />
             </div>
@@ -311,7 +393,9 @@ export function AlertRuleListPage() {
               <Input
                 id="description"
                 value={formData.description || ""}
-                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                onChange={(e) =>
+                  setFormData({ ...formData, description: e.target.value })
+                }
                 placeholder="规则描述..."
               />
             </div>

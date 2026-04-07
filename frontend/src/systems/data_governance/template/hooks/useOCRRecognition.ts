@@ -14,6 +14,142 @@ import type {
   SatisfactionRating,
 } from "../api/ocr-types"
 import { useTemplateStore } from "../stores/templateStore"
+import type { OcrResult } from "../types"
+
+function normalizeFieldValue(value: unknown): string | number | boolean {
+  if (
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean"
+  ) {
+    return value
+  }
+
+  if (value && typeof value === "object") {
+    return (value as { text?: string }).text ?? JSON.stringify(value)
+  }
+
+  return ""
+}
+
+function normalizeFieldStatus(
+  value: string | number | boolean,
+  confidence: number,
+): "success" | "low_confidence" | "empty" {
+  if (value === "") {
+    return "empty"
+  }
+
+  return confidence >= 0.8 ? "success" : "low_confidence"
+}
+
+function normalizeBBox(rawBBox: unknown, fallbackPage?: number) {
+  if (!rawBBox || typeof rawBBox !== "object") {
+    return undefined
+  }
+
+  const bbox = rawBBox as Record<string, unknown>
+  const x = typeof bbox.x === "number" ? bbox.x : undefined
+  const y = typeof bbox.y === "number" ? bbox.y : undefined
+  const width = typeof bbox.width === "number" ? bbox.width : undefined
+  const height = typeof bbox.height === "number" ? bbox.height : undefined
+
+  if (
+    x === undefined ||
+    y === undefined ||
+    width === undefined ||
+    height === undefined
+  ) {
+    return undefined
+  }
+
+  const page =
+    typeof bbox.page === "number"
+      ? bbox.page
+      : typeof fallbackPage === "number"
+        ? fallbackPage
+        : undefined
+
+  return { x, y, width, height, page }
+}
+
+function parseOcrResult(rawResult: unknown): OcrResult | null {
+  if (!rawResult || typeof rawResult !== "object") {
+    return null
+  }
+
+  const ocrResult = rawResult as Record<string, unknown>
+  const ocrFields = Array.isArray(ocrResult.fields)
+    ? (ocrResult.fields as Array<Record<string, unknown>>)
+    : []
+  const bboxCandidates = Array.isArray(ocrResult.bboxes)
+    ? (ocrResult.bboxes as Array<Record<string, unknown>>)
+    : []
+
+  const fields =
+    ocrFields.length > 0
+      ? ocrFields.map((field, index) => {
+          const fieldName =
+            typeof field.field_name === "string"
+              ? field.field_name
+              : typeof field.name === "string"
+                ? field.name
+                : `field_${index + 1}`
+          const page =
+            typeof field.page === "number"
+              ? field.page
+              : typeof field.page_number === "number"
+                ? field.page_number
+                : 1
+          const bboxFromField = normalizeBBox(
+            field.field_bbox ?? field.bbox,
+            page,
+          )
+          const bboxFromCollection = normalizeBBox(
+            bboxCandidates.find((candidate) => {
+              const candidateField =
+                typeof candidate.field === "string"
+                  ? candidate.field
+                  : typeof candidate.field_name === "string"
+                    ? candidate.field_name
+                    : undefined
+              return candidateField === fieldName
+            }),
+            page,
+          )
+          const value = normalizeFieldValue(field.field_value ?? field.value)
+          const confidence =
+            typeof field.confidence === "number" ? field.confidence : 0.95
+          const sourceFieldName =
+            typeof field.source_field_name === "string"
+              ? field.source_field_name
+              : typeof field.source_field_id === "string"
+                ? field.source_field_id
+                : undefined
+
+          return {
+            name: fieldName,
+            value,
+            confidence,
+            sourceFieldName,
+            bbox: bboxFromField ?? bboxFromCollection,
+            page,
+            status: normalizeFieldStatus(value, confidence),
+          }
+        })
+      : Object.entries(ocrResult).map(([key, value]) => ({
+          name: key,
+          value: normalizeFieldValue(value),
+          confidence: 0.95,
+          page: 1,
+          status: normalizeFieldStatus(normalizeFieldValue(value), 0.95),
+        }))
+
+  return {
+    fields,
+    rawJson: ocrResult,
+  }
+}
 
 /** 验证状态存储 key */
 const VALIDATION_STATE_KEY = "ocr_validation_state"
@@ -86,17 +222,9 @@ export function useOCRRecognition() {
   const store = useTemplateStore()
 
   const {
-    selectedArchiveId,
-    uploadedFiles,
     selectedFields,
     currentTemplateId,
-    templateName,
-    systemPrompt,
-    userPrompt,
     ocrModel,
-    uploadMode,
-    uploadArchiveType,
-    selectedArchive,
     processState,
     task,
     result,
@@ -110,7 +238,6 @@ export function useOCRRecognition() {
     setSatisfactionRating,
     setSatisfactionFeedback,
     setValidationError,
-    clearValidationError,
   } = store
 
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -376,47 +503,10 @@ export function useOCRRecognition() {
               setProcessState("success")
               setCurrentStep("识别完成")
 
-              const ocrResult = validation.ocr_result_json
-              const ocrFields = (ocrResult.fields || []) as Array<
-                Record<string, unknown>
-              >
-              const fields = ocrFields.map((field) => {
-                // 提取字段名称
-                const fieldName =
-                  typeof field.field_name === "string"
-                    ? field.field_name
-                    : typeof field.name === "string"
-                      ? field.name
-                      : ""
-                // 处理各种可能的字段值格式
-                let fieldValue: string | number | boolean = ""
-                const rawValue = field.field_value ?? field.value
-                if (typeof rawValue === "string") {
-                  fieldValue = rawValue
-                } else if (typeof rawValue === "number") {
-                  fieldValue = rawValue
-                } else if (typeof rawValue === "boolean") {
-                  fieldValue = rawValue
-                } else if (rawValue && typeof rawValue === "object") {
-                  // 如果是对象，尝试提取 text 或转换为 JSON 字符串
-                  fieldValue =
-                    (rawValue as { text?: string }).text ??
-                    JSON.stringify(rawValue)
-                }
-                return {
-                  name: fieldName,
-                  value: fieldValue,
-                  confidence:
-                    typeof field.confidence === "number"
-                      ? field.confidence
-                      : 0.95,
-                }
-              })
-
-              setResult({
-                fields,
-                rawJson: ocrResult as Record<string, unknown>,
-              })
+              const parsedResult = parseOcrResult(validation.ocr_result_json)
+              if (parsedResult) {
+                setResult(parsedResult)
+              }
 
               setTask({
                 id: tId,
@@ -554,17 +644,10 @@ export function useOCRRecognition() {
           setProcessState("success")
           setCurrentStep("识别完成")
 
-          const ocrResult = validation.ocr_result_json
-          const fields = Object.entries(ocrResult).map(([key, value]) => ({
-            name: key,
-            value: String(value),
-            confidence: 0.95,
-          }))
-
-          setResult({
-            fields,
-            rawJson: ocrResult as Record<string, unknown>,
-          })
+          const parsedResult = parseOcrResult(validation.ocr_result_json)
+          if (parsedResult) {
+            setResult(parsedResult)
+          }
 
           setTask({
             id: savedTaskId,
@@ -612,47 +695,10 @@ export function useOCRRecognition() {
               setProcessState("success")
               setCurrentStep("识别完成")
 
-              const ocrResult = validation.ocr_result_json
-              const ocrFields = (ocrResult.fields || []) as Array<
-                Record<string, unknown>
-              >
-              const fields = ocrFields.map((field) => {
-                // 提取字段名称
-                const fieldName =
-                  typeof field.field_name === "string"
-                    ? field.field_name
-                    : typeof field.name === "string"
-                      ? field.name
-                      : ""
-                // 处理各种可能的字段值格式
-                let fieldValue: string | number | boolean = ""
-                const rawValue = field.field_value ?? field.value
-                if (typeof rawValue === "string") {
-                  fieldValue = rawValue
-                } else if (typeof rawValue === "number") {
-                  fieldValue = rawValue
-                } else if (typeof rawValue === "boolean") {
-                  fieldValue = rawValue
-                } else if (rawValue && typeof rawValue === "object") {
-                  // 如果是对象，尝试提取 text 或转换为 JSON 字符串
-                  fieldValue =
-                    (rawValue as { text?: string }).text ??
-                    JSON.stringify(rawValue)
-                }
-                return {
-                  name: fieldName,
-                  value: fieldValue,
-                  confidence:
-                    typeof field.confidence === "number"
-                      ? field.confidence
-                      : 0.95,
-                }
-              })
-
-              setResult({
-                fields,
-                rawJson: ocrResult as Record<string, unknown>,
-              })
+              const parsedResult = parseOcrResult(validation.ocr_result_json)
+              if (parsedResult) {
+                setResult(parsedResult)
+              }
 
               setTask({
                 id: savedTaskId,

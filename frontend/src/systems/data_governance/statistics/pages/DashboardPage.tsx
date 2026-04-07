@@ -23,12 +23,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { statisticsApi } from "../api/client"
+import { usePageTitle } from "@/routes/_layout"
 import type {
   ArchiveTypeStatsItem,
   QueueBacklogItem,
   TaskTrendItem,
 } from "../api/client"
+import { statisticsApi } from "../api/client"
 
 interface StatisticsOverview {
   today_processed: number
@@ -46,9 +47,12 @@ interface StatisticsOverview {
  * 统计看板页面
  */
 export function StatisticsDashboardPage() {
+  const { setTitle } = usePageTitle()
   const [overview, setOverview] = useState<StatisticsOverview | null>(null)
   const [trend, setTrend] = useState<TaskTrendItem[]>([])
-  const [archiveTypeStats, setArchiveTypeStats] = useState<ArchiveTypeStatsItem[]>([])
+  const [archiveTypeStats, setArchiveTypeStats] = useState<
+    ArchiveTypeStatsItem[]
+  >([])
   const [loading, setLoading] = useState(true)
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
 
@@ -80,6 +84,11 @@ export function StatisticsDashboardPage() {
   }, [])
 
   useEffect(() => {
+    setTitle("数据统计")
+    return () => setTitle("")
+  }, [setTitle])
+
+  useEffect(() => {
     loadStatistics()
   }, [loadStatistics])
 
@@ -89,24 +98,87 @@ export function StatisticsDashboardPage() {
     return `${(ms / 1000).toFixed(1)}s`
   }
 
+  const priorityQueueItems = [
+    {
+      label: "高优先级",
+      value: overview?.queue_backlog?.high ?? 0,
+      tone: "text-red-600",
+      surface: "bg-red-50 dark:bg-red-900/20",
+    },
+    {
+      label: "普通优先级",
+      value: overview?.queue_backlog?.normal ?? 0,
+      tone: "text-amber-600",
+      surface: "bg-amber-50 dark:bg-amber-900/20",
+    },
+    {
+      label: "低优先级",
+      value: overview?.queue_backlog?.low ?? 0,
+      tone: "text-emerald-600",
+      surface: "bg-emerald-50 dark:bg-emerald-900/20",
+    },
+  ]
+
+  const actionItems = [
+    {
+      label: "待处理任务",
+      value: overview?.pending_tasks ?? 0,
+      description: "建议优先检查积压是否集中在某个优先级队列。",
+    },
+    {
+      label: "失败任务",
+      value: overview?.failed_tasks ?? 0,
+      description: "失败量偏高时应回看模板质量和 OCR 模型配置。",
+    },
+    {
+      label: "处理中任务",
+      value: overview?.processing_tasks ?? 0,
+      description: "持续处理中不下降时，优先排查工作线程和外部 OCR 接口。",
+    },
+  ]
+
   return (
-    <div className="flex flex-col gap-6 p-6">
-      {/* 页面标题 */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">数据统计</h1>
-          <p className="text-muted-foreground">OCR 处理数据统计与分析</p>
+    <div className="flex flex-col gap-6 bg-slate-50 p-6 dark:bg-slate-950">
+      <div className="rounded-2xl border bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-2">
+            <div className="flex items-center gap-2">
+              <Badge variant="secondary">OCR 运营看板</Badge>
+              {lastUpdated ? (
+                <span className="text-xs text-muted-foreground">
+                  最近更新 {lastUpdated.toLocaleTimeString()}
+                </span>
+              ) : null}
+            </div>
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight">数据统计</h1>
+              <p className="text-sm text-muted-foreground">
+                聚焦 OCR
+                队列健康度、识别效率和档案类型表现，快速定位异常与积压。
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <Badge variant={loading ? "secondary" : "outline"}>
+              {loading ? "刷新中" : "实时快照"}
+            </Badge>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={loadStatistics}
+              disabled={loading}
+            >
+              <RefreshCw
+                className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`}
+              />
+              刷新
+            </Button>
+          </div>
         </div>
-        <Button variant="outline" size="sm" onClick={loadStatistics} disabled={loading}>
-          <RefreshCw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} />
-          刷新
-        </Button>
       </div>
 
-      {/* 核心指标卡片 */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {/* 今日处理量 */}
-        <Card>
+        <Card className="border-slate-200 shadow-sm dark:border-slate-800">
           <CardHeader className="pb-2">
             <CardDescription>今日处理量</CardDescription>
             <CardTitle className="text-3xl">
@@ -120,8 +192,7 @@ export function StatisticsDashboardPage() {
           </CardContent>
         </Card>
 
-        {/* 识别成功率 */}
-        <Card>
+        <Card className="border-slate-200 shadow-sm dark:border-slate-800">
           <CardHeader className="pb-2">
             <CardDescription>识别成功率</CardDescription>
             <CardTitle className="text-3xl">
@@ -140,8 +211,7 @@ export function StatisticsDashboardPage() {
           </CardContent>
         </Card>
 
-        {/* 平均处理时间 */}
-        <Card>
+        <Card className="border-slate-200 shadow-sm dark:border-slate-800">
           <CardHeader className="pb-2">
             <CardDescription>平均处理时间</CardDescription>
             <CardTitle className="text-3xl">
@@ -153,111 +223,148 @@ export function StatisticsDashboardPage() {
           </CardContent>
         </Card>
 
-        {/* 任务状态 */}
-        <Card>
+        <Card className="border-slate-200 shadow-sm dark:border-slate-800">
           <CardHeader className="pb-2">
             <CardDescription>任务状态</CardDescription>
             <CardTitle className="text-2xl flex gap-2">
-              <span className="text-blue-500">{overview?.processing_tasks ?? 0}</span>
+              <span className="text-blue-500">
+                {overview?.processing_tasks ?? 0}
+              </span>
               <span className="text-muted-foreground">/</span>
-              <span className="text-yellow-500">{overview?.pending_tasks ?? 0}</span>
+              <span className="text-yellow-500">
+                {overview?.pending_tasks ?? 0}
+              </span>
             </CardTitle>
           </CardHeader>
           <CardContent className="flex gap-2">
-            <Badge variant="secondary">处理中 {overview?.processing_tasks ?? 0}</Badge>
-            <Badge variant="outline">待处理 {overview?.pending_tasks ?? 0}</Badge>
+            <Badge variant="secondary">
+              处理中 {overview?.processing_tasks ?? 0}
+            </Badge>
+            <Badge variant="outline">
+              待处理 {overview?.pending_tasks ?? 0}
+            </Badge>
           </CardContent>
         </Card>
       </div>
 
-      {/* 队列积压 */}
-      <Card>
-        <CardHeader>
-          <CardTitle>队列积压</CardTitle>
-          <CardDescription>各优先级队列的待处理任务数量</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-3 gap-4">
-            <div className="flex flex-col items-center p-4 bg-red-50 dark:bg-red-900/20 rounded-lg">
-              <span className="text-2xl font-bold text-red-600">
-                {overview?.queue_backlog?.high ?? 0}
-              </span>
-              <span className="text-sm text-muted-foreground">高优先级</span>
-            </div>
-            <div className="flex flex-col items-center p-4 bg-yellow-50 dark:bg-yellow-900/20 rounded-lg">
-              <span className="text-2xl font-bold text-yellow-600">
-                {overview?.queue_backlog?.normal ?? 0}
-              </span>
-              <span className="text-sm text-muted-foreground">普通优先级</span>
-            </div>
-            <div className="flex flex-col items-center p-4 bg-green-50 dark:bg-green-900/20 rounded-lg">
-              <span className="text-2xl font-bold text-green-600">
-                {overview?.queue_backlog?.low ?? 0}
-              </span>
-              <span className="text-sm text-muted-foreground">低优先级</span>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* 任务趋势和档案类型统计 */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {/* 任务趋势 */}
-        <Card>
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.2fr_0.8fr]">
+        <Card className="border-slate-200 shadow-sm dark:border-slate-800">
           <CardHeader>
-            <CardTitle>近7天任务趋势</CardTitle>
-            <CardDescription>每日任务创建和完成情况</CardDescription>
+            <CardTitle>队列积压</CardTitle>
+            <CardDescription>
+              按优先级查看当前待处理任务，帮助识别队列堵点。
+            </CardDescription>
           </CardHeader>
           <CardContent>
-            {loading ? (
-              <div className="flex items-center justify-center h-40 text-muted-foreground">
-                加载中...
-              </div>
-            ) : trend.length === 0 ? (
-              <div className="flex items-center justify-center h-40 text-muted-foreground">
-                暂无数据
-              </div>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>日期</TableHead>
-                    <TableHead className="text-right">新建</TableHead>
-                    <TableHead className="text-right">完成</TableHead>
-                    <TableHead className="text-right">成功</TableHead>
-                    <TableHead className="text-right">成功率</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {trend.map((item) => (
-                    <TableRow key={item.date}>
-                      <TableCell className="font-medium">{item.date}</TableCell>
-                      <TableCell className="text-right">{item.created_count}</TableCell>
-                      <TableCell className="text-right">{item.completed_count}</TableCell>
-                      <TableCell className="text-right">{item.success_count}</TableCell>
-                      <TableCell className="text-right">
-                        <Badge
-                          variant={
-                            item.success_rate >= 90
-                              ? "default"
-                              : item.success_rate >= 70
-                                ? "secondary"
-                                : "destructive"
-                          }
-                        >
-                          {item.success_rate}%
-                        </Badge>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+              {priorityQueueItems.map((item) => (
+                <div
+                  key={item.label}
+                  className={`rounded-xl p-4 ${item.surface}`}
+                >
+                  <div className={`text-3xl font-bold ${item.tone}`}>
+                    {item.value}
+                  </div>
+                  <div className="mt-1 text-sm text-muted-foreground">
+                    {item.label}
+                  </div>
+                </div>
+              ))}
+            </div>
           </CardContent>
         </Card>
 
-        {/* 档案类型统计 */}
-        <Card>
+        <Card className="border-slate-200 shadow-sm dark:border-slate-800">
+          <CardHeader>
+            <CardTitle>待处理事项</CardTitle>
+            <CardDescription>
+              把统计信号翻译成可执行的排查动作。
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {actionItems.map((item) => (
+              <div
+                key={item.label}
+                className="rounded-xl border bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-sm font-medium">{item.label}</span>
+                  <Badge variant={item.value > 0 ? "secondary" : "outline"}>
+                    {item.value}
+                  </Badge>
+                </div>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {item.description}
+                </p>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card className="border-slate-200 shadow-sm dark:border-slate-800">
+        <CardHeader>
+          <CardTitle>近 7 天任务趋势</CardTitle>
+          <CardDescription>
+            每日任务创建、完成和成功率，帮助判断趋势是否异常。
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
+            <div className="flex h-40 items-center justify-center text-muted-foreground">
+              加载中...
+            </div>
+          ) : trend.length === 0 ? (
+            <div className="flex h-40 items-center justify-center text-muted-foreground">
+              暂无数据
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>日期</TableHead>
+                  <TableHead className="text-right">新建</TableHead>
+                  <TableHead className="text-right">完成</TableHead>
+                  <TableHead className="text-right">成功</TableHead>
+                  <TableHead className="text-right">成功率</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {trend.map((item) => (
+                  <TableRow key={item.date}>
+                    <TableCell className="font-medium">{item.date}</TableCell>
+                    <TableCell className="text-right">
+                      {item.created_count}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {item.completed_count}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {item.success_count}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Badge
+                        variant={
+                          item.success_rate >= 90
+                            ? "default"
+                            : item.success_rate >= 70
+                              ? "secondary"
+                              : "destructive"
+                        }
+                      >
+                        {item.success_rate}%
+                      </Badge>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Card className="border-slate-200 shadow-sm dark:border-slate-800">
           <CardHeader>
             <CardTitle>档案类型统计</CardTitle>
             <CardDescription>各类型档案的处理量和成功率</CardDescription>
@@ -285,8 +392,12 @@ export function StatisticsDashboardPage() {
                 <TableBody>
                   {archiveTypeStats.map((item) => (
                     <TableRow key={item.archive_type}>
-                      <TableCell className="font-medium">{item.archive_type}</TableCell>
-                      <TableCell className="text-right">{item.total_count}</TableCell>
+                      <TableCell className="font-medium">
+                        {item.archive_type}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {item.total_count}
+                      </TableCell>
                       <TableCell className="text-right text-green-600">
                         {item.success_count}
                       </TableCell>
@@ -313,9 +424,39 @@ export function StatisticsDashboardPage() {
             )}
           </CardContent>
         </Card>
+
+        <Card className="border-slate-200 shadow-sm dark:border-slate-800">
+          <CardHeader>
+            <CardTitle>运行概览</CardTitle>
+            <CardDescription>
+              从完成量、失败量和平均耗时观察当前系统负载。
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-950">
+              <div className="text-xs text-muted-foreground">已完成任务</div>
+              <div className="mt-1 text-3xl font-bold">
+                {overview?.completed_tasks ?? 0}
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-xl bg-red-50 p-4 dark:bg-red-950/20">
+                <div className="text-xs text-muted-foreground">失败任务</div>
+                <div className="mt-1 text-2xl font-semibold text-red-600">
+                  {overview?.failed_tasks ?? 0}
+                </div>
+              </div>
+              <div className="rounded-xl bg-sky-50 p-4 dark:bg-sky-950/20">
+                <div className="text-xs text-muted-foreground">平均耗时</div>
+                <div className="mt-1 text-2xl font-semibold text-sky-600">
+                  {formatProcessingTime(overview?.avg_processing_time_ms ?? 0)}
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
-      {/* 最后更新时间 */}
       {lastUpdated && (
         <div className="text-xs text-muted-foreground text-center">
           最后更新: {lastUpdated.toLocaleTimeString()}

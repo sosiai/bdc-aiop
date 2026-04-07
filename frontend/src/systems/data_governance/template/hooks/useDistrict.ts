@@ -15,6 +15,26 @@ import {
 import useAuth from "@/hooks/useAuth"
 import { useTemplateStore } from "../stores/templateStore"
 
+function flattenDivisionTree(
+  nodes: DivisionTreeResponse[],
+): Array<{ id: number; name: string }> {
+  const result: Array<{ id: number; name: string }> = []
+  for (const node of nodes) {
+    result.push({ id: node.id, name: node.division_name })
+    if (node.children) {
+      for (const child of node.children) {
+        result.push({ id: child.id, name: child.division_name })
+        if (child.children) {
+          for (const grandchild of child.children) {
+            result.push({ id: grandchild.id, name: grandchild.division_name })
+          }
+        }
+      }
+    }
+  }
+  return result
+}
+
 export function useDistrict() {
   const { user } = useAuth()
   const store = useTemplateStore()
@@ -29,27 +49,6 @@ export function useDistrict() {
     setSelectedDivisionId,
     setLoadingDivisions,
   } = store
-
-  /** 扁平化区县树 */
-  const flattenDivisionTree = (
-    nodes: DivisionTreeResponse[],
-  ): Array<{ id: number; name: string }> => {
-    const result: Array<{ id: number; name: string }> = []
-    for (const node of nodes) {
-      result.push({ id: node.id, name: node.division_name })
-      if (node.children) {
-        for (const child of node.children) {
-          result.push({ id: child.id, name: child.division_name })
-          if (child.children) {
-            for (const grandchild of child.children) {
-              result.push({ id: grandchild.id, name: grandchild.division_name })
-            }
-          }
-        }
-      }
-    }
-    return result
-  }
 
   /** 加载区县数据 */
   const loadDivisions = useCallback(async () => {
@@ -95,7 +94,6 @@ export function useDistrict() {
     setUserDivisionIds,
     setSelectedDivisionId,
     setLoadingDivisions,
-    flattenDivisionTree,
   ])
 
   return {

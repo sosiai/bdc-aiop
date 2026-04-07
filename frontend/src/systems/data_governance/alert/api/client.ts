@@ -1,8 +1,34 @@
-import { apiClient } from "@/api/client"
+import axios from "axios"
 
-const BASE_PATH = "/dg/alerts"
+const BASE_PATH = "/api/v1/dg/alerts"
+const MAIN_API_URL = import.meta.env.VITE_MAIN_API_URL ?? ""
 
-// ===== Types =====
+const alertApiClient = axios.create({
+  baseURL: MAIN_API_URL,
+  timeout: 30000,
+  headers: {
+    "Content-Type": "application/json",
+  },
+})
+
+alertApiClient.interceptors.request.use((config) => {
+  const token = localStorage.getItem("access_token")
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`
+  }
+  return config
+})
+
+alertApiClient.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      localStorage.removeItem("access_token")
+      window.location.href = "/login"
+    }
+    return Promise.reject(error)
+  },
+)
 
 export interface AlertRule {
   id: number
@@ -54,49 +80,47 @@ export interface AlertRuleUpdate {
   description?: string | null
 }
 
-// ===== API Client =====
-
 export const alertApi = {
-  // 预警规则
   async listRules(params?: {
     division_id?: number
     enabled?: boolean
   }): Promise<{ data: AlertRule[]; total: number }> {
-    const response = await apiClient.get<{ success: boolean; data: AlertRule[]; total: number }>(
-      `${BASE_PATH}/rules`,
-      { params }
-    )
+    const response = await alertApiClient.get<{
+      success: boolean
+      data: AlertRule[]
+      total: number
+    }>(`${BASE_PATH}/rules`, { params })
     return response.data
   },
 
   async getRule(id: number): Promise<AlertRule> {
-    const response = await apiClient.get<{ success: boolean; data: AlertRule }>(
-      `${BASE_PATH}/rules/${id}`
-    )
+    const response = await alertApiClient.get<{
+      success: boolean
+      data: AlertRule
+    }>(`${BASE_PATH}/rules/${id}`)
     return response.data.data
   },
 
   async createRule(data: AlertRuleCreate): Promise<AlertRule> {
-    const response = await apiClient.post<{ success: boolean; data: AlertRule }>(
-      `${BASE_PATH}/rules`,
-      data
-    )
-    return response.data
+    const response = await alertApiClient.post<{
+      success: boolean
+      data: AlertRule
+    }>(`${BASE_PATH}/rules`, data)
+    return response.data.data
   },
 
   async updateRule(id: number, data: AlertRuleUpdate): Promise<AlertRule> {
-    const response = await apiClient.put<{ success: boolean; data: AlertRule }>(
-      `${BASE_PATH}/rules/${id}`,
-      data
-    )
-    return response.data
+    const response = await alertApiClient.put<{
+      success: boolean
+      data: AlertRule
+    }>(`${BASE_PATH}/rules/${id}`, data)
+    return response.data.data
   },
 
   async deleteRule(id: number): Promise<void> {
-    await apiClient.delete(`${BASE_PATH}/rules/${id}`)
+    await alertApiClient.delete(`${BASE_PATH}/rules/${id}`)
   },
 
-  // 预警记录
   async listRecords(params?: {
     division_id?: number
     is_resolved?: boolean
@@ -109,7 +133,7 @@ export const alertApi = {
     page: number
     page_size: number
   }> {
-    const response = await apiClient.get<{
+    const response = await alertApiClient.get<{
       success: boolean
       data: AlertRecord[]
       total: number
@@ -120,21 +144,21 @@ export const alertApi = {
   },
 
   async getRecord(id: number): Promise<AlertRecord> {
-    const response = await apiClient.get<{ success: boolean; data: AlertRecord }>(
-      `${BASE_PATH}/records/${id}`
-    )
-    return response.data
+    const response = await alertApiClient.get<{
+      success: boolean
+      data: AlertRecord
+    }>(`${BASE_PATH}/records/${id}`)
+    return response.data.data
   },
 
   async resolveRecord(id: number): Promise<AlertRecord> {
-    const response = await apiClient.post<{ success: boolean; data: AlertRecord }>(
-      `${BASE_PATH}/records/${id}/resolve`
-    )
-    return response.data
+    const response = await alertApiClient.post<{
+      success: boolean
+      data: AlertRecord
+    }>(`${BASE_PATH}/records/${id}/resolve`)
+    return response.data.data
   },
 }
-
-// ===== 常量 =====
 
 export const ALERT_TYPES = [
   { value: "SUCCESS_RATE", label: "识别成功率" },

@@ -5,7 +5,7 @@
  * @module systems/data_governance/template/hooks/useTemplate
  */
 
-import { useCallback, useRef } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { archiveApi, ocrApi } from "../api"
 import type { OcrTemplateCreate, OcrTemplateUpdate } from "../api/ocr-types"
@@ -35,6 +35,8 @@ interface TemplateDraft {
   savedAt: string
 }
 
+export type DraftStatus = "idle" | "dirty" | "saving" | "saved" | "error"
+
 /**
  * 模板管理 Hook
  *
@@ -57,9 +59,10 @@ interface TemplateDraft {
 export function useTemplate() {
   const store = useTemplateStore()
   const autoSaveTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const lastDraftSignatureRef = useRef<string>("")
+  const [draftStatus, setDraftStatus] = useState<DraftStatus>("idle")
 
   const {
-    selectedFields,
     fieldMappings,
     currentTemplateId,
     templateName,
@@ -70,7 +73,6 @@ export function useTemplate() {
     ocrModel,
     uploadMode,
     uploadArchiveType,
-    selectedArchive,
     selectedArchiveId,
     selectedFieldIds,
     setCurrentTemplateId,
@@ -82,11 +84,63 @@ export function useTemplate() {
     setUserPrompt,
     setFieldMappings,
     setSelectedFieldIds,
+    setUploadMode,
     setUploadArchiveType,
     setSelectedArchiveId,
-    toggleFieldSelection,
     setValidationError,
   } = store
+
+  const buildDraft = useCallback(
+    (): TemplateDraft => ({
+      templateName,
+      templateStatus,
+      changeDescription,
+      systemPrompt,
+      userPrompt,
+      ocrModel,
+      selectedFieldIds,
+      fieldMappings,
+      uploadMode,
+      uploadArchiveType,
+      selectedArchiveId,
+      savedAt: new Date().toISOString(),
+    }),
+    [
+      templateName,
+      templateStatus,
+      changeDescription,
+      systemPrompt,
+      userPrompt,
+      ocrModel,
+      selectedFieldIds,
+      fieldMappings,
+      uploadMode,
+      uploadArchiveType,
+      selectedArchiveId,
+    ],
+  )
+
+  const getDraftSignature = useCallback((draft: TemplateDraft): string => {
+    return JSON.stringify({
+      templateName: draft.templateName,
+      templateStatus: draft.templateStatus,
+      changeDescription: draft.changeDescription,
+      systemPrompt: draft.systemPrompt,
+      userPrompt: draft.userPrompt,
+      ocrModel: draft.ocrModel,
+      selectedFieldIds: draft.selectedFieldIds,
+      fieldMappings: draft.fieldMappings,
+      uploadMode: draft.uploadMode,
+      uploadArchiveType: draft.uploadArchiveType,
+      selectedArchiveId: draft.selectedArchiveId,
+    })
+  }, [])
+
+  useEffect(() => {
+    const signature = getDraftSignature(buildDraft())
+    if (!signature || signature === lastDraftSignatureRef.current) return
+    setDraftStatus((current) => (current === "saving" ? current : "dirty"))
+  }, [buildDraft, getDraftSignature])
 
   /** 保存模板 */
   const saveTemplate = useCallback(async () => {
@@ -96,7 +150,6 @@ export function useTemplate() {
       const {
         uploadMode,
         uploadArchiveType,
-        selectedArchive,
         selectedArchiveType,
         uploadedArchiveId,
         archiveTypeNameToCode,
@@ -118,7 +171,7 @@ export function useTemplate() {
       if (!archiveTypeName) {
         setValidationError({ section: "save", message: "请选择或输入档案类型" })
         toast.error("请选择或输入档案类型")
-        return
+        return false
       }
 
       // 获取档案类型 code（API 需要的是 code 而不是 name）
@@ -128,28 +181,28 @@ export function useTemplate() {
       if (!archiveType) {
         setValidationError({ section: "save", message: "请选择或输入档案类型" })
         toast.error("请选择或输入档案类型")
-        return
+        return false
       }
 
       // 2. 校验模板名称
       if (!templateName || !templateName.trim()) {
         setValidationError({ section: "save", message: "请输入模板名称" })
         toast.error("请输入模板名称")
-        return
+        return false
       }
 
       // 3. 校验 OCR 模型
       if (!ocrModel || !ocrModel.trim()) {
         setValidationError({ section: "save", message: "请选择 OCR 模型" })
         toast.error("请选择 OCR 模型")
-        return
+        return false
       }
 
       // 4. 校验系统提示词
       if (!systemPrompt || !systemPrompt.trim()) {
         setValidationError({ section: "save", message: "请输入系统提示词" })
         toast.error("请输入系统提示词")
-        return
+        return false
       }
 
       // 5. 校验用户提示词
@@ -159,7 +212,7 @@ export function useTemplate() {
           message: "请至少选择一个业务字段以生成用户提示词",
         })
         toast.error("请至少选择一个业务字段以生成用户提示词")
-        return
+        return false
       }
 
       // 6. 校验业务字段数据是否已加载
@@ -169,7 +222,7 @@ export function useTemplate() {
           message: "业务字段数据加载中，请稍后重试",
         })
         toast.error("业务字段数据加载中，请稍后重试")
-        return
+        return false
       }
 
       // 7. 校验业务字段
@@ -179,7 +232,7 @@ export function useTemplate() {
           message: "请至少选择一个业务字段",
         })
         toast.error("请至少选择一个业务字段")
-        return
+        return false
       }
 
       // 直接计算 selectedFields（不使用解构的 stateSelectedFields，因为 Zustand getter 在解构时可能有 bug）
@@ -195,7 +248,7 @@ export function useTemplate() {
           const errorMsg = `业务字段"${field?.name ?? fieldId}"至少需要一个提取关键字`
           setValidationError({ section: "save", message: errorMsg })
           toast.error(errorMsg)
-          return
+          return false
         }
         // 检查每个映射是否都有有效的 label 和 jsonKey
         for (const mapping of mappings) {
@@ -205,7 +258,7 @@ export function useTemplate() {
               message: "提取关键字的标签不能为空",
             })
             toast.error("提取关键字的标签不能为空")
-            return
+            return false
           }
           if (!mapping.jsonKey || !mapping.jsonKey.trim()) {
             setValidationError({
@@ -213,7 +266,7 @@ export function useTemplate() {
               message: "提取关键字的 JSON Key 不能为空",
             })
             toast.error("提取关键字的 JSON Key 不能为空")
-            return
+            return false
           }
         }
       }
@@ -264,17 +317,24 @@ export function useTemplate() {
         }
         toast.success("模板创建成功！")
       }
+      localStorage.removeItem(STORAGE_KEY)
+      const savedDraft = buildDraft()
+      lastDraftSignatureRef.current = getDraftSignature(savedDraft)
+      setDraftStatus("saved")
+      return true
     } catch (error) {
       console.error("保存模板失败:", error)
       setValidationError({ section: "save", message: "保存失败，请重试" })
       toast.error("保存失败，请重试")
+      return false
     }
-  }, [setCurrentTemplateId, setValidationError])
+  }, [buildDraft, getDraftSignature, setCurrentTemplateId, setValidationError])
 
   /** 保存并测试（保存后执行 OCR） */
   const saveAndTest = useCallback(
     async (executeOcrFn: () => Promise<void>) => {
-      await saveTemplate()
+      const saved = await saveTemplate()
+      if (!saved) return
       setTimeout(() => executeOcrFn(), 500)
     },
     [saveTemplate],
@@ -425,38 +485,17 @@ export function useTemplate() {
 
   /** 保存草稿到 localStorage */
   const saveDraft = useCallback(() => {
-    const draft: TemplateDraft = {
-      templateName,
-      templateStatus,
-      changeDescription,
-      systemPrompt,
-      userPrompt,
-      ocrModel,
-      selectedFieldIds,
-      fieldMappings,
-      uploadMode,
-      uploadArchiveType,
-      selectedArchiveId,
-      savedAt: new Date().toISOString(),
-    }
+    const draft = buildDraft()
+    setDraftStatus("saving")
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(draft))
+      lastDraftSignatureRef.current = getDraftSignature(draft)
+      setDraftStatus("saved")
     } catch (error) {
       console.error("保存草稿失败:", error)
+      setDraftStatus("error")
     }
-  }, [
-    templateName,
-    templateStatus,
-    changeDescription,
-    systemPrompt,
-    userPrompt,
-    ocrModel,
-    selectedFieldIds,
-    fieldMappings,
-    uploadMode,
-    uploadArchiveType,
-    selectedArchiveId,
-  ])
+  }, [buildDraft, getDraftSignature])
 
   /** 从 localStorage 恢复草稿 */
   const restoreDraft = useCallback((): TemplateDraft | null => {
@@ -472,7 +511,44 @@ export function useTemplate() {
   /** 清除草稿 */
   const clearDraft = useCallback(() => {
     localStorage.removeItem(STORAGE_KEY)
+    lastDraftSignatureRef.current = ""
   }, [])
+
+  /** 恢复草稿并应用到 store */
+  const restoreDraftState = useCallback((): boolean => {
+    const draft = restoreDraft()
+    if (!draft) return false
+
+    setTemplateName(draft.templateName)
+    setTemplateStatus(draft.templateStatus)
+    setChangeDescription(draft.changeDescription)
+    setSystemPrompt(draft.systemPrompt)
+    setUserPrompt(draft.userPrompt)
+    setOcrModel(draft.ocrModel)
+    setSelectedFieldIds(draft.selectedFieldIds)
+    setFieldMappings(draft.fieldMappings)
+    setUploadMode(draft.uploadMode)
+    setUploadArchiveType(draft.uploadArchiveType)
+    setSelectedArchiveId(draft.selectedArchiveId)
+
+    lastDraftSignatureRef.current = getDraftSignature(draft)
+    setDraftStatus("saved")
+    return true
+  }, [
+    getDraftSignature,
+    restoreDraft,
+    setChangeDescription,
+    setFieldMappings,
+    setOcrModel,
+    setSelectedArchiveId,
+    setSelectedFieldIds,
+    setSystemPrompt,
+    setTemplateName,
+    setTemplateStatus,
+    setUploadArchiveType,
+    setUploadMode,
+    setUserPrompt,
+  ])
 
   /** 停止自动保存 */
   const stopAutoSave = useCallback(() => {
@@ -496,6 +572,7 @@ export function useTemplate() {
     templateName,
     templateStatus,
     changeDescription,
+    draftStatus,
     // Actions
     saveTemplate,
     saveAndTest,
@@ -506,6 +583,7 @@ export function useTemplate() {
     // Draft
     saveDraft,
     restoreDraft,
+    restoreDraftState,
     clearDraft,
     startAutoSave,
     stopAutoSave,

@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 
-import { type UserPublic, type UserRegister, UsersService } from "@/client"
+import { type UserRegister, UsersService } from "@/client"
 import { handleError } from "@/utils"
+import type { AuthenticatedUser } from "@/utils/authUser"
+import { normalizePlatformUser } from "@/utils/authUser"
 import useCustomToast from "./useCustomToast"
 
 const isLoggedIn = () => {
@@ -34,9 +36,9 @@ const useAuth = () => {
   const queryClient = useQueryClient()
   const { showErrorToast } = useCustomToast()
 
-  const { data: user } = useQuery<UserPublic | null, Error>({
+  const { data: user } = useQuery<AuthenticatedUser | null, Error>({
     queryKey: ["currentUser"],
-    queryFn: UsersService.readUserMe,
+    queryFn: async () => normalizePlatformUser(await UsersService.readUserMe()),
     enabled: isLoggedIn(),
   })
 

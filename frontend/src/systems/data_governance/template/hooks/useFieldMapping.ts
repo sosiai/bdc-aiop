@@ -45,6 +45,7 @@ export function useFieldMapping() {
     addMapping,
     removeMapping,
     moveMapping,
+    reorderMapping,
     updateMapping,
     toggleExpand,
     setExpandedFieldIds,
@@ -113,6 +114,14 @@ export function useFieldMapping() {
       moveMapping(fieldId, mappingId, direction)
     },
     [moveMapping],
+  )
+
+  /** 拖拽重排映射项 */
+  const handleReorderMapping = useCallback(
+    (fieldId: string, fromMappingId: string, toMappingId: string) => {
+      reorderMapping(fieldId, fromMappingId, toMappingId)
+    },
+    [reorderMapping],
   )
 
   /** 更新映射项（label/jsonKey/description 变化时同步更新） */
@@ -186,6 +195,7 @@ export function useFieldMapping() {
     handleAddMapping,
     handleRemoveMapping,
     handleMoveMapping,
+    handleReorderMapping,
     handleUpdateMapping,
     handleToggleExpand,
     toggleAllFields,
