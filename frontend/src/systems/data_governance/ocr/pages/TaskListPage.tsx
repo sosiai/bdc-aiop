@@ -4,11 +4,10 @@
 import { Link } from "@tanstack/react-router"
 import { Plus, RefreshCw } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
-
+import { DataListPage } from "@/components/DataListPage/DataListPage"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { DataListPage } from "@/components/DataListPage/DataListPage"
 import {
   Select,
   SelectContent,
@@ -35,11 +34,13 @@ const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
   },
   processing: {
     label: "处理中",
-    className: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
+    className:
+      "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
   },
   completed: {
     label: "已完成",
-    className: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
+    className:
+      "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
   },
   failed: {
     label: "失败",
@@ -47,7 +48,8 @@ const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
   },
   paused: {
     label: "已暂停",
-    className: "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400",
+    className:
+      "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400",
   },
   cancelled: {
     label: "已取消",
@@ -105,17 +107,22 @@ export function TaskListPage() {
 
   // 操作按钮
   const actions = (
-    <Button asChild size="sm" variant="default">
-      <Link to="/data-governance/ocr/tasks/new">
-        <Plus className="h-4 w-4 mr-1" />
-        新建任务
-      </Link>
-    </Button>
+    <div className="flex items-center gap-2">
+      <Badge variant="secondary" className="h-8 px-3 text-xs">
+        共 {total} 个任务
+      </Badge>
+      <Button asChild size="sm" variant="default">
+        <Link to="/data-governance/ocr/tasks/new">
+          <Plus className="h-4 w-4 mr-1" />
+          新建任务
+        </Link>
+      </Button>
+    </div>
   )
 
   // 筛选区
   const filters = (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       {/* 状态筛选 */}
       <Select value={statusFilter} onValueChange={setStatusFilter}>
         <SelectTrigger className="w-[120px] text-xs h-7">
@@ -146,7 +153,12 @@ export function TaskListPage() {
   )
 
   return (
-    <DataListPage title="OCR 任务" actions={actions} filters={filters}>
+    <DataListPage
+      title="OCR 任务"
+      description="查看批量识别和模板验证任务的执行进度、失败情况与最近处理状态。"
+      actions={actions}
+      filters={filters}
+    >
       <div className="p-[15px]">
         <Card className="overflow-hidden">
           <Table>
@@ -182,11 +194,15 @@ export function TaskListPage() {
                 </TableRow>
               ) : tasks.length === 0 ? (
                 <TableRow>
-                  <TableCell
-                    colSpan={8}
-                    className="text-center p-8 text-muted-foreground"
-                  >
-                    暂无任务数据
+                  <TableCell colSpan={8} className="p-10">
+                    <div className="space-y-1 text-center text-muted-foreground">
+                      <p className="text-sm font-medium text-foreground">
+                        暂无任务数据
+                      </p>
+                      <p className="text-xs">
+                        可以先创建 OCR 任务，或切换筛选条件查看历史记录。
+                      </p>
+                    </div>
                   </TableCell>
                 </TableRow>
               ) : (

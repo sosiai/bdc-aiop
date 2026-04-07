@@ -4,11 +4,12 @@
  * @module systems/data_governance/archive/pages/ArchiveListPage
  */
 
+import { Database, RefreshCw } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
+import { DataListPage } from "@/components/DataListPage/DataListPage"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { DataListPage } from "@/components/DataListPage/DataListPage"
 import { Input } from "@/components/ui/input"
 import {
   Select,
@@ -38,11 +39,13 @@ const FILE_STATUS_CONFIG: Record<string, { label: string; className: string }> =
   {
     ready: {
       label: "已处理",
-      className: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
+      className:
+        "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
     },
     pending: {
       label: "待处理",
-      className: "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400",
+      className:
+        "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400",
     },
     failed: {
       label: "处理失败",
@@ -129,9 +132,28 @@ export function ArchiveListPage() {
     setKeyword("")
   }
 
+  const actions = (
+    <div className="flex items-center gap-2">
+      <Badge variant="secondary" className="h-8 px-3 text-xs">
+        共 {total} 份档案
+      </Badge>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => loadArchives(page)}
+        disabled={loading}
+      >
+        <RefreshCw
+          className={`mr-1 h-4 w-4 ${loading ? "animate-spin" : ""}`}
+        />
+        刷新
+      </Button>
+    </div>
+  )
+
   // 筛选区
   const filters = (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <Select
         value={selectedBatchId || "all"}
         onValueChange={(v) => setSelectedBatchId(v === "all" ? "" : v)}
@@ -197,7 +219,12 @@ export function ArchiveListPage() {
   )
 
   return (
-    <DataListPage title="档案管理" filters={filters}>
+    <DataListPage
+      title="档案管理"
+      description="统一查看业务档案、预处理状态和批次归属，支持按批次、档案类型和业务号快速定位。"
+      actions={actions}
+      filters={filters}
+    >
       <div className="p-[15px]">
         <Card className="overflow-hidden">
           <Table>
@@ -229,11 +256,18 @@ export function ArchiveListPage() {
                 </TableRow>
               ) : archives.length === 0 ? (
                 <TableRow>
-                  <TableCell
-                    colSpan={6}
-                    className="text-center p-8 text-muted-foreground"
-                  >
-                    暂无档案数据
+                  <TableCell colSpan={6} className="p-10">
+                    <div className="flex flex-col items-center justify-center gap-2 text-muted-foreground">
+                      <Database className="h-8 w-8" />
+                      <div className="space-y-1 text-center">
+                        <p className="text-sm font-medium text-foreground">
+                          暂无档案数据
+                        </p>
+                        <p className="text-xs">
+                          调整筛选条件后重试，或等待档案接入与预处理完成。
+                        </p>
+                      </div>
+                    </div>
                   </TableCell>
                 </TableRow>
               ) : (
