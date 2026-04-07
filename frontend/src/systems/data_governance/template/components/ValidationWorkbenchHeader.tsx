@@ -24,6 +24,14 @@ const draftStatusLabel: Record<DraftStatus, string> = {
   error: "保存失败",
 }
 
+const draftStatusVariant: Record<DraftStatus, "outline" | "secondary" | "default" | "destructive"> = {
+  idle: "outline",
+  dirty: "secondary",
+  saving: "default",
+  saved: "outline",
+  error: "destructive",
+}
+
 export function ValidationWorkbenchHeader({
   templateName,
   archiveType,
@@ -44,7 +52,19 @@ export function ValidationWorkbenchHeader({
             <h1 className="text-lg font-semibold text-foreground">
               OCR 模板验证
             </h1>
-            <Badge variant="outline" className="text-xs">
+            <Badge
+              variant={draftStatusVariant[draftStatus]}
+              className={`text-xs ${
+                draftStatus === "saving"
+                  ? "animate-pulse"
+                  : draftStatus === "error"
+                    ? "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400"
+                    : ""
+              }`}
+            >
+              {draftStatus === "saving" && (
+                <Loader2 className="h-3 w-3 mr-1 animate-spin" />
+              )}
               {draftStatusLabel[draftStatus]}
             </Badge>
             {archiveType ? (
