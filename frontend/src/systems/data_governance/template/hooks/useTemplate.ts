@@ -580,6 +580,7 @@ export function useTemplate() {
     setTemplateName,
     setTemplateStatus,
     setChangeDescription,
+    setDraftStatus,
     // Draft
     saveDraft,
     restoreDraft,

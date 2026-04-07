@@ -90,14 +90,19 @@ export function isValidBBox(bbox: Partial<BBox>): boolean {
     return false
   }
 
+  // 零面积或负值视为无效（与"无标注"等价）
+  if (bbox.width <= 0 || bbox.height <= 0) {
+    return false
+  }
+
   return (
     bbox.x >= 0 &&
     bbox.x <= 1 &&
     bbox.y >= 0 &&
     bbox.y <= 1 &&
-    bbox.width >= 0 &&
+    bbox.width > 0 &&
     bbox.width <= 1 &&
-    bbox.height >= 0 &&
+    bbox.height > 0 &&
     bbox.height <= 1
   )
 }

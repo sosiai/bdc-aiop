@@ -110,7 +110,14 @@ export function ModelSettings({
               {ocrModels.length > 0 ? (
                 ocrModels.map((model) => (
                   <SelectItem key={model.id} value={model.name}>
-                    {model.name}
+                    <div className="flex flex-col gap-0.5">
+                      <span>{model.name}</span>
+                      {"description" in model && model.description ? (
+                        <span className="text-[10px] text-slate-400">
+                          {String(model.description)}
+                        </span>
+                      ) : null}
+                    </div>
                   </SelectItem>
                 ))
               ) : (

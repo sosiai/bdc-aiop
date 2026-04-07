@@ -6,7 +6,7 @@
  */
 
 import { useNavigate, useParams } from "@tanstack/react-router"
-import { useCallback, useEffect } from "react"
+import { useCallback, useEffect, useRef } from "react"
 import { Card } from "@/components/ui/card"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { usePageTitle } from "@/routes/_layout"
@@ -26,6 +26,7 @@ import { ImagePreview } from "../components/ImagePreview"
 import { ModelSettings } from "../components/ModelSettings"
 import { ResultViewer } from "../components/ResultViewer"
 import { TemplateSaver } from "../components/TemplateSaver"
+import { ValidationStepBar } from "../components/ValidationStepBar"
 import { ValidationWorkbenchHeader } from "../components/ValidationWorkbenchHeader"
 import { generateUserPrompt } from "../utils/promptGenerator"
 
@@ -34,6 +35,9 @@ export function TemplateValidationPage() {
   const params = useParams({ strict: false })
   const templateId = params.id
   const { setTitle } = usePageTitle()
+
+  // 追踪是否首次渲染，用于 userPrompt 初始化
+  const isFirstRender = useRef(true)
 
   const store = useTemplateStore()
   const {
@@ -170,18 +174,19 @@ export function TemplateValidationPage() {
     loadBatches()
   }, [])
 
+  // 仅在 mount 时填充一次初始提示词（空白模板场景）
+  // 后续提示词调整必须通过"重新生成"显式操作，不会被字段变化覆盖
   useEffect(() => {
-    const selectedPromptFields = businessFields.filter((field) =>
-      selectedFieldIds.includes(field.id),
-    )
+    if (!isFirstRender.current) return
+    isFirstRender.current = false
 
-    if (selectedPromptFields.length > 0 && !userPrompt.trim()) {
-      setUserPrompt(generateUserPrompt(selectedPromptFields))
-      return
-    }
-
-    if (selectedPromptFields.length === 0 && !templateId) {
-      setUserPrompt("")
+    if (!userPrompt.trim() && !templateId) {
+      const initialFields = businessFields.filter((field) =>
+        selectedFieldIds.includes(field.id),
+      )
+      if (initialFields.length > 0) {
+        setUserPrompt(generateUserPrompt(initialFields))
+      }
     }
   }, [businessFields, selectedFieldIds, setUserPrompt, templateId, userPrompt])
 
@@ -310,6 +315,15 @@ export function TemplateValidationPage() {
     }
   }
 
+  // 计算当前工作流步骤（1-5）
+  const validationStep = (() => {
+    if (processState === "success") return 5
+    if (processState === "loading") return 4
+    if (selectedFieldIds.length > 0) return 3
+    if (selectedArchiveId || uploadedFiles.length > 0) return 2
+    return 1
+  })()
+
   return (
     <div className="flex h-full flex-col bg-slate-50 dark:bg-slate-900">
       <ValidationWorkbenchHeader
@@ -322,6 +336,8 @@ export function TemplateValidationPage() {
         onSave={() => void saveTemplate()}
         onSaveAndTest={() => void saveAndTest(executeOcr)}
       />
+
+      <ValidationStepBar currentStep={validationStep} />
 
       {validationError ? (
         <div className="mx-4 mt-3 flex items-center justify-between rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600 dark:border-red-800 dark:bg-red-900/20 dark:text-red-400">

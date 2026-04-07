@@ -63,6 +63,11 @@ function normalizeBBox(rawBBox: unknown, fallbackPage?: number) {
     return undefined
   }
 
+  // 零面积 bbox 视为无效，触发 fallback 到 collection 级标注
+  if (width <= 0 || height <= 0) {
+    return undefined
+  }
+
   const page =
     typeof bbox.page === "number"
       ? bbox.page

@@ -14,9 +14,24 @@ import {
 
 /** 可用 OCR 模型 */
 export const OCR_MODELS = [
-  { id: "internal", name: "内部模型", provider: "internal" as const },
-  { id: "ollama", name: "本地多模态模型", provider: "ollama" as const },
-  { id: "custom", name: "自定义模型", provider: "custom" as const },
+  {
+    id: "internal",
+    name: "内部模型",
+    provider: "internal" as const,
+    description: "高速稳定，适合标准档案类型",
+  },
+  {
+    id: "ollama",
+    name: "本地多模态模型",
+    provider: "ollama" as const,
+    description: "支持本地部署，成本低，适合大批量处理",
+  },
+  {
+    id: "custom",
+    name: "自定义模型",
+    provider: "custom" as const,
+    description: "接入第三方模型，灵活配置",
+  },
 ]
 
 /** 最大提示词长度 */
