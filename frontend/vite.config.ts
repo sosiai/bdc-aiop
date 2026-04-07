@@ -4,6 +4,23 @@ import { tanstackRouter } from "@tanstack/router-plugin/vite"
 import react from "@vitejs/plugin-react-swc"
 import { defineConfig } from "vite"
 
+function getNodeModulePackageName(id: string) {
+  const nodeModulesSegments = id.split("node_modules/")
+  const packagePath = nodeModulesSegments.at(-1)
+
+  if (!packagePath) {
+    return null
+  }
+
+  const parts = packagePath.split("/")
+
+  if (parts[0]?.startsWith("@")) {
+    return parts.slice(0, 2).join("/")
+  }
+
+  return parts[0] ?? null
+}
+
 // https://vitejs.dev/config/
 export default defineConfig({
   resolve: {
@@ -19,6 +36,71 @@ export default defineConfig({
     react(),
     tailwindcss(),
   ],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("node_modules")) {
+            const packageName = getNodeModulePackageName(id)
+
+            if (!packageName) {
+              return "vendor-misc"
+            }
+
+            if (
+              packageName.startsWith("@tanstack/") ||
+              packageName === "@tanstack/router-plugin"
+            ) {
+              return "tanstack"
+            }
+
+            if (
+              packageName.startsWith("@radix-ui/") ||
+              packageName === "radix-ui" ||
+              packageName === "class-variance-authority" ||
+              packageName === "clsx" ||
+              packageName === "tailwind-merge" ||
+              packageName === "lucide-react" ||
+              packageName === "goober" ||
+              packageName === "sonner"
+            ) {
+              return "ui-vendor"
+            }
+
+            if (
+              packageName === "react" ||
+              packageName === "react-dom" ||
+              packageName === "scheduler"
+            ) {
+              return "react-vendor"
+            }
+
+            if (packageName === "zustand") {
+              return "state-vendor"
+            }
+
+            if (
+              packageName === "seroval" ||
+              packageName === "seroval-plugins" ||
+              packageName === "detect-node-es"
+            ) {
+              return
+            }
+
+            return `vendor-${packageName.replace("@", "").replace("/", "-")}`
+          }
+
+          if (id.includes("/src/client/")) {
+            return "generated-api"
+          }
+
+          if (id.includes("/src/systems/data_governance/template/")) {
+            return "template-core"
+          }
+        },
+      },
+    },
+  },
   server: {
     proxy: {
       "/api/v1/dg/ocr": {

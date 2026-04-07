@@ -1,23 +1,22 @@
 /**
- * 拼音转换工具
- * 用于将中文字段名转换为拼音/英文 JSON Key
+ * JSON Key 生成工具
+ * 用于将中文字段名稳定转换为 ASCII key，避免前端引入重量级拼音词库。
  *
  * @module systems/data_governance/template/utils/pinyin
  */
 
-import pinyin from "pinyin"
-
 /**
- * 将中文转换为拼音（下划线连接格式）
+ * 将字段名转换为稳定的 ASCII key。
+ * 英文/数字会保留，中文字符会编码为 unicode 片段。
  *
  * @param chinese - 中文字符串
- * @returns 拼音字符串，如 "登记时间" -> "dengji_shijian"
+ * @returns 可安全作为 JSON key 的字符串
  *
  * @example
  * ```ts
- * toPinyin("登记时间") // "dengji_shijian"
- * toPinyin("交易价格") // "jiaoyi_jiage"
- * toPinyin("房屋性质") // "fangwu_xingzhi"
+ * toPinyin("登记时间") // "u767bu8bb0u65f6u95f4"
+ * toPinyin("交易价格") // "u4ea4u6613u4ef7u683c"
+ * toPinyin("Room Number") // "room_number"
  * ```
  */
 export function toPinyin(chinese: string): string {
@@ -31,29 +30,30 @@ export function toPinyin(chinese: string): string {
     .replace(/\s+/g, " ")
     .trim()
 
-  try {
-    const result = pinyin(cleaned, {
-      style: "normal",
-      segment: false,
-    })
+  const encoded = Array.from(cleaned)
+    .map((char) => {
+      const codePoint = char.codePointAt(0)
+      const isAscii = (codePoint ?? Number.POSITIVE_INFINITY) <= 0x7f
 
-    return result
-      .map((arr) => arr[0] as string)
-      .join("_")
-      .replace(/_+/g, "_")
-      .toLowerCase()
-  } catch {
-    // 拼音转换失败时返回 cleaned 的驼峰形式
-    return cleaned
-      .split(/\s+/)
-      .map((word, i) =>
-        i === 0
-          ? word.toLowerCase()
-          : word.charAt(0).toUpperCase() + word.slice(1).toLowerCase(),
-      )
-      .join("_")
-      .toLowerCase()
+      if (/[\p{L}\p{N}]/u.test(char) && isAscii) {
+        return char.toLowerCase()
+      }
+
+      if (/\s/u.test(char)) {
+        return "_"
+      }
+
+      return codePoint ? `u${codePoint.toString(16)}` : "_"
+    })
+    .join("")
+
+  const sanitized = sanitizeJsonKey(encoded.replace(/_+/g, "_"))
+
+  if (!sanitized) {
+    return "field"
   }
+
+  return /^[a-z_]/.test(sanitized) ? sanitized : `field_${sanitized}`
 }
 
 /**

@@ -3,7 +3,7 @@
  */
 import { createFileRoute } from "@tanstack/react-router"
 
-import { TemplateListPage } from "@/systems/data_governance/template"
+import { TemplateListPage } from "@/systems/data_governance/template/pages/TemplateListPage"
 
 export const Route = createFileRoute("/_layout/data-governance/template/")({
   component: TemplateListPage,
