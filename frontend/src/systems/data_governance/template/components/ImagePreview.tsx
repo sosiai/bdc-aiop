@@ -19,7 +19,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -77,6 +77,8 @@ export interface ImagePreviewProps {
   onToggleAnnotations: () => void
   /** 点击标注框回调 */
   onAnnotationClick?: (id: string, label: string) => void
+  /** 当前高亮的标注ID（用于滚动到该标注） */
+  highlightedAnnotationId?: string | null
 }
 
 /** 缩放选项：25% - 200% */
@@ -106,7 +108,11 @@ export function ImagePreview({
   onRotate,
   onToggleAnnotations,
   onAnnotationClick,
+  highlightedAnnotationId,
 }: ImagePreviewProps) {
+  /** 图片滚动容器 ref */
+  const scrollContainerRef = useRef<HTMLDivElement>(null)
+
   /** 当前图片 URL */
   const imageUrl = imageUrls?.[currentPage - 1]
 
@@ -195,6 +201,24 @@ export function ImagePreview({
     window.addEventListener("keydown", handleKeyDown)
     return () => window.removeEventListener("keydown", handleKeyDown)
   }, [lightboxOpen, closeLightbox, handleLightboxNext, handleLightboxPrev])
+
+  /** 高亮标注时滚动到可视区域 */
+  useEffect(() => {
+    if (!highlightedAnnotationId || !scrollContainerRef.current) return
+
+    // 查找高亮的标注元素
+    const annotationEl = scrollContainerRef.current.querySelector(
+      `[data-annotation-id="${highlightedAnnotationId}"]`,
+    ) as HTMLButtonElement | null
+
+    if (annotationEl) {
+      annotationEl.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+        inline: "center",
+      })
+    }
+  }, [highlightedAnnotationId])
 
   /** 处理图片加载获取实际尺寸 */
   const handleImageLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
@@ -385,7 +409,10 @@ export function ImagePreview({
       </div>
 
       {/* 图片显示区域 */}
-      <div className="flex-1 relative overflow-auto bg-slate-100 dark:bg-slate-900 flex items-center justify-center p-4">
+      <div
+        ref={scrollContainerRef}
+        className="flex-1 relative overflow-auto bg-slate-100 dark:bg-slate-900 flex items-center justify-center p-4"
+      >
         <div
           className="relative transition-transform duration-200"
           style={{
@@ -420,7 +447,12 @@ export function ImagePreview({
                       <button
                         key={annotation.id}
                         type="button"
-                        className="absolute border-2 border-red-500 cursor-pointer hover:bg-red-500/10 transition-colors"
+                        data-annotation-id={annotation.id}
+                        className={`absolute border-2 cursor-pointer hover:bg-red-500/10 transition-colors ${
+                          highlightedAnnotationId === annotation.id
+                            ? "border-yellow-400 bg-yellow-400/20 shadow-lg shadow-yellow-400/30"
+                            : "border-red-500"
+                        }`}
                         style={{
                           left: absBbox.x,
                           top: absBbox.y,

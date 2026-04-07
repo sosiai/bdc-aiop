@@ -457,6 +457,7 @@ export function TemplateValidationPage() {
               onRotate={() => setRotation((rotation + 90) % 360)}
               onToggleAnnotations={() => setShowAnnotations(!showAnnotations)}
               onAnnotationClick={(id) => handleSelectResultField(id)}
+              highlightedAnnotationId={highlightedAnnotationId}
             />
           </Card>
 
