@@ -165,16 +165,16 @@ export function ResultViewer({
               {/* 表单视图 */}
               <TabsContent value="form">
                 <ScrollArea className="h-[200px] border rounded-lg">
-                  <Table>
+                  <Table className="table-fixed">
                     <TableHeader>
                       <TableRow>
-                        <TableHead className="text-xs">字段名称</TableHead>
-                        <TableHead className="text-xs">识别值</TableHead>
+                        <TableHead className="text-xs w-[100px]">字段名称</TableHead>
+                        <TableHead className="text-xs w-[120px]">识别值</TableHead>
                         <TableHead className="text-xs">定位</TableHead>
-                        <TableHead className="text-xs text-right">
+                        <TableHead className="text-xs text-right w-[70px]">
                           置信度
                         </TableHead>
-                        <TableHead className="text-xs text-right">
+                        <TableHead className="text-xs text-right w-[60px]">
                           状态
                         </TableHead>
                       </TableRow>
@@ -206,7 +206,7 @@ export function ResultViewer({
                               ) : null}
                             </div>
                           </TableCell>
-                          <TableCell className="text-xs break-words max-w-[200px]">
+                          <TableCell className="text-xs break-words w-[120px]" title={String(field.value)}>
                             {String(field.value) || "-"}
                           </TableCell>
                           <TableCell className="text-xs">
