@@ -2,6 +2,7 @@ import { createFileRoute, Outlet, redirect } from "@tanstack/react-router"
 import { ChevronRight } from "lucide-react"
 // Context to pass page title to layout
 import { createContext, useContext, useEffect, useState } from "react"
+import { useRouterState } from "@tanstack/react-router"
 import { Footer } from "@/components/Common/Footer"
 import AppSidebar from "@/components/Sidebar/AppSidebar"
 import {
@@ -63,6 +64,17 @@ function Layout() {
   // Page title from child pages
   const [pageTitle, setPageTitle] = useState("")
 
+  // Get current route to determine section
+  const routerState = useRouterState()
+  const currentPath = routerState.location.pathname
+
+  // Determine section based on current path
+  const sectionName = currentPath.startsWith("/data-governance")
+    ? "业务治理"
+    : currentPath.startsWith("/admin")
+      ? "系统管理"
+      : "业务治理"
+
   // 区县切换确认对话框状态
   const [pendingDivision, setPendingDivision] = useState<{
     id: number | null
@@ -114,7 +126,7 @@ function Layout() {
             <SidebarTrigger className="text-muted-foreground" />
 
             <span className="text-sm text-muted-foreground font-bold">
-              业务治理
+              {sectionName}
             </span>
             {pageTitle && (
               <>
