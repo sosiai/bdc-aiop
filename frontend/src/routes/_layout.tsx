@@ -109,8 +109,10 @@ function Layout() {
       <SidebarProvider>
         <AppSidebar />
         <SidebarInset>
-          {/* 业务治理面包屑 - 固定在顶部 */}
-          <div className="sticky top-0 z-20 flex h-10 items-center gap-2 border-b bg-background px-4">
+          {/* 合并的头部 - 菜单折叠 + 面包屑 + 区县选择 */}
+          <header className="flex h-10 shrink-0 items-center gap-3 border-b bg-background px-4">
+            <SidebarTrigger className="text-muted-foreground" />
+
             <span className="text-sm text-muted-foreground font-bold">
               业务治理
             </span>
@@ -122,11 +124,6 @@ function Layout() {
                 </span>
               </>
             )}
-          </div>
-
-          {/* 全局头部 - 包含侧边栏触发器和区县选择 */}
-          <header className="flex h-14 shrink-0 items-center gap-2 border-b bg-background px-4">
-            <SidebarTrigger className="-ml-1 text-muted-foreground" />
 
             {/* 右侧区县下拉 */}
             <div className="ml-auto flex items-center gap-3">
