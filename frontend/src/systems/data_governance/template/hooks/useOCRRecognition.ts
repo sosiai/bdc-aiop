@@ -287,7 +287,7 @@ export function useOCRRecognition() {
       setValidationError({
         section: "archive",
         message: "请先选择档案类别",
-        targetSelector: "#btn-upload-mode",
+        targetSelector: "#select-upload-archive-type",
       })
       toast.error("请先选择档案类别")
       return
