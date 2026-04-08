@@ -538,7 +538,9 @@ export const systemApi = {
 
   /** 删除接口配置 */
   async deleteInterfaceConfig(configId: number): Promise<void> {
-    await systemApiClient.delete(`${SYSTEM_API_BASE}/interface-configs/${configId}`)
+    await systemApiClient.delete(
+      `${SYSTEM_API_BASE}/interface-configs/${configId}`,
+    )
   },
 
   /** 测试接口连接 */
@@ -611,7 +613,9 @@ export const systemApi = {
 
   /** 删除提示词模板 */
   async deletePromptTemplate(templateId: number): Promise<void> {
-    await systemApiClient.delete(`${SYSTEM_API_BASE}/prompt-templates/${templateId}`)
+    await systemApiClient.delete(
+      `${SYSTEM_API_BASE}/prompt-templates/${templateId}`,
+    )
   },
 }
 

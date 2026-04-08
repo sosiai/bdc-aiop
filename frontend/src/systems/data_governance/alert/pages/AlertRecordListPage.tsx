@@ -1,17 +1,36 @@
 /**
  * 预警记录页面
  */
-import { useCallback, useEffect, useState } from "react"
 
-import { AlertTriangle, CheckCircle2, RefreshCw } from "lucide-react"
+import { CheckCircle2, RefreshCw } from "lucide-react"
+import { useCallback, useEffect, useState } from "react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
 
-import { ALERT_TYPES, alertApi, type AlertRecord } from "../api/client"
+import { ALERT_TYPES, type AlertRecord, alertApi } from "../api/client"
 
 export function AlertRecordListPage() {
   const [records, setRecords] = useState<AlertRecord[]>([])
@@ -77,8 +96,15 @@ export function AlertRecordListPage() {
           <h1 className="text-2xl font-bold tracking-tight">预警记录</h1>
           <p className="text-muted-foreground">查看和处理系统预警信息</p>
         </div>
-        <Button variant="outline" size="sm" onClick={loadRecords} disabled={loading}>
-          <RefreshCw className={`h-4 w-4 mr-1 ${loading ? "animate-spin" : ""}`} />
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={loadRecords}
+          disabled={loading}
+        >
+          <RefreshCw
+            className={`h-4 w-4 mr-1 ${loading ? "animate-spin" : ""}`}
+          />
           刷新
         </Button>
       </div>
@@ -89,7 +115,13 @@ export function AlertRecordListPage() {
           <div className="flex gap-4">
             <div className="w-[200px]">
               <Select
-                value={filter.is_resolved === undefined ? "all" : filter.is_resolved ? "resolved" : "pending"}
+                value={
+                  filter.is_resolved === undefined
+                    ? "all"
+                    : filter.is_resolved
+                      ? "resolved"
+                      : "pending"
+                }
                 onValueChange={(value) => {
                   if (value === "all") {
                     setFilter({})
@@ -146,9 +178,7 @@ export function AlertRecordListPage() {
       <Card>
         <CardHeader>
           <CardTitle>预警列表</CardTitle>
-          <CardDescription>
-            共 {total} 条预警记录
-          </CardDescription>
+          <CardDescription>共 {total} 条预警记录</CardDescription>
         </CardHeader>
         <CardContent>
           {loading ? (
@@ -178,7 +208,9 @@ export function AlertRecordListPage() {
                   {records.map((record) => (
                     <TableRow key={record.id}>
                       <TableCell>
-                        <Badge variant="outline">{getAlertTypeLabel(record.alert_type)}</Badge>
+                        <Badge variant="outline">
+                          {getAlertTypeLabel(record.alert_type)}
+                        </Badge>
                       </TableCell>
                       <TableCell>
                         {record.alert_type === "SUCCESS_RATE"
@@ -190,7 +222,9 @@ export function AlertRecordListPage() {
                           ? `${(record.threshold_value * 100).toFixed(1)}%`
                           : record.threshold_value}
                       </TableCell>
-                      <TableCell className="max-w-[300px] truncate">{record.message}</TableCell>
+                      <TableCell className="max-w-[300px] truncate">
+                        {record.message}
+                      </TableCell>
                       <TableCell>
                         <span
                           className={`px-2 py-1 rounded text-xs ${
@@ -239,7 +273,9 @@ export function AlertRecordListPage() {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                      onClick={() =>
+                        setPage((p) => Math.min(totalPages, p + 1))
+                      }
                       disabled={page >= totalPages}
                     >
                       下一页

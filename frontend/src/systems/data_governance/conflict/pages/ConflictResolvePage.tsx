@@ -7,6 +7,7 @@
 import { Check, Search } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
+import { DataListPage } from "@/components/DataListPage/DataListPage"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -17,7 +18,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { DataListPage } from "@/components/DataListPage/DataListPage"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -59,7 +59,9 @@ interface ConflictResolvePageProps {
 /**
  * 冲突解决页面
  */
-export function ConflictResolvePage({ validationId }: ConflictResolvePageProps) {
+export function ConflictResolvePage({
+  validationId,
+}: ConflictResolvePageProps) {
   const [conflicts, setConflicts] = useState<ConflictItem[]>([])
   const [loading, setLoading] = useState(true)
   const [_validation, setValidation] = useState<ValidationInfo | null>(null)
@@ -96,7 +98,7 @@ export function ConflictResolvePage({ validationId }: ConflictResolvePageProps) 
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [validationId])
 
   // 加载验证信息
   const loadValidation = useCallback(async () => {
@@ -106,7 +108,7 @@ export function ConflictResolvePage({ validationId }: ConflictResolvePageProps) 
     } catch (error) {
       console.error("加载验证信息失败:", error)
     }
-  }, [])
+  }, [validationId])
 
   useEffect(() => {
     loadConflicts()
@@ -195,8 +197,10 @@ export function ConflictResolvePage({ validationId }: ConflictResolvePageProps) 
   const actions = (
     <div className="flex items-center gap-2">
       <span className="text-xs text-muted-foreground">
-        待解决: <span className="font-bold text-orange-500">{pendingCount}</span> |
-        已解决: <span className="font-bold text-green-500">{resolvedCount}</span>
+        待解决:{" "}
+        <span className="font-bold text-orange-500">{pendingCount}</span> |
+        已解决:{" "}
+        <span className="font-bold text-green-500">{resolvedCount}</span>
       </span>
       {pendingCount > 0 && (
         <Button
@@ -298,10 +302,7 @@ export function ConflictResolvePage({ validationId }: ConflictResolvePageProps) 
                 </TableRow>
               ) : (
                 filteredConflicts.map((conflict) => (
-                  <TableRow
-                    key={conflict.id}
-                    className="hover:bg-muted/50"
-                  >
+                  <TableRow key={conflict.id} className="hover:bg-muted/50">
                     <TableCell className="p-3">
                       <span className="text-sm font-medium">
                         {conflict.field_name}

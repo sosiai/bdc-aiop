@@ -7,6 +7,7 @@
 import { ArrowDown, ArrowUp, Pencil, Plus, Search, Trash2 } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
+import { DataListPage } from "@/components/DataListPage/DataListPage"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -18,7 +19,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { DataListPage } from "@/components/DataListPage/DataListPage"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -370,10 +370,7 @@ export function ArchiveTypeListPage() {
                 </TableRow>
               ) : (
                 filteredTypes.map((archiveType) => (
-                  <TableRow
-                    key={archiveType.id}
-                    className="hover:bg-muted/50"
-                  >
+                  <TableRow key={archiveType.id} className="hover:bg-muted/50">
                     <TableCell className="p-3">
                       <span className="text-sm font-mono">
                         {archiveType.type_code}
@@ -662,10 +659,8 @@ export function ArchiveTypeListPage() {
           <div className="py-4">
             <p className="text-sm">
               确定要删除档案类型 "
-              <span className="font-medium">
-                {deletingType?.type_name}
-              </span>
-              " 吗？
+              <span className="font-medium">{deletingType?.type_name}</span>"
+              吗？
             </p>
             <p className="text-xs text-muted-foreground mt-2">
               删除后该类型将无法使用，但不会影响已使用该类型的档案数据。

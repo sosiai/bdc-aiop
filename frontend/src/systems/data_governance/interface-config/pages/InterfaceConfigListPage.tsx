@@ -2,9 +2,10 @@
  * 接口配置管理页面
  */
 
-import { Loader2, Pencil, Plus, Search, Trash2, Plug } from "lucide-react"
+import { Loader2, Pencil, Plug, Plus, Search, Trash2 } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
+import { DataListPage } from "@/components/DataListPage/DataListPage"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -15,7 +16,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { DataListPage } from "@/components/DataListPage/DataListPage"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -33,7 +33,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { systemApi, InterfaceConfigResponse } from "../../template/api/system-client"
+import {
+  type InterfaceConfigResponse,
+  systemApi,
+} from "../../template/api/system-client"
 
 /** 接口类型选项 */
 const INTERFACE_TYPE_OPTIONS = [
@@ -43,18 +46,24 @@ const INTERFACE_TYPE_OPTIONS = [
 ]
 
 /** 接口类型徽章映射 */
-const INTERFACE_TYPE_CONFIG: Record<string, { label: string; className: string }> = {
+const INTERFACE_TYPE_CONFIG: Record<
+  string,
+  { label: string; className: string }
+> = {
   ocr: {
     label: "OCR识别",
-    className: "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400",
+    className:
+      "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400",
   },
   archive: {
     label: "档案获取",
-    className: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
+    className:
+      "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
   },
   storage: {
     label: "对象存储",
-    className: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
+    className:
+      "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
   },
 }
 
@@ -91,19 +100,26 @@ export function InterfaceConfigListPage() {
 
   // 新建/编辑对话框
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [editingConfig, setEditingConfig] = useState<InterfaceConfigResponse | null>(null)
-  const [formData, setFormData] = useState<InterfaceConfigFormData>(initialFormData)
+  const [editingConfig, setEditingConfig] =
+    useState<InterfaceConfigResponse | null>(null)
+  const [formData, setFormData] =
+    useState<InterfaceConfigFormData>(initialFormData)
   const [saving, setSaving] = useState(false)
 
   // 删除确认对话框
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
-  const [deletingConfig, setDeletingConfig] = useState<InterfaceConfigResponse | null>(null)
+  const [deletingConfig, setDeletingConfig] =
+    useState<InterfaceConfigResponse | null>(null)
   const [deleting, setDeleting] = useState(false)
 
   // 测试连接对话框
   const [testDialogOpen, setTestDialogOpen] = useState(false)
-  const [testingConfig, setTestingConfig] = useState<InterfaceConfigResponse | null>(null)
-  const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null)
+  const [testingConfig, setTestingConfig] =
+    useState<InterfaceConfigResponse | null>(null)
+  const [testResult, setTestResult] = useState<{
+    success: boolean
+    message: string
+  } | null>(null)
   const [testing, setTesting] = useState(false)
 
   // 加载接口配置列表
@@ -131,7 +147,8 @@ export function InterfaceConfigListPage() {
       config.interface_name.toLowerCase().includes(keyword.toLowerCase()) ||
       config.interface_code.toLowerCase().includes(keyword.toLowerCase()) ||
       config.endpoint_url.toLowerCase().includes(keyword.toLowerCase())
-    const matchType = typeFilter === "all" || config.interface_type === typeFilter
+    const matchType =
+      typeFilter === "all" || config.interface_type === typeFilter
     return matchKeyword && matchType
   })
 
@@ -352,22 +369,36 @@ export function InterfaceConfigListPage() {
                 <TableHead className="p-3 text-xs font-bold">编码</TableHead>
                 <TableHead className="p-3 text-xs font-bold">名称</TableHead>
                 <TableHead className="p-3 text-xs font-bold">类型</TableHead>
-                <TableHead className="p-3 text-xs font-bold">请求方式</TableHead>
-                <TableHead className="p-3 text-xs font-bold">接口地址</TableHead>
-                <TableHead className="p-3 text-xs font-bold">超时/重试</TableHead>
-                <TableHead className="p-3 text-xs font-bold text-right">操作</TableHead>
+                <TableHead className="p-3 text-xs font-bold">
+                  请求方式
+                </TableHead>
+                <TableHead className="p-3 text-xs font-bold">
+                  接口地址
+                </TableHead>
+                <TableHead className="p-3 text-xs font-bold">
+                  超时/重试
+                </TableHead>
+                <TableHead className="p-3 text-xs font-bold text-right">
+                  操作
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center p-8 text-muted-foreground">
+                  <TableCell
+                    colSpan={7}
+                    className="text-center p-8 text-muted-foreground"
+                  >
                     加载中...
                   </TableCell>
                 </TableRow>
               ) : filteredConfigs.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center p-8 text-muted-foreground">
+                  <TableCell
+                    colSpan={7}
+                    className="text-center p-8 text-muted-foreground"
+                  >
                     {keyword || typeFilter !== "all"
                       ? "没有找到匹配的接口配置"
                       : '暂无接口配置，点击"新建接口"创建第一个接口配置'}
@@ -376,17 +407,25 @@ export function InterfaceConfigListPage() {
               ) : (
                 filteredConfigs.map((config) => {
                   const typeConfig =
-                    INTERFACE_TYPE_CONFIG[config.interface_type] || INTERFACE_TYPE_CONFIG.ocr
+                    INTERFACE_TYPE_CONFIG[config.interface_type] ||
+                    INTERFACE_TYPE_CONFIG.ocr
                   return (
                     <TableRow key={config.id} className="hover:bg-muted/50">
                       <TableCell className="p-3">
-                        <span className="text-sm font-mono">{config.interface_code}</span>
+                        <span className="text-sm font-mono">
+                          {config.interface_code}
+                        </span>
                       </TableCell>
                       <TableCell className="p-3">
-                        <span className="text-sm font-medium">{config.interface_name}</span>
+                        <span className="text-sm font-medium">
+                          {config.interface_name}
+                        </span>
                       </TableCell>
                       <TableCell className="p-3">
-                        <Badge className={typeConfig.className} variant="secondary">
+                        <Badge
+                          className={typeConfig.className}
+                          variant="secondary"
+                        >
                           {typeConfig.label}
                         </Badge>
                       </TableCell>
@@ -394,7 +433,10 @@ export function InterfaceConfigListPage() {
                         <Badge variant="outline">{config.request_method}</Badge>
                       </TableCell>
                       <TableCell className="p-3">
-                        <span className="text-xs font-mono truncate max-w-[200px] block" title={config.endpoint_url}>
+                        <span
+                          className="text-xs font-mono truncate max-w-[200px] block"
+                          title={config.endpoint_url}
+                        >
                           {config.endpoint_url}
                         </span>
                       </TableCell>
@@ -445,7 +487,9 @@ export function InterfaceConfigListPage() {
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
-            <DialogTitle>{editingConfig ? "编辑接口配置" : "新建接口配置"}</DialogTitle>
+            <DialogTitle>
+              {editingConfig ? "编辑接口配置" : "新建接口配置"}
+            </DialogTitle>
           </DialogHeader>
 
           <div className="grid gap-4 py-4 max-h-[60vh] overflow-y-auto">
@@ -458,7 +502,10 @@ export function InterfaceConfigListPage() {
                 id="interface_code"
                 value={formData.interface_code}
                 onChange={(e) =>
-                  setFormData({ ...formData, interface_code: e.target.value.toLowerCase() })
+                  setFormData({
+                    ...formData,
+                    interface_code: e.target.value.toLowerCase(),
+                  })
                 }
                 placeholder="如: ocr_ollama_v1"
                 className="col-span-3 text-xs h-8"
@@ -474,7 +521,9 @@ export function InterfaceConfigListPage() {
               <Input
                 id="interface_name"
                 value={formData.interface_name}
-                onChange={(e) => setFormData({ ...formData, interface_name: e.target.value })}
+                onChange={(e) =>
+                  setFormData({ ...formData, interface_name: e.target.value })
+                }
                 placeholder="如: Ollama OCR 接口"
                 className="col-span-3 text-xs h-8"
               />
@@ -487,7 +536,9 @@ export function InterfaceConfigListPage() {
               </Label>
               <Select
                 value={formData.interface_type}
-                onValueChange={(v) => setFormData({ ...formData, interface_type: v })}
+                onValueChange={(v) =>
+                  setFormData({ ...formData, interface_type: v })
+                }
               >
                 <SelectTrigger className="col-span-3 text-xs h-8">
                   <SelectValue />
@@ -510,7 +561,9 @@ export function InterfaceConfigListPage() {
               <Input
                 id="endpoint_url"
                 value={formData.endpoint_url}
-                onChange={(e) => setFormData({ ...formData, endpoint_url: e.target.value })}
+                onChange={(e) =>
+                  setFormData({ ...formData, endpoint_url: e.target.value })
+                }
                 placeholder="如: http://localhost:11434/api/generate"
                 className="col-span-3 text-xs h-8"
               />
@@ -523,7 +576,9 @@ export function InterfaceConfigListPage() {
               </Label>
               <Select
                 value={formData.request_method}
-                onValueChange={(v) => setFormData({ ...formData, request_method: v })}
+                onValueChange={(v) =>
+                  setFormData({ ...formData, request_method: v })
+                }
               >
                 <SelectTrigger className="col-span-3 text-xs h-8">
                   <SelectValue />
@@ -568,7 +623,9 @@ export function InterfaceConfigListPage() {
                 id="timeout_seconds"
                 type="number"
                 value={formData.timeout_seconds}
-                onChange={(e) => setFormData({ ...formData, timeout_seconds: e.target.value })}
+                onChange={(e) =>
+                  setFormData({ ...formData, timeout_seconds: e.target.value })
+                }
                 className="col-span-3 text-xs h-8"
               />
             </div>
@@ -582,17 +639,27 @@ export function InterfaceConfigListPage() {
                 id="retry_count"
                 type="number"
                 value={formData.retry_count}
-                onChange={(e) => setFormData({ ...formData, retry_count: e.target.value })}
+                onChange={(e) =>
+                  setFormData({ ...formData, retry_count: e.target.value })
+                }
                 className="col-span-3 text-xs h-8"
               />
             </div>
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={closeDialog} className="text-xs h-8">
+            <Button
+              variant="outline"
+              onClick={closeDialog}
+              className="text-xs h-8"
+            >
               取消
             </Button>
-            <Button onClick={handleSave} disabled={saving} className="text-xs h-8">
+            <Button
+              onClick={handleSave}
+              disabled={saving}
+              className="text-xs h-8"
+            >
               {saving ? "保存中..." : "保存"}
             </Button>
           </DialogFooter>
@@ -607,7 +674,11 @@ export function InterfaceConfigListPage() {
           </DialogHeader>
           <div className="py-4">
             <p className="text-sm">
-              确定要删除接口 "<span className="font-medium">{deletingConfig?.interface_name}</span>" 吗？
+              确定要删除接口 "
+              <span className="font-medium">
+                {deletingConfig?.interface_name}
+              </span>
+              " 吗？
             </p>
             <p className="text-xs text-muted-foreground mt-2">
               删除后该接口配置将无法使用。
@@ -641,7 +712,11 @@ export function InterfaceConfigListPage() {
           </DialogHeader>
           <div className="py-4">
             <p className="text-sm">
-              测试接口 "<span className="font-medium">{testingConfig?.interface_name}</span>" 的连接...
+              测试接口 "
+              <span className="font-medium">
+                {testingConfig?.interface_name}
+              </span>
+              " 的连接...
             </p>
             <p className="text-xs text-muted-foreground mt-1">
               {testingConfig?.endpoint_url}

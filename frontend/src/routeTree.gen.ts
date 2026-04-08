@@ -35,7 +35,9 @@ import { Route as LayoutAdminPermissionsRouteImport } from './routes/_layout/adm
 import { Route as LayoutAdminMenusRouteImport } from './routes/_layout/admin/menus'
 import { Route as LayoutDataGovernanceTemplateIndexRouteImport } from './routes/_layout/data-governance/template/index'
 import { Route as LayoutDataGovernanceStatisticsIndexRouteImport } from './routes/_layout/data-governance/statistics/index'
+import { Route as LayoutDataGovernanceAuditIndexRouteImport } from './routes/_layout/data-governance/audit/index'
 import { Route as LayoutDataGovernanceArchiveIndexRouteImport } from './routes/_layout/data-governance/archive/index'
+import { Route as LayoutDataGovernanceUserGroupRouteImport } from './routes/_layout/data-governance/user/group'
 import { Route as LayoutDataGovernanceTemplateNewRouteImport } from './routes/_layout/data-governance/template/new'
 import { Route as LayoutDataGovernanceOcrTasksRouteImport } from './routes/_layout/data-governance/ocr/tasks'
 import { Route as LayoutDataGovernanceConflictValidationIdRouteImport } from './routes/_layout/data-governance/conflict/$validationId'
@@ -185,10 +187,22 @@ const LayoutDataGovernanceStatisticsIndexRoute =
     path: '/',
     getParentRoute: () => LayoutDataGovernanceStatisticsRoute,
   } as any)
+const LayoutDataGovernanceAuditIndexRoute =
+  LayoutDataGovernanceAuditIndexRouteImport.update({
+    id: '/data-governance/audit/',
+    path: '/data-governance/audit/',
+    getParentRoute: () => LayoutRoute,
+  } as any)
 const LayoutDataGovernanceArchiveIndexRoute =
   LayoutDataGovernanceArchiveIndexRouteImport.update({
     id: '/data-governance/archive/',
     path: '/data-governance/archive/',
+    getParentRoute: () => LayoutRoute,
+  } as any)
+const LayoutDataGovernanceUserGroupRoute =
+  LayoutDataGovernanceUserGroupRouteImport.update({
+    id: '/data-governance/user/group',
+    path: '/data-governance/user/group',
     getParentRoute: () => LayoutRoute,
   } as any)
 const LayoutDataGovernanceTemplateNewRoute =
@@ -261,7 +275,9 @@ export interface FileRoutesByFullPath {
   '/data-governance/conflict/$validationId': typeof LayoutDataGovernanceConflictValidationIdRoute
   '/data-governance/ocr/tasks': typeof LayoutDataGovernanceOcrTasksRouteWithChildren
   '/data-governance/template/new': typeof LayoutDataGovernanceTemplateNewRoute
+  '/data-governance/user/group': typeof LayoutDataGovernanceUserGroupRoute
   '/data-governance/archive/': typeof LayoutDataGovernanceArchiveIndexRoute
+  '/data-governance/audit/': typeof LayoutDataGovernanceAuditIndexRoute
   '/data-governance/statistics/': typeof LayoutDataGovernanceStatisticsIndexRoute
   '/data-governance/template/': typeof LayoutDataGovernanceTemplateIndexRoute
   '/data-governance/ocr/tasks/$taskId': typeof LayoutDataGovernanceOcrTasksTaskIdRoute
@@ -292,7 +308,9 @@ export interface FileRoutesByTo {
   '/admin': typeof LayoutAdminIndexRoute
   '/data-governance/conflict/$validationId': typeof LayoutDataGovernanceConflictValidationIdRoute
   '/data-governance/template/new': typeof LayoutDataGovernanceTemplateNewRoute
+  '/data-governance/user/group': typeof LayoutDataGovernanceUserGroupRoute
   '/data-governance/archive': typeof LayoutDataGovernanceArchiveIndexRoute
+  '/data-governance/audit': typeof LayoutDataGovernanceAuditIndexRoute
   '/data-governance/statistics': typeof LayoutDataGovernanceStatisticsIndexRoute
   '/data-governance/template': typeof LayoutDataGovernanceTemplateIndexRoute
   '/data-governance/ocr/tasks/$taskId': typeof LayoutDataGovernanceOcrTasksTaskIdRoute
@@ -329,7 +347,9 @@ export interface FileRoutesById {
   '/_layout/data-governance/conflict/$validationId': typeof LayoutDataGovernanceConflictValidationIdRoute
   '/_layout/data-governance/ocr/tasks': typeof LayoutDataGovernanceOcrTasksRouteWithChildren
   '/_layout/data-governance/template/new': typeof LayoutDataGovernanceTemplateNewRoute
+  '/_layout/data-governance/user/group': typeof LayoutDataGovernanceUserGroupRoute
   '/_layout/data-governance/archive/': typeof LayoutDataGovernanceArchiveIndexRoute
+  '/_layout/data-governance/audit/': typeof LayoutDataGovernanceAuditIndexRoute
   '/_layout/data-governance/statistics/': typeof LayoutDataGovernanceStatisticsIndexRoute
   '/_layout/data-governance/template/': typeof LayoutDataGovernanceTemplateIndexRoute
   '/_layout/data-governance/ocr/tasks/$taskId': typeof LayoutDataGovernanceOcrTasksTaskIdRoute
@@ -366,7 +386,9 @@ export interface FileRouteTypes {
     | '/data-governance/conflict/$validationId'
     | '/data-governance/ocr/tasks'
     | '/data-governance/template/new'
+    | '/data-governance/user/group'
     | '/data-governance/archive/'
+    | '/data-governance/audit/'
     | '/data-governance/statistics/'
     | '/data-governance/template/'
     | '/data-governance/ocr/tasks/$taskId'
@@ -397,7 +419,9 @@ export interface FileRouteTypes {
     | '/admin'
     | '/data-governance/conflict/$validationId'
     | '/data-governance/template/new'
+    | '/data-governance/user/group'
     | '/data-governance/archive'
+    | '/data-governance/audit'
     | '/data-governance/statistics'
     | '/data-governance/template'
     | '/data-governance/ocr/tasks/$taskId'
@@ -433,7 +457,9 @@ export interface FileRouteTypes {
     | '/_layout/data-governance/conflict/$validationId'
     | '/_layout/data-governance/ocr/tasks'
     | '/_layout/data-governance/template/new'
+    | '/_layout/data-governance/user/group'
     | '/_layout/data-governance/archive/'
+    | '/_layout/data-governance/audit/'
     | '/_layout/data-governance/statistics/'
     | '/_layout/data-governance/template/'
     | '/_layout/data-governance/ocr/tasks/$taskId'
@@ -634,11 +660,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutDataGovernanceStatisticsIndexRouteImport
       parentRoute: typeof LayoutDataGovernanceStatisticsRoute
     }
+    '/_layout/data-governance/audit/': {
+      id: '/_layout/data-governance/audit/'
+      path: '/data-governance/audit'
+      fullPath: '/data-governance/audit/'
+      preLoaderRoute: typeof LayoutDataGovernanceAuditIndexRouteImport
+      parentRoute: typeof LayoutRoute
+    }
     '/_layout/data-governance/archive/': {
       id: '/_layout/data-governance/archive/'
       path: '/data-governance/archive'
       fullPath: '/data-governance/archive/'
       preLoaderRoute: typeof LayoutDataGovernanceArchiveIndexRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/data-governance/user/group': {
+      id: '/_layout/data-governance/user/group'
+      path: '/data-governance/user/group'
+      fullPath: '/data-governance/user/group'
+      preLoaderRoute: typeof LayoutDataGovernanceUserGroupRouteImport
       parentRoute: typeof LayoutRoute
     }
     '/_layout/data-governance/template/new': {
@@ -798,7 +838,9 @@ interface LayoutRouteChildren {
   LayoutDataGovernanceTemplateRoute: typeof LayoutDataGovernanceTemplateRouteWithChildren
   LayoutDataGovernanceTemplateValidationRoute: typeof LayoutDataGovernanceTemplateValidationRoute
   LayoutDataGovernanceConflictValidationIdRoute: typeof LayoutDataGovernanceConflictValidationIdRoute
+  LayoutDataGovernanceUserGroupRoute: typeof LayoutDataGovernanceUserGroupRoute
   LayoutDataGovernanceArchiveIndexRoute: typeof LayoutDataGovernanceArchiveIndexRoute
+  LayoutDataGovernanceAuditIndexRoute: typeof LayoutDataGovernanceAuditIndexRoute
 }
 
 const LayoutRouteChildren: LayoutRouteChildren = {
@@ -824,7 +866,9 @@ const LayoutRouteChildren: LayoutRouteChildren = {
     LayoutDataGovernanceTemplateValidationRoute,
   LayoutDataGovernanceConflictValidationIdRoute:
     LayoutDataGovernanceConflictValidationIdRoute,
+  LayoutDataGovernanceUserGroupRoute: LayoutDataGovernanceUserGroupRoute,
   LayoutDataGovernanceArchiveIndexRoute: LayoutDataGovernanceArchiveIndexRoute,
+  LayoutDataGovernanceAuditIndexRoute: LayoutDataGovernanceAuditIndexRoute,
 }
 
 const LayoutRouteWithChildren =

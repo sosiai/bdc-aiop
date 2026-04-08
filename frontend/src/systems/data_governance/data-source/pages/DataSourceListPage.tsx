@@ -2,9 +2,10 @@
  * 数据源配置管理页面
  */
 
-import { Loader2, Pencil, Plus, Search, Trash2, Plug } from "lucide-react"
+import { Loader2, Pencil, Plug, Plus, Search, Trash2 } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
+import { DataListPage } from "@/components/DataListPage/DataListPage"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -15,7 +16,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { DataListPage } from "@/components/DataListPage/DataListPage"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -33,7 +33,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { systemApi, DataSourceResponse } from "../../template/api/system-client"
+import {
+  type DataSourceResponse,
+  systemApi,
+} from "../../template/api/system-client"
 
 /** 数据库类型选项 */
 const DB_TYPE_OPTIONS = [
@@ -51,15 +54,18 @@ const DB_TYPE_CONFIG: Record<string, { label: string; className: string }> = {
   },
   sqlserver: {
     label: "SQL Server",
-    className: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
+    className:
+      "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
   },
   postgresql: {
     label: "PostgreSQL",
-    className: "bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400",
+    className:
+      "bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400",
   },
   mysql: {
     label: "MySQL",
-    className: "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400",
+    className:
+      "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400",
   },
 }
 
@@ -100,19 +106,27 @@ export function DataSourceListPage() {
 
   // 新建/编辑对话框
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [editingSource, setEditingSource] = useState<DataSourceResponse | null>(null)
+  const [editingSource, setEditingSource] = useState<DataSourceResponse | null>(
+    null,
+  )
   const [formData, setFormData] = useState<DataSourceFormData>(initialFormData)
   const [saving, setSaving] = useState(false)
 
   // 删除确认对话框
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
-  const [deletingSource, setDeletingSource] = useState<DataSourceResponse | null>(null)
+  const [deletingSource, setDeletingSource] =
+    useState<DataSourceResponse | null>(null)
   const [deleting, setDeleting] = useState(false)
 
   // 测试连接对话框
   const [testDialogOpen, setTestDialogOpen] = useState(false)
-  const [testingSource, setTestingSource] = useState<DataSourceResponse | null>(null)
-  const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null)
+  const [testingSource, setTestingSource] = useState<DataSourceResponse | null>(
+    null,
+  )
+  const [testResult, setTestResult] = useState<{
+    success: boolean
+    message: string
+  } | null>(null)
   const [testing, setTesting] = useState(false)
 
   // 获取默认端口
@@ -155,7 +169,8 @@ export function DataSourceListPage() {
       !keyword.trim() ||
       source.name.toLowerCase().includes(keyword.toLowerCase()) ||
       source.host.toLowerCase().includes(keyword.toLowerCase())
-    const matchDbType = dbTypeFilter === "all" || source.db_type === dbTypeFilter
+    const matchDbType =
+      dbTypeFilter === "all" || source.db_type === dbTypeFilter
     return matchKeyword && matchDbType
   })
 
@@ -231,18 +246,26 @@ export function DataSourceListPage() {
       if (editingSource) {
         // 只传递需要更新的字段
         const updatePayload: Record<string, unknown> = {}
-        if (formData.name.trim() !== editingSource.name) updatePayload.name = formData.name.trim()
-        if (formData.db_type !== editingSource.db_type) updatePayload.db_type = formData.db_type
-        if (formData.host.trim() !== editingSource.host) updatePayload.host = formData.host.trim()
-        if (parseInt(formData.port, 10) !== editingSource.port) updatePayload.port = parseInt(formData.port, 10)
+        if (formData.name.trim() !== editingSource.name)
+          updatePayload.name = formData.name.trim()
+        if (formData.db_type !== editingSource.db_type)
+          updatePayload.db_type = formData.db_type
+        if (formData.host.trim() !== editingSource.host)
+          updatePayload.host = formData.host.trim()
+        if (parseInt(formData.port, 10) !== editingSource.port)
+          updatePayload.port = parseInt(formData.port, 10)
         if (formData.database_name.trim() !== editingSource.database_name)
           updatePayload.database_name = formData.database_name.trim()
-        if (formData.username.trim() !== editingSource.username) updatePayload.username = formData.username.trim()
-        if (formData.password_enc) updatePayload.password_enc = formData.password_enc
+        if (formData.username.trim() !== editingSource.username)
+          updatePayload.username = formData.username.trim()
+        if (formData.password_enc)
+          updatePayload.password_enc = formData.password_enc
         if (formData.schema_name.trim() !== (editingSource.schema_name || ""))
           updatePayload.schema_name = formData.schema_name.trim() || null
-        if (formData.connection_url.trim()) updatePayload.connection_url = formData.connection_url.trim()
-        if (formData.is_public !== editingSource.is_public) updatePayload.is_public = formData.is_public
+        if (formData.connection_url.trim())
+          updatePayload.connection_url = formData.connection_url.trim()
+        if (formData.is_public !== editingSource.is_public)
+          updatePayload.is_public = formData.is_public
 
         await systemApi.updateDataSource(editingSource.id, updatePayload)
         toast.success("数据源更新成功")
@@ -373,24 +396,34 @@ export function DataSourceListPage() {
               <TableRow className="bg-muted/50">
                 <TableHead className="p-3 text-xs font-bold">名称</TableHead>
                 <TableHead className="p-3 text-xs font-bold">类型</TableHead>
-                <TableHead className="p-3 text-xs font-bold">主机:端口</TableHead>
+                <TableHead className="p-3 text-xs font-bold">
+                  主机:端口
+                </TableHead>
                 <TableHead className="p-3 text-xs font-bold">数据库</TableHead>
                 <TableHead className="p-3 text-xs font-bold">Schema</TableHead>
                 <TableHead className="p-3 text-xs font-bold">公开</TableHead>
                 <TableHead className="p-3 text-xs font-bold">状态</TableHead>
-                <TableHead className="p-3 text-xs font-bold text-right">操作</TableHead>
+                <TableHead className="p-3 text-xs font-bold text-right">
+                  操作
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center p-8 text-muted-foreground">
+                  <TableCell
+                    colSpan={8}
+                    className="text-center p-8 text-muted-foreground"
+                  >
                     加载中...
                   </TableCell>
                 </TableRow>
               ) : filteredSources.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center p-8 text-muted-foreground">
+                  <TableCell
+                    colSpan={8}
+                    className="text-center p-8 text-muted-foreground"
+                  >
                     {keyword || dbTypeFilter !== "all"
                       ? "没有找到匹配的数据源"
                       : '暂无数据源，点击"新建数据源"创建第一个数据源'}
@@ -398,14 +431,20 @@ export function DataSourceListPage() {
                 </TableRow>
               ) : (
                 filteredSources.map((source) => {
-                  const dbConfig = DB_TYPE_CONFIG[source.db_type] || DB_TYPE_CONFIG.postgresql
+                  const dbConfig =
+                    DB_TYPE_CONFIG[source.db_type] || DB_TYPE_CONFIG.postgresql
                   return (
                     <TableRow key={source.id} className="hover:bg-muted/50">
                       <TableCell className="p-3">
-                        <span className="text-sm font-medium">{source.name}</span>
+                        <span className="text-sm font-medium">
+                          {source.name}
+                        </span>
                       </TableCell>
                       <TableCell className="p-3">
-                        <Badge className={dbConfig.className} variant="secondary">
+                        <Badge
+                          className={dbConfig.className}
+                          variant="secondary"
+                        >
                           {dbConfig.label}
                         </Badge>
                       </TableCell>
@@ -435,10 +474,14 @@ export function DataSourceListPage() {
                                 : "border-red-500 text-red-600"
                             }
                           >
-                            {source.last_test_status === "SUCCESS" ? "已连接" : "失败"}
+                            {source.last_test_status === "SUCCESS"
+                              ? "已连接"
+                              : "失败"}
                           </Badge>
                         ) : (
-                          <span className="text-xs text-muted-foreground">未测试</span>
+                          <span className="text-xs text-muted-foreground">
+                            未测试
+                          </span>
                         )}
                       </TableCell>
                       <TableCell className="p-3 text-right">
@@ -483,7 +526,9 @@ export function DataSourceListPage() {
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
-            <DialogTitle>{editingSource ? "编辑数据源" : "新建数据源"}</DialogTitle>
+            <DialogTitle>
+              {editingSource ? "编辑数据源" : "新建数据源"}
+            </DialogTitle>
           </DialogHeader>
 
           <div className="grid gap-4 py-4 max-h-[60vh] overflow-y-auto">
@@ -495,7 +540,9 @@ export function DataSourceListPage() {
               <Input
                 id="name"
                 value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                onChange={(e) =>
+                  setFormData({ ...formData, name: e.target.value })
+                }
                 placeholder="如: 海淀区Oracle数据源"
                 className="col-span-3 text-xs h-8"
               />
@@ -537,7 +584,9 @@ export function DataSourceListPage() {
               <Input
                 id="host"
                 value={formData.host}
-                onChange={(e) => setFormData({ ...formData, host: e.target.value })}
+                onChange={(e) =>
+                  setFormData({ ...formData, host: e.target.value })
+                }
                 placeholder="如: 192.168.1.100"
                 className="col-span-3 text-xs h-8"
               />
@@ -551,7 +600,9 @@ export function DataSourceListPage() {
               <Input
                 id="port"
                 value={formData.port}
-                onChange={(e) => setFormData({ ...formData, port: e.target.value })}
+                onChange={(e) =>
+                  setFormData({ ...formData, port: e.target.value })
+                }
                 placeholder="如: 5432"
                 className="col-span-3 text-xs h-8"
               />
@@ -565,7 +616,9 @@ export function DataSourceListPage() {
               <Input
                 id="database_name"
                 value={formData.database_name}
-                onChange={(e) => setFormData({ ...formData, database_name: e.target.value })}
+                onChange={(e) =>
+                  setFormData({ ...formData, database_name: e.target.value })
+                }
                 placeholder="如: bdc_archive"
                 className="col-span-3 text-xs h-8"
               />
@@ -579,7 +632,9 @@ export function DataSourceListPage() {
               <Input
                 id="schema_name"
                 value={formData.schema_name}
-                onChange={(e) => setFormData({ ...formData, schema_name: e.target.value })}
+                onChange={(e) =>
+                  setFormData({ ...formData, schema_name: e.target.value })
+                }
                 placeholder="如: public"
                 className="col-span-3 text-xs h-8"
               />
@@ -593,7 +648,9 @@ export function DataSourceListPage() {
               <Input
                 id="username"
                 value={formData.username}
-                onChange={(e) => setFormData({ ...formData, username: e.target.value })}
+                onChange={(e) =>
+                  setFormData({ ...formData, username: e.target.value })
+                }
                 placeholder="数据库用户名"
                 className="col-span-3 text-xs h-8"
               />
@@ -608,7 +665,9 @@ export function DataSourceListPage() {
                 id="password_enc"
                 type="password"
                 value={formData.password_enc}
-                onChange={(e) => setFormData({ ...formData, password_enc: e.target.value })}
+                onChange={(e) =>
+                  setFormData({ ...formData, password_enc: e.target.value })
+                }
                 placeholder={editingSource ? "输入新密码以更新" : "数据库密码"}
                 className="col-span-3 text-xs h-8"
               />
@@ -622,7 +681,9 @@ export function DataSourceListPage() {
               <Input
                 id="connection_url"
                 value={formData.connection_url}
-                onChange={(e) => setFormData({ ...formData, connection_url: e.target.value })}
+                onChange={(e) =>
+                  setFormData({ ...formData, connection_url: e.target.value })
+                }
                 placeholder="完整连接URL（可选）"
                 className="col-span-3 text-xs h-8"
               />
@@ -634,7 +695,9 @@ export function DataSourceListPage() {
               <div className="col-span-3 flex items-center gap-2">
                 <Select
                   value={formData.is_public ? "true" : "false"}
-                  onValueChange={(v) => setFormData({ ...formData, is_public: v === "true" })}
+                  onValueChange={(v) =>
+                    setFormData({ ...formData, is_public: v === "true" })
+                  }
                 >
                   <SelectTrigger className="text-xs h-8 w-[120px]">
                     <SelectValue />
@@ -644,16 +707,26 @@ export function DataSourceListPage() {
                     <SelectItem value="false">否（私有）</SelectItem>
                   </SelectContent>
                 </Select>
-                <span className="text-xs text-muted-foreground">公开后所有区县可用</span>
+                <span className="text-xs text-muted-foreground">
+                  公开后所有区县可用
+                </span>
               </div>
             </div>
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={closeDialog} className="text-xs h-8">
+            <Button
+              variant="outline"
+              onClick={closeDialog}
+              className="text-xs h-8"
+            >
               取消
             </Button>
-            <Button onClick={handleSave} disabled={saving} className="text-xs h-8">
+            <Button
+              onClick={handleSave}
+              disabled={saving}
+              className="text-xs h-8"
+            >
               {saving ? "保存中..." : "保存"}
             </Button>
           </DialogFooter>
@@ -668,7 +741,8 @@ export function DataSourceListPage() {
           </DialogHeader>
           <div className="py-4">
             <p className="text-sm">
-              确定要删除数据源 "<span className="font-medium">{deletingSource?.name}</span>" 吗？
+              确定要删除数据源 "
+              <span className="font-medium">{deletingSource?.name}</span>" 吗？
             </p>
             <p className="text-xs text-muted-foreground mt-2">
               删除后该数据源将无法使用。
@@ -702,7 +776,9 @@ export function DataSourceListPage() {
           </DialogHeader>
           <div className="py-4">
             <p className="text-sm">
-              测试数据源 "<span className="font-medium">{testingSource?.name}</span>" 的连接...
+              测试数据源 "
+              <span className="font-medium">{testingSource?.name}</span>"
+              的连接...
             </p>
             {testResult && (
               <div

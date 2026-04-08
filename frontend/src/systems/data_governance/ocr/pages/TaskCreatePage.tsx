@@ -128,7 +128,15 @@ export function TaskCreatePage() {
         setSubmitting(false)
       }
     },
-    [taskType, priority, templateId, batchId, description, concurrency, navigate],
+    [
+      taskType,
+      priority,
+      templateId,
+      batchId,
+      description,
+      concurrency,
+      navigate,
+    ],
   )
 
   return (

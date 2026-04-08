@@ -30,8 +30,8 @@ import {
 } from "@/components/ui/table"
 import type { Archive, ArchiveBatch } from "../types"
 
-/** 单文件大小限制：2MB（与文档 spec 一致） */
-const MAX_FILE_SIZE = 2 * 1024 * 1024
+/** 单文件大小限制：20MB */
+const MAX_FILE_SIZE = 20 * 1024 * 1024
 const MAX_UPLOAD_FILES = 10
 
 export interface ArchiveSelectorProps {
@@ -133,7 +133,7 @@ export function ArchiveSelector({
       }
 
       if (file.size > MAX_FILE_SIZE) {
-        rejectedMessages.push(`${file.name} 超过 2MB`)
+        rejectedMessages.push(`${file.name} 超过 20MB`)
         return
       }
 
@@ -460,7 +460,7 @@ export function ArchiveSelector({
               点击或拖拽文件到此处上传
             </p>
             <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1">
-              支持 JPG、PNG、PDF 格式，单文件最大 2MB，单次最多 10 个文件
+              支持 JPG、PNG、PDF 格式，单文件最大 20MB，单次最多 10 个文件
             </p>
           </button>
 
