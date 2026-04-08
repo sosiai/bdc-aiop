@@ -206,8 +206,8 @@ export function ResultViewer({
                               ) : null}
                             </div>
                           </TableCell>
-                          <TableCell className="text-xs">
-                            {String(field.value)}
+                          <TableCell className="text-xs break-words max-w-[200px]">
+                            {String(field.value) || "-"}
                           </TableCell>
                           <TableCell className="text-xs">
                             {field.bbox ? (
