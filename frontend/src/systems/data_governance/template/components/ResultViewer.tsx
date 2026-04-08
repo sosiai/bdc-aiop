@@ -169,8 +169,8 @@ export function ResultViewer({
                     <TableHeader>
                       <TableRow>
                         <TableHead className="text-xs w-[100px]">字段名称</TableHead>
-                        <TableHead className="text-xs w-[120px]">识别值</TableHead>
-                        <TableHead className="text-xs">定位</TableHead>
+                        <TableHead className="text-xs w-[200px]">识别值</TableHead>
+                        <TableHead className="text-xs w-[70px]">定位</TableHead>
                         <TableHead className="text-xs text-right w-[70px]">
                           置信度
                         </TableHead>
@@ -206,7 +206,7 @@ export function ResultViewer({
                               ) : null}
                             </div>
                           </TableCell>
-                          <TableCell className="text-xs break-all max-w-[120px]" title={String(field.value)}>
+                          <TableCell className="text-xs break-all max-w-[200px]" title={String(field.value)}>
                             {String(field.value) || "-"}
                           </TableCell>
                           <TableCell className="text-xs">
