@@ -473,3 +473,35 @@ async def update_subtask_result(
         task_status=task.status.value if task else None,
         task_progress=float(task.progress) if task else None,
     )
+
+
+@router.post("/subtasks/{subtask_id}/retry", response_model=MessageResponse)
+async def retry_subtask(
+    session: DBSession,
+    subtask_id: int,
+) -> MessageResponse:
+    """
+    重试失败的子任务
+
+    - **subtask_id**: 子任务ID
+    """
+    subtask, task = await crud.retry_subtask(
+        session=session,
+        subtask_id=subtask_id,
+        archive_client=archive_client,
+    )
+
+    if not subtask:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="子任务不存在或无法重试",
+        )
+
+    return MessageResponse(
+        success=True,
+        message="子任务已重新加入队列",
+        data={
+            "subtask_id": str(subtask.id),
+            "retry_count": subtask.retry_count,
+        },
+    )

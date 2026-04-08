@@ -7,6 +7,7 @@
 import { Pencil, Plus, Search, Trash2 } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
+import { DataListPage } from "@/components/DataListPage/DataListPage"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -18,7 +19,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { DataListPage } from "@/components/DataListPage/DataListPage"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -53,19 +53,23 @@ const FIELD_TYPE_CONFIG: Record<string, { label: string; className: string }> =
   {
     text: {
       label: "文本",
-      className: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
+      className:
+        "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
     },
     number: {
       label: "数字",
-      className: "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400",
+      className:
+        "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400",
     },
     date: {
       label: "日期",
-      className: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400",
+      className:
+        "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400",
     },
     enum: {
       label: "枚举",
-      className: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
+      className:
+        "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
     },
     boolean: {
       label: "布尔",
@@ -130,6 +134,7 @@ export function BusinessFieldListPage() {
   // 筛选条件
   const [keyword, setKeyword] = useState("")
   const [typeFilter, setTypeFilter] = useState<string>("all")
+  const [publicFilter, setPublicFilter] = useState<string>("all")
 
   // 新建/编辑对话框
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -171,7 +176,11 @@ export function BusinessFieldListPage() {
       field.field_name.toLowerCase().includes(keyword.toLowerCase()) ||
       field.field_code.toLowerCase().includes(keyword.toLowerCase())
     const matchType = typeFilter === "all" || field.field_type === typeFilter
-    return matchKeyword && matchType
+    const matchPublic =
+      publicFilter === "all" ||
+      (publicFilter === "public" && field.is_public) ||
+      (publicFilter === "private" && !field.is_public)
+    return matchKeyword && matchType && matchPublic
   })
 
   // 打开新建对话框
@@ -303,6 +312,18 @@ export function BusinessFieldListPage() {
   // 筛选区
   const filters = (
     <div className="flex items-center gap-2">
+      {/* 公开属性筛选 */}
+      <Select value={publicFilter} onValueChange={setPublicFilter}>
+        <SelectTrigger className="w-[120px] text-xs h-7">
+          <SelectValue placeholder="公开属性" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">全部属性</SelectItem>
+          <SelectItem value="public">公开</SelectItem>
+          <SelectItem value="private">私有</SelectItem>
+        </SelectContent>
+      </Select>
+
       {/* 字段类型筛选 */}
       <Select value={typeFilter} onValueChange={setTypeFilter}>
         <SelectTrigger className="w-[140px] text-xs h-7">
@@ -330,11 +351,12 @@ export function BusinessFieldListPage() {
       </div>
 
       {/* 重置按钮 */}
-      {(typeFilter !== "all" || keyword) && (
+      {(publicFilter !== "all" || typeFilter !== "all" || keyword) && (
         <Button
           variant="ghost"
           size="sm"
           onClick={() => {
+            setPublicFilter("all")
             setTypeFilter("all")
             setKeyword("")
           }}
@@ -396,10 +418,7 @@ export function BusinessFieldListPage() {
                     FIELD_TYPE_CONFIG[field.field_type] ||
                     FIELD_TYPE_CONFIG.text
                   return (
-                    <TableRow
-                      key={field.id}
-                      className="hover:bg-muted/50"
-                    >
+                    <TableRow key={field.id} className="hover:bg-muted/50">
                       <TableCell className="p-3">
                         <span className="text-sm font-mono">
                           {field.field_code}
@@ -435,8 +454,22 @@ export function BusinessFieldListPage() {
                           "-"
                         )}
                       </TableCell>
-                      <TableCell className="p-3 text-xs text-muted-foreground">
-                        {field.is_public ? "是" : "否"}
+                      <TableCell className="p-3">
+                        {field.is_public ? (
+                          <Badge
+                            variant="outline"
+                            className="border-green-500 text-green-600 text-xs"
+                          >
+                            公开
+                          </Badge>
+                        ) : (
+                          <Badge
+                            variant="outline"
+                            className="border-slate-400 text-slate-500 text-xs"
+                          >
+                            私有
+                          </Badge>
+                        )}
                       </TableCell>
                       <TableCell className="p-3 text-xs text-muted-foreground">
                         {field.sort_order}
@@ -719,10 +752,8 @@ export function BusinessFieldListPage() {
           <div className="py-4">
             <p className="text-sm">
               确定要删除字段 "
-              <span className="font-medium">
-                {deletingField?.field_name}
-              </span>
-              " 吗？
+              <span className="font-medium">{deletingField?.field_name}</span>"
+              吗？
             </p>
             <p className="text-xs text-muted-foreground mt-2">
               删除后该字段将无法使用，但不会影响已使用该字段的历史数据。

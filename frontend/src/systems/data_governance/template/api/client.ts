@@ -214,6 +214,52 @@ export const archiveApi = {
       previewUrls,
     }
   },
+
+  // ===== 批量操作 =====
+
+  /** 批量删除档案 */
+  async batchDeleteArchives(archiveIds: number[]): Promise<{
+    success: boolean
+    message: string
+    deleted_count: number
+    failed_ids: number[]
+  }> {
+    const response = await archiveApiClient.post(`${ARCHIVE_API_BASE}/batch-delete`, {
+      archive_ids: archiveIds,
+    })
+    return response.data as unknown as {
+      success: boolean
+      message: string
+      deleted_count: number
+      failed_ids: number[]
+    }
+  },
+
+  /** 批量下载档案 */
+  async batchDownloadArchives(archiveIds: number[]): Promise<{
+    success: boolean
+    message: string
+    archives: Array<{
+      id: number
+      business_id: string
+      archive_type: string
+      files: Array<{ file_id: number; file_name: string; file_path: string }>
+    }>
+  }> {
+    const response = await archiveApiClient.post(`${ARCHIVE_API_BASE}/batch-download`, {
+      archive_ids: archiveIds,
+    })
+    return response.data as unknown as {
+      success: boolean
+      message: string
+      archives: Array<{
+        id: number
+        business_id: string
+        archive_type: string
+        files: Array<{ file_id: number; file_name: string; file_path: string }>
+      }>
+    }
+  },
 }
 
 export default archiveApi

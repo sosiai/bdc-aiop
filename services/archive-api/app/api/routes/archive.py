@@ -20,6 +20,9 @@ from app.systems.data_governance.archive.schemas import (
     ArchiveFileUploadResponse,
     ArchiveResponse,
     ArchiveUpdateRequest,
+    BatchDeleteRequest,
+    BatchDeleteResponse,
+    BatchDownloadRequest,
     PaginatedArchiveBatchResponse,
     PaginatedArchiveResponse,
 )
@@ -195,6 +198,66 @@ async def delete_archive(
     if not success:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="档案不存在")
     return {"success": True, "message": "档案删除成功"}
+
+
+# ============================================================================
+# 批量操作路由
+# ============================================================================
+
+@router.post("/batch-delete", response_model=BatchDeleteResponse)
+async def batch_delete_archives(
+    session: SessionDep,
+    request: BatchDeleteRequest,
+) -> BatchDeleteResponse:
+    """批量删除档案"""
+    deleted_count = 0
+    failed_ids = []
+    for archive_id in request.archive_ids:
+        try:
+            success = archive_crud.delete_archive(session=session, archive_id=archive_id)
+            if success:
+                deleted_count += 1
+            else:
+                failed_ids.append(archive_id)
+        except Exception:
+            failed_ids.append(archive_id)
+    return BatchDeleteResponse(
+        success=len(failed_ids) == 0,
+        message=f"批量删除完成，成功 {deleted_count} 个，失败 {len(failed_ids)} 个",
+        deleted_count=deleted_count,
+        failed_ids=failed_ids,
+    )
+
+
+@router.post("/batch-download")
+async def batch_download_archives(
+    session: SessionDep,
+    request: BatchDownloadRequest,
+) -> dict:
+    """批量下载档案 - 返回下载信息供前端处理"""
+    archives = []
+    for archive_id in request.archive_ids:
+        archive = archive_crud.get_archive(session=session, archive_id=archive_id)
+        if archive:
+            files = archive_crud.get_archive_files(session=session, archive_id=archive_id)
+            archives.append({
+                "id": archive.id,
+                "business_id": archive.business_id,
+                "archive_type": archive.archive_type,
+                "files": [
+                    {
+                        "file_id": f.id,
+                        "file_name": f.file_name,
+                        "file_path": f.file_path,
+                    }
+                    for f in files
+                ],
+            })
+    return {
+        "success": True,
+        "message": f"准备下载 {len(archives)} 个档案",
+        "archives": archives,
+    }
 
 
 # ============================================================================

@@ -5,6 +5,18 @@
  */
 import { RefreshCw } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
+import {
+  Bar,
+  BarChart,
+  Cell,
+  Legend,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -319,46 +331,64 @@ export function StatisticsDashboardPage() {
               暂无数据
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>日期</TableHead>
-                  <TableHead className="text-right">新建</TableHead>
-                  <TableHead className="text-right">完成</TableHead>
-                  <TableHead className="text-right">成功</TableHead>
-                  <TableHead className="text-right">成功率</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {trend.map((item) => (
-                  <TableRow key={item.date}>
-                    <TableCell className="font-medium">{item.date}</TableCell>
-                    <TableCell className="text-right">
-                      {item.created_count}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {item.completed_count}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {item.success_count}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Badge
-                        variant={
-                          item.success_rate >= 90
-                            ? "default"
-                            : item.success_rate >= 70
-                              ? "secondary"
-                              : "destructive"
-                        }
-                      >
-                        {item.success_rate}%
-                      </Badge>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <div className="h-[300px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={trend} margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
+                  <XAxis dataKey="date" tick={{ fontSize: 12 }} />
+                  <YAxis yAxisId="left" tick={{ fontSize: 12 }} />
+                  <YAxis
+                    yAxisId="right"
+                    orientation="right"
+                    tick={{ fontSize: 12 }}
+                    domain={[0, 100]}
+                    tickFormatter={(v) => `${v}%`}
+                  />
+                  <Tooltip
+                    formatter={(value: number, name: string) => {
+                      if (name === "success_rate") return [`${value}%`, "成功率"]
+                      return [value, name === "created_count" ? "新建" : name === "completed_count" ? "完成" : "成功"]
+                    }}
+                  />
+                  <Legend />
+                  <Line
+                    yAxisId="left"
+                    type="monotone"
+                    dataKey="created_count"
+                    stroke="#8884d8"
+                    strokeWidth={2}
+                    dot={{ fill: "#8884d8" }}
+                    name="新建"
+                  />
+                  <Line
+                    yAxisId="left"
+                    type="monotone"
+                    dataKey="completed_count"
+                    stroke="#82ca9d"
+                    strokeWidth={2}
+                    dot={{ fill: "#82ca9d" }}
+                    name="完成"
+                  />
+                  <Line
+                    yAxisId="left"
+                    type="monotone"
+                    dataKey="success_count"
+                    stroke="#ffc658"
+                    strokeWidth={2}
+                    dot={{ fill: "#ffc658" }}
+                    name="成功"
+                  />
+                  <Line
+                    yAxisId="right"
+                    type="monotone"
+                    dataKey="success_rate"
+                    stroke="#ef4444"
+                    strokeWidth={2}
+                    dot={{ fill: "#ef4444" }}
+                    name="成功率"
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
           )}
         </CardContent>
       </Card>
@@ -379,48 +409,23 @@ export function StatisticsDashboardPage() {
                 暂无数据
               </div>
             ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>档案类型</TableHead>
-                    <TableHead className="text-right">总数</TableHead>
-                    <TableHead className="text-right">成功</TableHead>
-                    <TableHead className="text-right">失败</TableHead>
-                    <TableHead className="text-right">成功率</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {archiveTypeStats.map((item) => (
-                    <TableRow key={item.archive_type}>
-                      <TableCell className="font-medium">
-                        {item.archive_type}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {item.total_count}
-                      </TableCell>
-                      <TableCell className="text-right text-green-600">
-                        {item.success_count}
-                      </TableCell>
-                      <TableCell className="text-right text-red-600">
-                        {item.failed_count}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <Badge
-                          variant={
-                            item.success_rate >= 90
-                              ? "default"
-                              : item.success_rate >= 70
-                                ? "secondary"
-                                : "destructive"
-                          }
-                        >
-                          {item.success_rate}%
-                        </Badge>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <div className="h-[300px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={archiveTypeStats} margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
+                    <XAxis dataKey="archive_type" tick={{ fontSize: 12 }} />
+                    <YAxis tick={{ fontSize: 12 }} />
+                    <Tooltip
+                      formatter={(value: number, name: string) => {
+                        if (name === "success_rate") return [`${value}%`, "成功率"]
+                        return [value, name === "total_count" ? "总数" : name === "success_count" ? "成功" : "失败"]
+                      }}
+                    />
+                    <Legend />
+                    <Bar dataKey="success_count" fill="#22c55e" name="成功" />
+                    <Bar dataKey="failed_count" fill="#ef4444" name="失败" />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
             )}
           </CardContent>
         </Card>

@@ -85,5 +85,8 @@ class Settings(BaseSettings):
     # Archive API (for cross-service communication)
     ARCHIVE_API_URL: str = "http://localhost:8002"
 
+    # Main API (for cross-service communication like email)
+    MAIN_API_URL: str = "http://localhost:8000"
+
 
 settings = Settings()

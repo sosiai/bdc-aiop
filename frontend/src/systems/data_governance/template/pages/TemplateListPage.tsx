@@ -5,7 +5,7 @@
  */
 
 import { useNavigate } from "@tanstack/react-router"
-import { Pencil, Plus, Search, Trash2 } from "lucide-react"
+import { Pencil, Plus, Search, Trash2, History } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 import { DataListPage } from "@/components/DataListPage/DataListPage"
@@ -29,8 +29,9 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { ocrApi } from "../api/ocr-client"
-import type { OcrTemplateResponse } from "../api/ocr-types"
+import type { OcrTemplateDetailResponse, OcrTemplateResponse } from "../api/ocr-types"
 import { systemApi } from "../api/system-client"
+import { TemplateVersionHistorySheet } from "../components/TemplateVersionHistorySheet"
 
 /** 状态徽章映射 */
 const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
@@ -63,6 +64,10 @@ export function TemplateListPage() {
   const [archiveTypeOptions, setArchiveTypeOptions] = useState<
     Array<{ code: string; name: string }>
   >([])
+
+  // 版本历史侧边栏状态
+  const [versionHistoryOpen, setVersionHistoryOpen] = useState(false)
+  const [selectedTemplate, setSelectedTemplate] = useState<OcrTemplateDetailResponse | null>(null)
 
   // 筛选条件
   const [statusFilter, setStatusFilter] = useState<string>("all")
@@ -139,6 +144,21 @@ export function TemplateListPage() {
     } catch (error) {
       console.error("删除模板失败:", error)
       toast.error("删除失败，请重试")
+    }
+  }
+
+  // 查看版本历史
+  const handleViewVersionHistory = async (template: OcrTemplateResponse, e: React.MouseEvent) => {
+    e.stopPropagation()
+    try {
+      const detail = await ocrApi.getTemplate(template.id.toString())
+      if (detail) {
+        setSelectedTemplate(detail)
+        setVersionHistoryOpen(true)
+      }
+    } catch (error) {
+      console.error("加载模板详情失败:", error)
+      toast.error("加载版本历史失败")
     }
   }
 
@@ -347,6 +367,15 @@ export function TemplateListPage() {
                             variant="ghost"
                             size="icon"
                             className="h-7 w-7"
+                            onClick={(e) => handleViewVersionHistory(template, e)}
+                            title="版本历史"
+                          >
+                            <History className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7"
                             onClick={() =>
                               navigate({
                                 to: "/data-governance/template/$id/edit",
@@ -399,6 +428,19 @@ export function TemplateListPage() {
           </div>
         )}
       </div>
+
+      {/* 版本历史侧边栏 */}
+      {selectedTemplate && (
+        <TemplateVersionHistorySheet
+          open={versionHistoryOpen}
+          onOpenChange={setVersionHistoryOpen}
+          templateId={selectedTemplate.id.toString()}
+          templateName={selectedTemplate.name}
+          currentVersion={selectedTemplate.current_version}
+          versions={selectedTemplate.versions}
+          onRollbackSuccess={() => loadTemplates(page)}
+        />
+      )}
     </DataListPage>
   )
 }

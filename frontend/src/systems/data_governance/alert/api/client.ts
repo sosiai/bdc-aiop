@@ -158,6 +158,17 @@ export const alertApi = {
     }>(`${BASE_PATH}/records/${id}/resolve`)
     return response.data.data
   },
+
+  async testNotification(ruleId: number): Promise<{
+    success: boolean
+    message: string
+  }> {
+    const response = await alertApiClient.post<{
+      success: boolean
+      message: string
+    }>(`${BASE_PATH}/rules/${ruleId}/test-notify`)
+    return response.data
+  },
 }
 
 export const ALERT_TYPES = [

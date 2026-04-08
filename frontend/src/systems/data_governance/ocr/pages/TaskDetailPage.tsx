@@ -2,7 +2,7 @@
  * OCR 任务详情页面
  */
 import { useNavigate } from "@tanstack/react-router"
-import { ArrowLeft, Pause, Play, XCircle } from "lucide-react"
+import { ArrowLeft, Pause, Play, RotateCcw, XCircle } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 
@@ -160,6 +160,26 @@ export function TaskDetailPage({ taskId }: TaskDetailPageProps) {
     } catch (error) {
       console.error("取消任务失败:", error)
       toast.error("取消任务失败")
+    } finally {
+      setOperating(false)
+    }
+  }
+
+  // 重试子任务
+  const handleRetrySubtask = async (subtaskId: string) => {
+    if (!confirm("确定要重试该子任务吗？")) return
+    setOperating(true)
+    try {
+      const response = await ocrApi.retrySubtask(subtaskId)
+      if (response.success) {
+        toast.success("子任务已重新加入队列")
+        loadTaskDetail()
+      } else {
+        toast.error(response.message || "重试失败")
+      }
+    } catch (error) {
+      console.error("重试子任务失败:", error)
+      toast.error("重试失败")
     } finally {
       setOperating(false)
     }
@@ -345,10 +365,16 @@ export function TaskDetailPage({ taskId }: TaskDetailPageProps) {
                         状态
                       </TableHead>
                       <TableHead className="p-3 text-xs font-bold">
+                        重试次数
+                      </TableHead>
+                      <TableHead className="p-3 text-xs font-bold">
                         处理时间
                       </TableHead>
                       <TableHead className="p-3 text-xs font-bold">
                         创建时间
+                      </TableHead>
+                      <TableHead className="p-3 text-xs font-bold text-right">
+                        操作
                       </TableHead>
                     </TableRow>
                   </TableHeader>
@@ -356,7 +382,7 @@ export function TaskDetailPage({ taskId }: TaskDetailPageProps) {
                     {subtasks.length === 0 ? (
                       <TableRow>
                         <TableCell
-                          colSpan={5}
+                          colSpan={7}
                           className="text-center p-8 text-slate-500"
                         >
                           暂无子任务
@@ -384,6 +410,9 @@ export function TaskDetailPage({ taskId }: TaskDetailPageProps) {
                             </Badge>
                           </TableCell>
                           <TableCell className="p-3 text-xs text-slate-500">
+                            {subtask.retry_count || 0}
+                          </TableCell>
+                          <TableCell className="p-3 text-xs text-slate-500">
                             {subtask.processing_time_ms
                               ? `${(subtask.processing_time_ms / 1000).toFixed(2)}s`
                               : "-"}
@@ -392,6 +421,21 @@ export function TaskDetailPage({ taskId }: TaskDetailPageProps) {
                             {subtask.created_at
                               ? new Date(subtask.created_at).toLocaleString()
                               : "-"}
+                          </TableCell>
+                          <TableCell className="p-3 text-right">
+                            {subtask.status === "failed" && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 px-2 text-xs text-amber-600 hover:text-amber-700"
+                                onClick={() =>
+                                  handleRetrySubtask(subtask.id.toString())
+                                }
+                              >
+                                <RotateCcw className="h-3 w-3 mr-1" />
+                                重试
+                              </Button>
+                            )}
                           </TableCell>
                         </TableRow>
                       ))

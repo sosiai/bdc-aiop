@@ -153,6 +153,17 @@ export const ocrApi = {
     return data
   },
 
+  /** 回滚模板到指定版本 */
+  async rollbackTemplateVersion(
+    templateId: string,
+    versionId: number,
+  ): Promise<MessageResponse> {
+    const { data } = await ocrApiClient.post<MessageResponse>(
+      `${OCR_API_BASE}/templates/${templateId}/rollback/${versionId}`,
+    )
+    return data
+  },
+
   // ===== 任务管理 =====
 
   /** 获取任务列表 */
@@ -206,6 +217,22 @@ export const ocrApi = {
   async cancelTask(taskId: string): Promise<MessageResponse> {
     const { data } = await ocrApiClient.post<MessageResponse>(
       `${OCR_API_BASE}/tasks/${taskId}/cancel`,
+    )
+    return data
+  },
+
+  /** 重试失败的任务 */
+  async retryTask(taskId: string): Promise<MessageResponse> {
+    const { data } = await ocrApiClient.post<MessageResponse>(
+      `${OCR_API_BASE}/tasks/${taskId}/retry`,
+    )
+    return data
+  },
+
+  /** 重试失败的子任务 */
+  async retrySubtask(subtaskId: string): Promise<MessageResponse> {
+    const { data } = await ocrApiClient.post<MessageResponse>(
+      `${OCR_API_BASE}/tasks/subtasks/${subtaskId}/retry`,
     )
     return data
   },

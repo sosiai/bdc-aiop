@@ -25,6 +25,15 @@ from app.schemas import (
     AlertRuleListResponse,
     AlertRuleResponse,
     AlertRuleUpdate,
+    MessageResponse,
+)
+from app.services.alert_notification import alert_notification_service
+    AlertRecordListResponse,
+    AlertRecordResponse,
+    AlertRuleCreate,
+    AlertRuleListResponse,
+    AlertRuleResponse,
+    AlertRuleUpdate,
 )
 
 router = APIRouter(prefix="/dg/alerts", tags=["预警管理"])
@@ -162,3 +171,69 @@ async def resolve_alert_record_endpoint(
         raise HTTPException(status_code=404, detail="预警记录不存在")
 
     return AlertRecordResponse.model_validate(record)
+
+
+# ===== 测试通知 =====
+
+
+@router.post("/rules/{rule_id}/test-notify", response_model=MessageResponse)
+async def test_alert_notification(
+    session: DBSession,
+    current_user: CurrentUserInfo,
+    rule_id: int,
+) -> MessageResponse:
+    """发送测试预警通知"""
+    rule = await get_alert_rule(session, rule_id)
+    if not rule:
+        raise HTTPException(status_code=404, detail="预警规则不存在")
+
+    notify_emails = rule.notify_emails
+    if not notify_emails:
+        return MessageResponse(
+            success=False,
+            message="该规则未配置通知邮箱",
+        )
+
+    # 解析邮箱列表
+    email_list = [e.strip() for e in notify_emails.split(",") if e.strip()]
+
+    if not email_list:
+        return MessageResponse(
+            success=False,
+            message="通知邮箱格式错误",
+        )
+
+    # 发送测试邮件
+    results = await alert_notification_service.send_batch_alert_emails(
+        emails=email_list,
+        subject=f"【测试通知】{rule.rule_name}",
+        html_content=f"""
+        <html>
+        <body>
+            <h2>预警规则测试通知</h2>
+            <p>这是一条来自预警规则 <strong>{rule.rule_name}</strong> 的测试消息。</p>
+            <p>配置信息：</p>
+            <ul>
+                <li>预警类型：{rule.alert_type}</li>
+                <li>触发条件：{rule.condition_expr}</li>
+                <li>阈值：{rule.threshold}</li>
+            </ul>
+            <p>如果您收到此邮件，说明预警通知配置正确。</p>
+        </body>
+        </html>
+        """,
+    )
+
+    success_count = sum(1 for v in results.values() if v)
+    failed_emails = [e for e, v in results.items() if not v]
+
+    if failed_emails:
+        return MessageResponse(
+            success=False,
+            message=f"测试通知发送完成，成功 {success_count}/{len(email_list)} 个，失败: {', '.join(failed_emails)}",
+        )
+
+    return MessageResponse(
+        success=True,
+        message=f"测试通知已成功发送给 {success_count} 个邮箱",
+    )

@@ -326,6 +326,17 @@ async def get_latest_template_version(
     return result.scalar_one_or_none()
 
 
+async def get_template_version(
+    session: AsyncSession,
+    version_id: int,
+) -> TemplateVersion | None:
+    """根据版本ID获取模板版本"""
+    result = await session.execute(
+        model_select(TemplateVersion).where(TemplateVersion.id == version_id)
+    )
+    return result.scalar_one_or_none()
+
+
 async def get_template_version_fields(
     session: AsyncSession,
     version_id: int,
@@ -337,6 +348,54 @@ async def get_template_version_fields(
         .order_by(TemplateField.field_priority)
     )
     return list(result.scalars().all())
+
+
+async def rollback_template_version(
+    session: AsyncSession,
+    template_id: int,
+    version_id: int,
+) -> OcrTemplate | None:
+    """回滚模板到指定版本
+
+    将指定版本设为激活版本，并将模板的基础字段更新为该版本的数据。
+    同时停用其他版本。
+    """
+    template = await get_template(session, template_id)
+    if not template:
+        return None
+
+    # 获取要回滚到的版本
+    result = await session.execute(
+        model_select(TemplateVersion).where(
+            TemplateVersion.id == version_id,
+            TemplateVersion.template_id == template_id,
+        )
+    )
+    target_version = result.scalar_one_or_none()
+    if not target_version:
+        return None
+
+    # 停用所有版本
+    result = await session.execute(
+        model_select(TemplateVersion).where(
+            TemplateVersion.template_id == template_id,
+        )
+    )
+    for v in result.scalars().all():
+        v.is_active = False
+
+    # 激活目标版本
+    target_version.is_active = True
+
+    # 更新模板的基础字段为该版本的快照
+    template.system_prompt = target_version.system_prompt
+    template.user_prompt = target_version.user_prompt
+    template.output_schema = target_version.output_schema
+    template.updated_at = get_datetime_utc()
+
+    await session.flush()
+    await session.refresh(template)
+    return template
 
 
 # ===== 任务 CRUD =====
@@ -622,6 +681,117 @@ async def update_subtask_from_worker_result(
             if result_json:
                 validation.ocr_result_json = result_json
             await session.flush()
+
+    return subtask, task
+
+
+async def retry_subtask(
+    session: AsyncSession,
+    subtask_id: int,
+    archive_client,  # archive_client instance
+) -> tuple[OcrSubtask | None, OcrTask | None]:
+    """
+    重试失败的子任务
+
+    Args:
+        session: 数据库会话
+        subtask_id: 子任务ID
+        archive_client: 档案客户端实例
+
+    Returns:
+        (subtask, task): 更新后的子任务和主任务
+    """
+    from app.core.interface_config_client import get_ocr_flow_config
+
+    subtask = await get_subtask(session, subtask_id)
+    if not subtask:
+        return None, None
+
+    if subtask.status != SubtaskStatus.FAILED:
+        return None, None
+
+    task = await get_ocr_task(session, subtask.task_id)
+    if not task:
+        return subtask, None
+
+    # 获取模板版本信息
+    template_version = await get_template_version(session, subtask.template_version_id)
+    if not template_version:
+        return None, None
+
+    # 获取模板信息
+    template = await get_template(session, task.template_id)
+    if not template:
+        return None, None
+
+    # 获取档案信息
+    archive = await archive_client.get_archive(subtask.archive_id)
+    if not archive:
+        return None, None
+
+    # 获取档案文件路径
+    files = await archive_client.get_archive_files(subtask.archive_id)
+    file_paths = [f["file_path"] for f in files if f.get("file_path")]
+    if not file_paths:
+        return None, None
+
+    # 获取 OCR Flow 配置（仅当 model_provider=internal 时使用）
+    ocr_flow_config = None
+    if template.model_provider.value == "internal":
+        ocr_flow_config = await get_ocr_flow_config(session)
+        if not ocr_flow_config:
+            return None, None
+
+    # 重置子任务状态
+    subtask.status = SubtaskStatus.PENDING
+    subtask.retry_count = subtask.retry_count + 1
+    subtask.error_message = None
+    subtask.started_at = None
+    subtask.completed_at = None
+
+    # 获取 division_id
+    division_id = archive.get("division_id", 0) if archive else 0
+
+    # 构建 MQ 消息体
+    payload = {
+        "task_id": str(task.id),
+        "subtask_id": str(subtask.id),
+        "division_id": division_id,
+        "archive_id": str(subtask.archive_id),
+        "archive_type": subtask.archive_type,
+        "imgno": subtask.archive_id,
+        "img_type": subtask.archive_type,
+        "file_paths": file_paths,
+        "model_provider": template.model_provider.value,
+        "concurrency": task.concurrency or 1,
+        "ollama_config": {
+            "model_name": template.model_name,
+            "system_prompt": template_version.system_prompt or "",
+            "user_prompt": template_version.user_prompt or "",
+            "timeout": 120,
+        },
+        "ocr_flow_config": ocr_flow_config,
+        "output_schema": template_version.output_schema,
+    }
+
+    # 发送 MQ 消息
+    from app.core.mq import mq_producer
+    from app.core.config import settings
+
+    queue_name = subtask.queue_name or settings.OCR_QUEUE_NORMAL
+    priority = task.priority.value if hasattr(task.priority, 'value') else task.priority
+
+    message_id = await mq_producer.publish_task(
+        queue_name=queue_name,
+        payload=payload,
+        priority=priority,
+    )
+
+    # 更新子任务的 message_id
+    subtask.message_id = message_id
+
+    await session.flush()
+    await session.refresh(subtask)
 
     return subtask, task
 

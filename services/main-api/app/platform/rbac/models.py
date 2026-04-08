@@ -276,3 +276,82 @@ class UserRolePublic(UserRoleBase):
     """用户角色关联公开信息"""
     id: int
     created_at: Optional[datetime] = None
+
+
+# ============================================================================
+# 用户组 (UserGroup)
+# ============================================================================
+
+class UserGroupBase(SQLModel):
+    """用户组基础属性"""
+    group_name: str = Field(max_length=100, description="组名称")
+    group_code: Optional[str] = Field(default=None, max_length=50, description="组编码")
+    description: Optional[str] = Field(default=None, max_length=500, description="描述")
+    is_active: bool = Field(default=True, description="是否启用")
+
+
+class UserGroupCreate(UserGroupBase):
+    """用户组创建 Schema"""
+    user_ids: Optional[list[int]] = Field(default=None, description="初始用户ID列表")
+
+
+class UserGroupUpdate(SQLModel):
+    """用户组更新 Schema"""
+    group_name: Optional[str] = None
+    group_code: Optional[str] = None
+    description: Optional[str] = None
+    is_active: Optional[bool] = None
+
+
+class UserGroup(UserGroupBase, table=True):
+    """
+    用户组表 (bdc_user_group)
+    """
+    __tablename__ = "bdc_user_group"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    created_by: Optional[int] = Field(default=None, description="创建人")
+    created_at: Optional[datetime] = Field(
+        default_factory=get_datetime_utc,
+        description="创建时间"
+    )
+    updated_at: Optional[datetime] = Field(
+        default=None,
+        description="更新时间"
+    )
+
+
+class UserGroupPublic(UserGroupBase):
+    """用户组公开信息"""
+    id: int
+    created_by: Optional[int] = None
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+
+# ============================================================================
+# 用户-用户组关联表 (bdc_user_user_group)
+# ============================================================================
+
+class UserUserGroupBase(SQLModel):
+    """用户用户组关联基础属性"""
+    user_id: int = Field(description="用户ID")
+    group_id: int = Field(description="用户组ID")
+
+
+class UserUserGroupCreate(UserUserGroupBase):
+    """用户用户组关联创建 Schema"""
+    pass
+
+
+class UserUserGroup(UserUserGroupBase, table=True):
+    """
+    用户用户组关联表 (bdc_user_user_group)
+    """
+    __tablename__ = "bdc_user_user_group"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    created_at: Optional[datetime] = Field(
+        default_factory=get_datetime_utc,
+        description="创建时间"
+    )

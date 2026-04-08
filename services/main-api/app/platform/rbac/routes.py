@@ -26,6 +26,10 @@ from app.platform.rbac.models import (
     UserDivision,
     UserDivisionCreate,
     UserRole,
+    UserGroup,
+    UserGroupCreate,
+    UserGroupUpdate,
+    UserUserGroup,
 )
 from app.platform.rbac.schemas import (
     AssignDivisionsRequest,
@@ -535,3 +539,167 @@ def assign_roles(
         user_id=user_id,
         roles=[RoleResponse.model_validate(r) for r in roles],
     )
+
+
+# ============================================================================
+# 用户组 (UserGroup)
+# ============================================================================
+
+from app.platform.rbac.schemas import (
+    UserGroupResponse,
+    UserGroupListResponse,
+    UserGroupWithUsersResponse,
+    AssignUsersToGroupRequest,
+    AddUsersToGroupRequest,
+    RemoveUsersFromGroupRequest,
+)
+
+
+@router.get("/user-groups", response_model=UserGroupListResponse, summary="获取用户组列表")
+def list_user_groups(
+    session: SessionDep,
+    is_active: bool | None = None,
+) -> UserGroupListResponse:
+    """获取用户组列表"""
+    groups = crud.get_user_groups(session=session, is_active=is_active)
+    return UserGroupListResponse(
+        success=True,
+        data=[UserGroupResponse.model_validate(g) for g in groups],
+        total=len(groups),
+    )
+
+
+@router.get("/user-groups/{group_id}", response_model=UserGroupResponse, summary="获取用户组详情")
+def get_user_group(session: SessionDep, group_id: int) -> UserGroupResponse:
+    """获取用户组详情"""
+    group = crud.get_user_group(session=session, group_id=group_id)
+    if not group:
+        raise HTTPException(status_code=404, detail="用户组不存在")
+    return UserGroupResponse.model_validate(group)
+
+
+@router.post(
+    "/user-groups",
+    response_model=UserGroupResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="创建用户组",
+)
+def create_user_group(
+    body: UserGroupCreate,
+    session: SessionDep,
+    current_user: CurrentUser,
+) -> UserGroupResponse:
+    """创建用户组"""
+    # 检查编码唯一性
+    if body.group_code:
+        existing = crud.get_user_group_by_code(session=session, group_code=body.group_code)
+        if existing:
+            raise HTTPException(status_code=400, detail="用户组编码已存在")
+
+    group = crud.create_user_group(
+        session=session,
+        group_in=body,
+        creator_id=current_user.id,
+    )
+    return UserGroupResponse.model_validate(group)
+
+
+@router.put("/user-groups/{group_id}", response_model=UserGroupResponse, summary="更新用户组")
+def update_user_group(
+    group_id: int,
+    body: UserGroupUpdate,
+    session: SessionDep,
+) -> UserGroupResponse:
+    """更新用户组"""
+    group = crud.get_user_group(session=session, group_id=group_id)
+    if not group:
+        raise HTTPException(status_code=404, detail="用户组不存在")
+
+    # 检查编码唯一性
+    if body.group_code:
+        existing = crud.get_user_group_by_code(session=session, group_code=body.group_code)
+        if existing and existing.id != group_id:
+            raise HTTPException(status_code=400, detail="用户组编码已存在")
+
+    updated = crud.update_user_group(session=session, group=group, group_in=body)
+    return UserGroupResponse.model_validate(updated)
+
+
+@router.delete("/user-groups/{group_id}", status_code=status.HTTP_204_NO_CONTENT, summary="删除用户组")
+def delete_user_group(group_id: int, session: SessionDep) -> None:
+    """删除用户组"""
+    success = crud.delete_user_group(session=session, group_id=group_id)
+    if not success:
+        raise HTTPException(status_code=404, detail="用户组不存在")
+
+
+@router.get("/user-groups/{group_id}/users", response_model=list[int], summary="获取用户组成员")
+def get_group_users(group_id: int, session: SessionDep) -> list[int]:
+    """获取用户组的成员用户ID列表"""
+    group = crud.get_user_group(session=session, group_id=group_id)
+    if not group:
+        raise HTTPException(status_code=404, detail="用户组不存在")
+    return crud.get_group_users(session=session, group_id=group_id)
+
+
+@router.post(
+    "/user-groups/{group_id}/users",
+    response_model=list[int],
+    summary="分配用户到用户组",
+)
+def assign_users_to_group(
+    group_id: int,
+    body: AssignUsersToGroupRequest,
+    session: SessionDep,
+) -> list[int]:
+    """为用户组分配用户（覆盖模式）"""
+    group = crud.get_user_group(session=session, group_id=group_id)
+    if not group:
+        raise HTTPException(status_code=404, detail="用户组不存在")
+
+    crud.assign_users_to_group(session=session, group_id=group_id, user_ids=body.user_ids)
+    return crud.get_group_users(session=session, group_id=group_id)
+
+
+@router.post(
+    "/user-groups/{group_id}/users/add",
+    response_model=list[int],
+    summary="添加用户到用户组",
+)
+def add_users_to_group(
+    group_id: int,
+    body: AddUsersToGroupRequest,
+    session: SessionDep,
+) -> list[int]:
+    """为用户组添加用户（增量模式）"""
+    group = crud.get_user_group(session=session, group_id=group_id)
+    if not group:
+        raise HTTPException(status_code=404, detail="用户组不存在")
+
+    crud.add_users_to_group(session=session, group_id=group_id, user_ids=body.user_ids)
+    return crud.get_group_users(session=session, group_id=group_id)
+
+
+@router.post(
+    "/user-groups/{group_id}/users/remove",
+    response_model=int,
+    summary="从用户组移除用户",
+)
+def remove_users_from_group(
+    group_id: int,
+    body: RemoveUsersFromGroupRequest,
+    session: SessionDep,
+) -> int:
+    """从用户组移除用户"""
+    group = crud.get_user_group(session=session, group_id=group_id)
+    if not group:
+        raise HTTPException(status_code=404, detail="用户组不存在")
+
+    return crud.remove_users_from_group(session=session, group_id=group_id, user_ids=body.user_ids)
+
+
+@router.get("/users/{user_id}/user-groups", response_model=list[UserGroupResponse], summary="获取用户所属用户组")
+def get_user_groups_for_user(user_id: int, session: SessionDep) -> list[UserGroupResponse]:
+    """获取用户所属的所有用户组"""
+    groups = crud.get_user_groups_for_user(session=session, user_id=user_id)
+    return [UserGroupResponse.model_validate(g) for g in groups]

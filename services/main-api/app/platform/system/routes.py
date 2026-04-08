@@ -16,6 +16,7 @@ from app.platform.system.models import (
     ArchiveType,
     ArchiveTypeCreate,
     ArchiveTypeUpdate,
+    AuditLog,
     BusinessField,
     BusinessFieldCreate,
     BusinessFieldUpdate,
@@ -1188,3 +1189,132 @@ def delete_prompt_template(session: SessionDep, template_id: int) -> None:
     template.is_active = False
     session.add(template)
     session.commit()
+
+
+# ===== 操作审计日志 =====
+
+
+@router.get("/audit-logs")
+def list_audit_logs(
+    session: SessionDep,
+    page: int = 1,
+    page_size: int = 20,
+    user_id: int | None = None,
+    operation: str | None = None,
+    resource_type: str | None = None,
+    resource_id: int | None = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
+) -> dict:
+    """
+    获取操作审计日志列表
+
+    - **page**: 页码
+    - **page_size**: 每页数量
+    - **user_id**: 用户ID（可选）
+    - **operation**: 操作类型（可选）
+    - **resource_type**: 资源类型（可选）
+    - **resource_id**: 资源ID（可选）
+    - **start_date**: 开始日期，如 2024-01-01（可选）
+    - **end_date**: 结束日期，如 2024-01-31（可选）
+    """
+    query = select(AuditLog)
+
+    if user_id is not None:
+        query = query.where(AuditLog.user_id == user_id)
+    if operation:
+        query = query.where(AuditLog.operation == operation)
+    if resource_type:
+        query = query.where(AuditLog.resource_type == resource_type)
+    if resource_id is not None:
+        query = query.where(AuditLog.resource_id == resource_id)
+    if start_date:
+        start_dt = datetime.strptime(start_date, "%Y-%m-%d").replace(
+            hour=0, minute=0, second=0, tzinfo=timezone.utc
+        )
+        query = query.where(AuditLog.created_at >= start_dt)
+    if end_date:
+        end_dt = datetime.strptime(end_date, "%Y-%m-%d").replace(
+            hour=23, minute=59, second=59, tzinfo=timezone.utc
+        )
+        query = query.where(AuditLog.created_at <= end_dt)
+
+    # 计算总数
+    count_query = select(AuditLog.id)
+    if user_id is not None:
+        count_query = count_query.where(AuditLog.user_id == user_id)
+    if operation:
+        count_query = count_query.where(AuditLog.operation == operation)
+    if resource_type:
+        count_query = count_query.where(AuditLog.resource_type == resource_type)
+    if resource_id is not None:
+        count_query = count_query.where(AuditLog.resource_id == resource_id)
+    if start_date:
+        count_query = count_query.where(AuditLog.created_at >= start_dt)
+    if end_date:
+        count_query = count_query.where(AuditLog.created_at <= end_dt)
+    total = len(session.exec(count_query).all())
+
+    # 分页
+    query = query.order_by(AuditLog.created_at.desc())
+    query = query.offset((page - 1) * page_size).limit(page_size)
+    logs = session.exec(query).all()
+
+    total_pages = (total + page_size - 1) // page_size if total > 0 else 0
+
+    return {
+        "success": True,
+        "data": [
+            {
+                "id": log.id,
+                "user_id": log.user_id,
+                "division_id": log.division_id,
+                "operation": log.operation,
+                "resource_type": log.resource_type,
+                "resource_id": log.resource_id,
+                "request_url": log.request_url,
+                "request_method": log.request_method,
+                "request_params": log.request_params,
+                "response_status": log.response_status,
+                "error_message": log.error_message,
+                "ip_address": log.ip_address,
+                "user_agent": log.user_agent,
+                "duration_ms": log.duration_ms,
+                "created_at": log.created_at.isoformat() if log.created_at else None,
+            }
+            for log in logs
+        ],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "total_pages": total_pages,
+    }
+
+
+@router.get("/audit-logs/{log_id}")
+def get_audit_log(session: SessionDep, log_id: int) -> dict:
+    """获取审计日志详情"""
+    log = session.get(AuditLog, log_id)
+    if not log:
+        raise HTTPException(status_code=404, detail="审计日志不存在")
+
+    return {
+        "success": True,
+        "data": {
+            "id": log.id,
+            "user_id": log.user_id,
+            "division_id": log.division_id,
+            "operation": log.operation,
+            "resource_type": log.resource_type,
+            "resource_id": log.resource_id,
+            "request_url": log.request_url,
+            "request_method": log.request_method,
+            "request_params": log.request_params,
+            "response_status": log.response_status,
+            "error_message": log.error_message,
+            "ip_address": log.ip_address,
+            "user_agent": log.user_agent,
+            "duration_ms": log.duration_ms,
+            "created_at": log.created_at.isoformat() if log.created_at else None,
+        },
+    }

@@ -203,3 +203,25 @@ class PublishTaskResponse(BaseModel):
     success: bool
     message: str
     queue_name: Optional[str] = None
+
+
+# ============================================================================
+# 批量操作 Schema
+# ============================================================================
+
+class BatchDeleteRequest(BaseModel):
+    """批量删除请求"""
+    archive_ids: list[int] = Field(description="要删除的档案ID列表")
+
+
+class BatchDeleteResponse(BaseModel):
+    """批量删除响应"""
+    success: bool
+    message: str
+    deleted_count: int = 0
+    failed_ids: list[int] = Field(default_factory=list)
+
+
+class BatchDownloadRequest(BaseModel):
+    """批量下载请求"""
+    archive_ids: list[int] = Field(description="要下载的档案ID列表")

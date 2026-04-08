@@ -305,6 +305,31 @@ async def get_template_fields(
     )
 
 
+@router.post("/{template_id}/rollback/{version_id}", response_model=MessageResponse)
+async def rollback_template_version(
+    session: DBSession,
+    template_id: int,
+    version_id: int,
+) -> MessageResponse:
+    """
+    回滚模板到指定版本
+
+    - **template_id**: 模板ID
+    - **version_id**: 要回滚到的版本ID
+    """
+    template = await crud.rollback_template_version(session, template_id, version_id)
+    if not template:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="模板或版本不存在",
+        )
+
+    return MessageResponse(
+        success=True,
+        message="模板已回滚到指定版本",
+    )
+
+
 @router.put("/{template_id}/fields", response_model=MessageResponse)
 async def update_template_fields(
     session: DBSession,

@@ -186,3 +186,49 @@ class PaginatedResponse(BaseModel):
 # 向前引用
 DivisionTreeResponse.model_rebuild()
 AssignDivisionsRequest.model_rebuild()
+
+
+# ============================================================================
+# UserGroup (用户组) Schema
+# ============================================================================
+
+class UserGroupResponse(BaseModel):
+    """用户组响应"""
+    id: int
+    group_name: str
+    group_code: Optional[str] = None
+    description: Optional[str] = None
+    is_active: bool
+    created_by: Optional[int] = None
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+    model_config = {"from_attributes": True}
+
+
+class UserGroupListResponse(BaseModel):
+    """用户组列表响应"""
+    success: bool = True
+    data: list[UserGroupResponse]
+    total: int
+
+
+class AssignUsersToGroupRequest(BaseModel):
+    """分配用户到用户组请求"""
+    user_ids: list[int] = Field(description="用户ID列表")
+
+
+class AddUsersToGroupRequest(BaseModel):
+    """添加用户到用户组请求"""
+    user_ids: list[int] = Field(description="要添加的用户ID列表")
+
+
+class RemoveUsersFromGroupRequest(BaseModel):
+    """从用户组移除用户请求"""
+    user_ids: list[int] = Field(description="要移除的用户ID列表")
+
+
+class UserGroupWithUsersResponse(BaseModel):
+    """用户组及成员响应"""
+    group: UserGroupResponse
+    user_ids: list[int]

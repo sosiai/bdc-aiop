@@ -2,8 +2,9 @@
  * 预警规则管理页面
  */
 
-import { AlertCircle, Plus, Trash2 } from "lucide-react"
+import { AlertCircle, Bell, Plus, Trash2 } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
+import { toast } from "sonner"
 
 import {
   AlertDialog,
@@ -163,6 +164,25 @@ export function AlertRuleListPage() {
     }
   }
 
+  // 测试通知
+  const handleTestNotification = async (rule: AlertRule) => {
+    if (!rule.notify_emails) {
+      toast.error("该规则未配置通知邮箱")
+      return
+    }
+    try {
+      const result = await alertApi.testNotification(rule.id)
+      if (result.success) {
+        toast.success(result.message)
+      } else {
+        toast.error(result.message)
+      }
+    } catch (error) {
+      console.error("测试通知失败:", error)
+      toast.error("测试通知失败")
+    }
+  }
+
   // 获取预警类型标签
   const getAlertTypeLabel = (type: string) => {
     return ALERT_TYPES.find((t) => t.value === type)?.label || type
@@ -245,6 +265,15 @@ export function AlertRuleListPage() {
                           onClick={() => openEditDialog(rule)}
                         >
                           编辑
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleTestNotification(rule)}
+                          disabled={!rule.notify_emails}
+                          title={rule.notify_emails ? "发送测试通知" : "未配置通知邮箱"}
+                        >
+                          <Bell className="h-4 w-4" />
                         </Button>
                         <AlertDialog>
                           <AlertDialogTrigger asChild>

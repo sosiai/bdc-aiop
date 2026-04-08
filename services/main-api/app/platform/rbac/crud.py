@@ -24,6 +24,10 @@ from app.platform.rbac.models import (
     UserDivisionCreate,
     UserRole,
     UserRoleCreate,
+    UserGroup,
+    UserGroupCreate,
+    UserGroupUpdate,
+    UserUserGroup,
 )
 
 
@@ -562,3 +566,158 @@ def get_user_division_ids(*, session: Session, user_id: int) -> list[int]:
         pass
 
     return list(division_ids)
+
+
+# ============================================================================
+# UserGroup (用户组) CRUD
+# ============================================================================
+
+def create_user_group(
+    *, session: Session, group_in: UserGroupCreate, creator_id: int | None = None
+) -> UserGroup:
+    """创建用户组"""
+    group_data = group_in.model_dump(exclude_unset=True)
+    if creator_id:
+        group_data["created_by"] = creator_id
+    group = UserGroup.model_validate(group_data)
+    session.add(group)
+    session.commit()
+    session.refresh(group)
+
+    # 如果有初始用户ID列表，添加关联
+    if group_in.user_ids:
+        for user_id in group_in.user_ids:
+            user_group = UserUserGroup(user_id=user_id, group_id=group.id)
+            session.add(user_group)
+        session.commit()
+
+    return group
+
+
+def get_user_group(*, session: Session, group_id: int) -> UserGroup | None:
+    """获取用户组"""
+    return session.get(UserGroup, group_id)
+
+
+def get_user_groups(
+    *,
+    session: Session,
+    skip: int = 0,
+    limit: int = 100,
+    is_active: bool | None = None,
+) -> list[UserGroup]:
+    """获取用户组列表"""
+    statement = select(UserGroup)
+    if is_active is not None:
+        statement = statement.where(UserGroup.is_active == is_active)
+    statement = statement.offset(skip).limit(limit).order_by(UserGroup.id)
+    return list(session.exec(statement).all())
+
+
+def get_user_group_by_code(*, session: Session, group_code: str) -> UserGroup | None:
+    """根据编码获取用户组"""
+    statement = select(UserGroup).where(UserGroup.group_code == group_code)
+    return session.exec(statement).first()
+
+
+def update_user_group(
+    *, session: Session, group: UserGroup, group_in: UserGroupUpdate
+) -> UserGroup:
+    """更新用户组"""
+    group_data = group_in.model_dump(exclude_unset=True)
+    group.sqlmodel_update(group_data)
+    session.add(group)
+    session.commit()
+    session.refresh(group)
+    return group
+
+
+def delete_user_group(*, session: Session, group_id: int) -> bool:
+    """删除用户组"""
+    group = session.get(UserGroup, group_id)
+    if group:
+        # 删除关联的用户
+        statement = select(UserUserGroup).where(UserUserGroup.group_id == group_id)
+        user_groups = session.exec(statement).all()
+        for ug in user_groups:
+            session.delete(ug)
+        session.delete(group)
+        session.commit()
+        return True
+    return False
+
+
+def get_group_users(*, session: Session, group_id: int) -> list[int]:
+    """获取用户组下的所有用户ID"""
+    statement = select(UserUserGroup.user_id).where(UserUserGroup.group_id == group_id)
+    return list(session.exec(statement).all())
+
+
+def assign_users_to_group(
+    *, session: Session, group_id: int, user_ids: list[int]
+) -> list[UserUserGroup]:
+    """为用户组分配用户（覆盖模式）"""
+    # 删除现有关联
+    statement = select(UserUserGroup).where(UserUserGroup.group_id == group_id)
+    existing = session.exec(statement).all()
+    for ug in existing:
+        session.delete(ug)
+
+    # 添加新关联
+    user_groups = []
+    for user_id in user_ids:
+        ug = UserUserGroup(user_id=user_id, group_id=group_id)
+        session.add(ug)
+        user_groups.append(ug)
+
+    session.commit()
+    for ug in user_groups:
+        session.refresh(ug)
+    return user_groups
+
+
+def add_users_to_group(
+    *, session: Session, group_id: int, user_ids: list[int]
+) -> list[UserUserGroup]:
+    """为用户组添加用户（增量模式）"""
+    existing_ids = set(get_group_users(session=session, group_id=group_id))
+    user_groups = []
+    for user_id in user_ids:
+        if user_id not in existing_ids:
+            ug = UserUserGroup(user_id=user_id, group_id=group_id)
+            session.add(ug)
+            user_groups.append(ug)
+
+    if user_groups:
+        session.commit()
+        for ug in user_groups:
+            session.refresh(ug)
+    return user_groups
+
+
+def remove_users_from_group(
+    *, session: Session, group_id: int, user_ids: list[int]
+) -> int:
+    """从用户组移除用户"""
+    statement = select(UserUserGroup).where(
+        UserUserGroup.group_id == group_id,
+        UserUserGroup.user_id.in_(user_ids)
+    )
+    to_remove = session.exec(statement).all()
+    count = 0
+    for ug in to_remove:
+        session.delete(ug)
+        count += 1
+    if count:
+        session.commit()
+    return count
+
+
+def get_user_groups_for_user(*, session: Session, user_id: int) -> list[UserGroup]:
+    """获取用户所属的所有用户组"""
+    statement = (
+        select(UserGroup)
+        .join(UserUserGroup, UserUserGroup.group_id == UserGroup.id)
+        .where(UserUserGroup.user_id == user_id)
+    )
+    return list(session.exec(statement).all())
