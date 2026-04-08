@@ -114,12 +114,25 @@ async def create_validation(
 
     # 获取最新版本
     versions = await crud.get_template_versions(session, validation_data.template_id)
+
+    # 如果没有版本，自动创建一个默认版本
     if not versions:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="模板没有可用版本",
+        from app.models import TemplateVersion
+        new_version = TemplateVersion(
+            template_id=validation_data.template_id,
+            version="1.0.0",
+            change_type="minor",
+            change_description="自动创建初始版本",
+            is_active=True,
+            system_prompt=template.system_prompt or "",
+            user_prompt=template.user_prompt or "",
+            output_schema=template.output_schema or {},
         )
-    current_version = versions[0]
+        session.add(new_version)
+        await session.flush()
+        current_version = new_version
+    else:
+        current_version = versions[0]
 
     # 创建验证记录
     validation_dict = {
