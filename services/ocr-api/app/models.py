@@ -71,20 +71,20 @@ class TaskType(str, Enum):
 
 
 class TaskStatus(str, Enum):
-    PENDING = "pending"  # 待处理
-    PROCESSING = "processing"  # 处理中
-    COMPLETED = "completed"  # 已完成
-    FAILED = "failed"  # 失败
-    PAUSED = "paused"  # 暂停
-    CANCELLED = "cancelled"  # 已取消
+    PENDING = "PENDING"  # 待处理
+    PROCESSING = "PROCESSING"  # 处理中
+    COMPLETED = "COMPLETED"  # 已完成
+    FAILED = "FAILED"  # 失败
+    PAUSED = "PAUSED"  # 暂停
+    CANCELLED = "CANCELLED"  # 已取消
 
 
 class SubtaskStatus(str, Enum):
-    PENDING = "pending"
-    PROCESSING = "processing"
-    COMPLETED = "completed"
-    FAILED = "failed"
-    CANCELLED = "cancelled"
+    PENDING = "PENDING"
+    PROCESSING = "PROCESSING"
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+    CANCELLED = "CANCELLED"
 
 
 class SatisfactionRating(str, Enum):

@@ -28,13 +28,6 @@ from app.schemas import (
     MessageResponse,
 )
 from app.services.alert_notification import alert_notification_service
-    AlertRecordListResponse,
-    AlertRecordResponse,
-    AlertRuleCreate,
-    AlertRuleListResponse,
-    AlertRuleResponse,
-    AlertRuleUpdate,
-)
 
 router = APIRouter(prefix="/dg/alerts", tags=["预警管理"])
 

@@ -123,6 +123,14 @@ export default defineConfig({
         target: "http://localhost:8000",
         changeOrigin: true,
       },
+      "/api/v1/dg/audit-logs": {
+        target: "http://localhost:8000",
+        changeOrigin: true,
+      },
+      "/api/v1/dg/statistics": {
+        target: "http://localhost:8001",
+        changeOrigin: true,
+      },
       "/api/v1/auth": {
         target: "http://localhost:8000",
         changeOrigin: true,

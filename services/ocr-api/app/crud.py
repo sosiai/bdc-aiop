@@ -4,7 +4,7 @@ OCR API CRUD Operations
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import select, func
+from sqlalchemy import select, func, cast, String
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select as model_select
@@ -1037,7 +1037,7 @@ async def get_statistics_overview(
     subtask_query = model_select(OcrSubtask).where(
         OcrSubtask.completed_at >= today_start,
         OcrSubtask.completed_at <= today_end,
-        OcrSubtask.status == SubtaskStatus.COMPLETED,
+        cast(OcrSubtask.status, String) == "COMPLETED",
     )
     if division_ids is not None and len(division_ids) > 0:
         subtask_query = subtask_query.where(OcrSubtask.division_id.in_(division_ids))
@@ -1060,7 +1060,7 @@ async def get_statistics_overview(
     # 4. 平均处理时间
     avg_time_query = model_select(func.avg(OcrSubtask.processing_time_ms)).where(
         OcrSubtask.processing_time_ms.isnot(None),
-        OcrSubtask.status == SubtaskStatus.COMPLETED,
+        cast(OcrSubtask.status, String) == "COMPLETED",
     )
     if division_ids is not None and len(division_ids) > 0:
         avg_time_query = avg_time_query.where(OcrSubtask.division_id.in_(division_ids))
@@ -1072,19 +1072,19 @@ async def get_statistics_overview(
     if division_ids is not None and len(division_ids) > 0:
         task_query = task_query.where(OcrTask.division_id.in_(division_ids))
 
-    pending_query = task_query.where(OcrTask.status == TaskStatus.PENDING)
+    pending_query = task_query.where(cast(OcrTask.status, String) == "PENDING")
     pending_result = await session.execute(select(func.count()).select_from(pending_query.subquery()))
     pending_tasks = pending_result.scalar() or 0
 
-    processing_query = task_query.where(OcrTask.status == TaskStatus.PROCESSING)
+    processing_query = task_query.where(cast(OcrTask.status, String) == "PROCESSING")
     processing_result = await session.execute(select(func.count()).select_from(processing_query.subquery()))
     processing_tasks = processing_result.scalar() or 0
 
-    completed_query = task_query.where(OcrTask.status == TaskStatus.COMPLETED)
+    completed_query = task_query.where(cast(OcrTask.status, String) == "COMPLETED")
     completed_result = await session.execute(select(func.count()).select_from(completed_query.subquery()))
     completed_tasks = completed_result.scalar() or 0
 
-    failed_query = task_query.where(OcrTask.status == TaskStatus.FAILED)
+    failed_query = task_query.where(cast(OcrTask.status, String) == "FAILED")
     failed_result = await session.execute(select(func.count()).select_from(failed_query.subquery()))
     failed_tasks = failed_result.scalar() or 0
 
@@ -1141,7 +1141,7 @@ async def get_task_trend(
         completed_query = select(func.count(OcrSubtask.id)).where(
             OcrSubtask.completed_at >= day_start,
             OcrSubtask.completed_at <= day_end,
-            OcrSubtask.status == SubtaskStatus.COMPLETED,
+            cast(OcrSubtask.status, String) == "COMPLETED",
         )
         if division_ids is not None and len(division_ids) > 0:
             completed_query = completed_query.where(OcrSubtask.division_id.in_(division_ids))
@@ -1152,7 +1152,7 @@ async def get_task_trend(
         success_query = select(func.count(OcrSubtask.id)).where(
             OcrSubtask.completed_at >= day_start,
             OcrSubtask.completed_at <= day_end,
-            OcrSubtask.status == SubtaskStatus.COMPLETED,
+            cast(OcrSubtask.status, String) == "COMPLETED",
         )
         if division_ids is not None and len(division_ids) > 0:
             success_query = success_query.where(OcrSubtask.division_id.in_(division_ids))
@@ -1163,7 +1163,7 @@ async def get_task_trend(
         failed_query = select(func.count(OcrSubtask.id)).where(
             OcrSubtask.completed_at >= day_start,
             OcrSubtask.completed_at <= day_end,
-            OcrSubtask.status == SubtaskStatus.FAILED,
+            cast(OcrSubtask.status, String) == "FAILED",
         )
         if division_ids is not None and len(division_ids) > 0:
             failed_query = failed_query.where(OcrSubtask.division_id.in_(division_ids))
@@ -1217,7 +1217,7 @@ async def get_archive_type_stats(
         # 成功数
         success_query = select(func.count(OcrSubtask.id)).where(
             OcrSubtask.archive_type == archive_type,
-            OcrSubtask.status == SubtaskStatus.COMPLETED,
+            cast(OcrSubtask.status, String) == "COMPLETED",
         )
         if division_ids is not None and len(division_ids) > 0:
             success_query = success_query.where(OcrSubtask.division_id.in_(division_ids))
@@ -1227,7 +1227,7 @@ async def get_archive_type_stats(
         # 失败数
         failed_query = select(func.count(OcrSubtask.id)).where(
             OcrSubtask.archive_type == archive_type,
-            OcrSubtask.status == SubtaskStatus.FAILED,
+            cast(OcrSubtask.status, String) == "FAILED",
         )
         if division_ids is not None and len(division_ids) > 0:
             failed_query = failed_query.where(OcrSubtask.division_id.in_(division_ids))
