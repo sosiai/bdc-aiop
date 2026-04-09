@@ -364,8 +364,26 @@ async def pause_task(
             detail="当前状态不允许暂停",
         )
 
+    # 收集所有 PENDING 状态的子任务的 message_id
+    pending_subtasks = [s for s in task.subtasks if s.status == SubtaskStatus.PENDING]
+    message_ids = [s.message_id for s in pending_subtasks if s.message_id]
+
+    # 按队列分组，同一个队列的消息一起移除
+    queue_to_msg_ids: dict[str, list[str]] = {}
+    for subtask in pending_subtasks:
+        if subtask.message_id:
+            q = subtask.queue_name or settings.OCR_QUEUE_NORMAL
+            queue_to_msg_ids.setdefault(q, []).append(subtask.message_id)
+
+    # 从各队列中移除消息
+    for queue_name, msg_ids in queue_to_msg_ids.items():
+        await mq_producer.find_and_remove_messages(queue_name, msg_ids)
+
+    # 更新子任务状态为 PAUSED
+    for subtask in pending_subtasks:
+        subtask.status = SubtaskStatus.PAUSED
+
     task.status = TaskStatus.PAUSED
-    # TODO: 从 MQ 队列中移除待处理的消息
 
     return MessageResponse(
         success=True,
@@ -396,7 +414,86 @@ async def resume_task(
             detail="当前状态不允许恢复",
         )
 
-    # TODO: 重新发送 MQ 消息
+    # 重新发布所有 PAUSED 状态的子任务到 MQ
+    paused_subtasks = [s for s in task.subtasks if s.status == SubtaskStatus.PAUSED]
+
+    for subtask in paused_subtasks:
+        # 获取模板信息（从 task.template_id），参考 create_task 重新构建 payload
+        template = await crud.get_template(session, task.template_id)
+        if not template:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"模板 {task.template_id} 不存在",
+            )
+
+        current_version = await crud.get_active_template_version(session, task.template_id)
+        if not current_version:
+            current_version = await crud.get_latest_template_version(session, task.template_id)
+        if not current_version:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="模板没有可用版本",
+            )
+
+        archive = await archive_client.get_archive(subtask.archive_id)
+        if not archive:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"档案 {subtask.archive_id} 不存在",
+            )
+
+        files = await archive_client.get_archive_files(subtask.archive_id)
+        file_paths = [f["file_path"] for f in files if f.get("file_path")]
+        if not file_paths:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"档案 {subtask.archive_id} 没有可用的文件路径",
+            )
+
+        ocr_flow_config = None
+        if template.model_provider.value == "internal":
+            ocr_flow_config = await get_ocr_flow_config(session)
+            if not ocr_flow_config:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="未找到 OCR Flow 接口配置",
+                )
+
+        division_id = archive.get("division_id", 0) if archive else 0
+
+        payload = {
+            "task_id": str(task.id),
+            "subtask_id": str(subtask.id),
+            "division_id": division_id,
+            "archive_id": str(subtask.archive_id),
+            "archive_type": subtask.archive_type,
+            "imgno": subtask.archive_id,
+            "img_type": subtask.archive_type,
+            "file_paths": file_paths,
+            "model_provider": template.model_provider.value,
+            "concurrency": task.concurrency or 1,
+            "ollama_config": {
+                "model_name": template.model_name,
+                "system_prompt": current_version.system_prompt or "",
+                "user_prompt": current_version.user_prompt or "",
+                "timeout": 120,
+            },
+            "ocr_flow_config": ocr_flow_config,
+            "output_schema": current_version.output_schema,
+        }
+
+        queue_name = subtask.queue_name or settings.OCR_QUEUE_NORMAL
+        priority = task.priority.value if hasattr(task.priority, "value") else task.priority
+
+        new_message_id = await mq_producer.publish_task(
+            queue_name=queue_name,
+            payload=payload,
+            priority=priority,
+        )
+
+        subtask.message_id = new_message_id
+        subtask.status = SubtaskStatus.PENDING
+
     task.status = TaskStatus.PROCESSING
 
     return MessageResponse(
@@ -428,8 +525,27 @@ async def cancel_task(
             detail="当前状态不允许取消",
         )
 
+    # 收集所有非终态的子任务的 message_id
+    active_subtasks = [
+        s for s in task.subtasks
+        if s.status not in (SubtaskStatus.COMPLETED, SubtaskStatus.FAILED, SubtaskStatus.CANCELLED)
+    ]
+
+    # 按队列分组，从队列移除消息
+    queue_to_msg_ids: dict[str, list[str]] = {}
+    for subtask in active_subtasks:
+        if subtask.message_id:
+            q = subtask.queue_name or settings.OCR_QUEUE_NORMAL
+            queue_to_msg_ids.setdefault(q, []).append(subtask.message_id)
+
+    for queue_name, msg_ids in queue_to_msg_ids.items():
+        await mq_producer.find_and_remove_messages(queue_name, msg_ids)
+
+    # 将所有子任务状态设为 CANCELLED
+    for subtask in active_subtasks:
+        subtask.status = SubtaskStatus.CANCELLED
+
     task.status = TaskStatus.CANCELLED
-    # TODO: 取消所有子任务和 MQ 消息
 
     return MessageResponse(
         success=True,

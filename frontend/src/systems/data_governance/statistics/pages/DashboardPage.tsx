@@ -109,6 +109,14 @@ export function StatisticsDashboardPage() {
     loadStatistics()
   }, [loadStatistics, dateRange])
 
+  // 自动轮询，每 30 秒刷新一次
+  useEffect(() => {
+    const interval = setInterval(() => {
+      loadStatistics()
+    }, 30_000)
+    return () => clearInterval(interval)
+  }, [loadStatistics])
+
   // 格式化处理时间
   const formatProcessingTime = (ms: number) => {
     if (ms < 1000) return `${ms}ms`

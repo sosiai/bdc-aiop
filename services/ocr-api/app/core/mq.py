@@ -103,6 +103,195 @@ class MQProducer:
 
         return message_id
 
+    async def get_queue_message_count(self, queue_name: str) -> int:
+        """
+        获取队列中的消息数量（不消费，只是查看）
+
+        Args:
+            queue_name: 队列名称
+
+        Returns:
+            消息数量
+        """
+        await self.connect()
+        queue = await self._channel.declare_queue(
+            queue_name,
+            durable=True,
+            arguments={
+                "x-dead-letter-exchange": "",
+                "x-dead-letter-routing-key": settings.OCR_QUEUE_DLQ,
+                "x-message-ttl": 86400000,
+            },
+        )
+        # queue.declaration_result.message_count 才是真正的消息数
+        return queue.declaration_result.message_count
+
+    async def purge_queue(self, queue_name: str) -> int:
+        """
+        清空队列中的所有消息（不可逆）
+
+        Args:
+            queue_name: 队列名称
+
+        Returns:
+            被清除的消息数量
+        """
+        await self.connect()
+        queue = await self._channel.declare_queue(
+            queue_name,
+            durable=True,
+            arguments={
+                "x-dead-letter-exchange": "",
+                "x-dead-letter-routing-key": settings.OCR_QUEUE_DLQ,
+                "x-message-ttl": 86400000,
+            },
+        )
+        # purge() 会删除队列中所有消息并返回被删除的数量
+        purged = await queue.purge()
+        return purged
+
+    async def find_and_remove_messages(
+        self,
+        queue_name: str,
+        message_ids: list[str],
+    ) -> list[str]:
+        """
+        在指定队列中查找并移除指定 message_id 的消息
+
+        Args:
+            queue_name: 队列名称
+            message_ids: 要移除的 message_id 列表
+
+        Returns:
+            实际被移除的 message_id 列表
+        """
+        await self.connect()
+        removed: list[str] = []
+        queue = await self._channel.declare_queue(
+            queue_name,
+            durable=True,
+            arguments={
+                "x-dead-letter-exchange": "",
+                "x-dead-letter-routing-key": settings.OCR_QUEUE_DLQ,
+                "x-message-ttl": 86400000,
+            },
+        )
+
+        # 使用 basic.get 遍历队列消息，不自动 ack，找到目标消息后 reject
+        while True:
+            # requeue=True 表示找不到就重新入队，False 表示真的消费掉
+            msg = await self._channel.default_exchange.fetch(
+                queue_name, timeout=1.0, requeue=False
+            )
+            if msg is None:
+                break
+            try:
+                body = json.loads(msg.body.decode())
+                msg_id = body.get("message_id", "")
+                if msg_id in message_ids:
+                    await msg.reject(requeue=False)
+                    removed.append(msg_id)
+                    if len(removed) == len(message_ids):
+                        break
+                else:
+                    # 不是目标消息，重新入队（publish 回队列）
+                    await self._exchange.publish(
+                        Message(
+                            body=msg.body,
+                            content_type=msg.content_type,
+                            headers=dict(msg.headers) if msg.headers else {},
+                            message_id=msg.message_id or "",
+                        ),
+                        routing_key=queue_name,
+                    )
+            except Exception:
+                # 解析失败的消息也重新入队
+                await self._exchange.publish(
+                    Message(
+                        body=msg.body,
+                        content_type=msg.content_type,
+                        headers=dict(msg.headers) if msg.headers else {},
+                        message_id=msg.message_id or "",
+                    ),
+                    routing_key=queue_name,
+                )
+
+        return removed
+
+    async def republish_messages(
+        self,
+        queue_name: str,
+        message_ids: list[str],
+        new_message_ids: list[str],
+    ) -> int:
+        """
+        在指定队列中查找指定消息并重新发布（用于 resume，复用原消息体但换新 ID）
+
+        Args:
+            queue_name: 队列名称
+            message_ids: 原 message_id 列表（用于匹配）
+            new_message_ids: 对应的新 message_id 列表
+
+        Returns:
+            重新发布的消息数量
+        """
+        await self.connect()
+        republished = 0
+        id_map = dict(zip(message_ids, new_message_ids))
+
+        while True:
+            msg = await self._channel.default_exchange.fetch(
+                queue_name, timeout=1.0, requeue=False
+            )
+            if msg is None:
+                break
+            try:
+                body = json.loads(msg.body.decode())
+                old_id = body.get("message_id", "")
+                if old_id in id_map:
+                    # 用新 ID 重新发布，同时替换 payload 中的 message_id
+                    body["message_id"] = id_map[old_id]
+                    if "payload" in body and isinstance(body["payload"], dict):
+                        # 子任务 subtask_id 也需要更新到新值（payload.task_id/payload.subtask_id 保持不变，
+                        # 因为这些是业务ID，不影响重新发布）
+                        pass
+                    await self._exchange.publish(
+                        Message(
+                            body=json.dumps(body, ensure_ascii=False).encode(),
+                            content_type="application/json",
+                            headers=dict(msg.headers) if msg.headers else {},
+                            message_id=id_map[old_id],
+                        ),
+                        routing_key=queue_name,
+                    )
+                    await msg.reject(requeue=False)
+                    republished += 1
+                    if republished == len(id_map):
+                        break
+                else:
+                    # 非目标消息重新入队
+                    await self._exchange.publish(
+                        Message(
+                            body=msg.body,
+                            content_type=msg.content_type,
+                            headers=dict(msg.headers) if msg.headers else {},
+                            message_id=msg.message_id or "",
+                        ),
+                        routing_key=queue_name,
+                    )
+            except Exception:
+                await self._exchange.publish(
+                    Message(
+                        body=msg.body,
+                        content_type=msg.content_type,
+                        headers=dict(msg.headers) if msg.headers else {},
+                        message_id=msg.message_id or "",
+                    ),
+                    routing_key=queue_name,
+                )
+
+        return republished
+
     async def publish_result(
         self,
         subtask_id: str,
