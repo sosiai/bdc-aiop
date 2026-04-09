@@ -274,7 +274,7 @@ class SatisfactionFeedbackCreate(BaseModel):
 
     satisfaction_rating: SatisfactionRating
     satisfaction_feedback: str | None = Field(default=None, max_length=1000)
-    validated_by: int | None = None
+    validated_by: int | None = Field(default=None)
 
 
 class ValidationResultResponse(BaseModel):

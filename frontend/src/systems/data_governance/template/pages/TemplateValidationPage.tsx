@@ -204,9 +204,11 @@ export function TemplateValidationPage() {
       return
     }
 
+    // 新建模板时：重置所有状态 + 清除草稿（不恢复旧草稿）
     useTemplateStore.getState().resetAll()
-    restoreDraftState()
-  }, [templateId, loadTemplate, restoreDraftState])
+    // 清除草稿，避免恢复之前的数据
+    localStorage.removeItem("template_draft")
+  }, [templateId, loadTemplate])
 
   useEffect(() => {
     startAutoSave()

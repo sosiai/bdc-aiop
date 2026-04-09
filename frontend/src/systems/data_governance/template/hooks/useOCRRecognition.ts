@@ -247,9 +247,13 @@ export function useOCRRecognition() {
 
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
-  /** 构建 output_schema */
+  /** 构建 output_schema - 从 store 获取最新状态避免闭包 stale 值 */
   const buildOutputSchema = useCallback((): Record<string, unknown> => {
-    return selectedFields.reduce<Record<string, unknown>>((acc, field) => {
+    const { businessFields, selectedFieldIds } = useTemplateStore.getState()
+    const currentSelectedFields = businessFields.filter((f) =>
+      selectedFieldIds.includes(f.id),
+    )
+    return currentSelectedFields.reduce<Record<string, unknown>>((acc, field) => {
       acc[field.id] = {
         type: field.type,
         description: field.description,
@@ -257,7 +261,7 @@ export function useOCRRecognition() {
       }
       return acc
     }, {})
-  }, [selectedFields])
+  }, [])
 
   /** 清理轮询 */
   const clearPolling = useCallback(() => {
@@ -571,10 +575,10 @@ export function useOCRRecognition() {
 
   /** 提交满意度反馈 */
   const submitFeedback = useCallback(async () => {
-    if (!task?.id) return
+    if (!validationId) return
     try {
       await ocrApi.submitFeedback(
-        task.id,
+        validationId,
         store.satisfactionRating as SatisfactionRating,
         store.satisfactionFeedback,
       )
@@ -585,7 +589,7 @@ export function useOCRRecognition() {
       toast.error("提交失败，请重试")
     }
   }, [
-    task,
+    validationId,
     store.satisfactionRating,
     store.satisfactionFeedback,
     setValidationError,
