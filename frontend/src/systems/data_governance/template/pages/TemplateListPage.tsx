@@ -162,18 +162,6 @@ export function TemplateListPage() {
     }
   }
 
-  // 操作按钮
-  const actions = (
-    <Button
-      onClick={() => navigate({ to: "/data-governance/template/new" })}
-      size="sm"
-      variant="default"
-    >
-      <Plus className="h-4 w-4 mr-1" />
-      新建模板
-    </Button>
-  )
-
   // 筛选区
   const filters = (
     <div className="flex items-center gap-2">
@@ -231,14 +219,24 @@ export function TemplateListPage() {
           重置
         </Button>
       )}
+
+      <div className="flex-1" />
+
+      {/* 新建模板按钮 */}
+      <Button
+        onClick={() => navigate({ to: "/data-governance/template/new" })}
+        size="sm"
+        variant="default"
+      >
+        <Plus className="h-4 w-4 mr-1" />
+        新建模板
+      </Button>
     </div>
   )
 
   return (
     <DataListPage
       title="模板管理"
-      description="统一管理 OCR 模板版本、档案类型和状态，支持直接进入模板验证工作台。"
-      actions={actions}
       filters={filters}
     >
       <div className="p-[15px]">

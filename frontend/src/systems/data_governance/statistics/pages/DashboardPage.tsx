@@ -5,6 +5,7 @@
  */
 import { RefreshCw } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
+import { DateRangePicker } from "@/components/ui/date-range-picker"
 import {
   Bar,
   BarChart,
@@ -67,6 +68,10 @@ export function StatisticsDashboardPage() {
   >([])
   const [loading, setLoading] = useState(true)
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const [dateRange, setDateRange] = useState<{ start: string; end: string }>({
+    start: "",
+    end: "",
+  })
 
   // 加载统计数据
   const loadStatistics = useCallback(async () => {
@@ -74,8 +79,8 @@ export function StatisticsDashboardPage() {
     try {
       const [overviewRes, trendRes, archiveTypeRes] = await Promise.all([
         statisticsApi.getOverview(),
-        statisticsApi.getTrend(7),
-        statisticsApi.getArchiveTypeStats(),
+        statisticsApi.getTrend({ start_date: dateRange.start || undefined, end_date: dateRange.end || undefined }),
+        statisticsApi.getArchiveTypeStats({ start_date: dateRange.start || undefined, end_date: dateRange.end || undefined }),
       ])
 
       if (overviewRes.data) {
@@ -102,7 +107,7 @@ export function StatisticsDashboardPage() {
 
   useEffect(() => {
     loadStatistics()
-  }, [loadStatistics])
+  }, [loadStatistics, dateRange])
 
   // 格式化处理时间
   const formatProcessingTime = (ms: number) => {
@@ -155,25 +160,20 @@ export function StatisticsDashboardPage() {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-2">
             <div className="flex items-center gap-2">
-              <Badge variant="secondary">OCR 运营看板</Badge>
               {lastUpdated ? (
                 <span className="text-xs text-muted-foreground">
                   最近更新 {lastUpdated.toLocaleTimeString()}
                 </span>
               ) : null}
             </div>
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight">数据统计</h1>
-              <p className="text-sm text-muted-foreground">
-                聚焦 OCR
-                队列健康度、识别效率和档案类型表现，快速定位异常与积压。
-              </p>
-            </div>
           </div>
           <div className="flex items-center gap-2">
-            <Badge variant={loading ? "secondary" : "outline"}>
-              {loading ? "刷新中" : "实时快照"}
-            </Badge>
+            <DateRangePicker
+              startDate={dateRange.start}
+              endDate={dateRange.end}
+              onStartDateChange={(date) => setDateRange((prev) => ({ ...prev, start: date }))}
+              onEndDateChange={(date) => setDateRange((prev) => ({ ...prev, end: date }))}
+            />
             <Button
               variant="outline"
               size="sm"

@@ -301,14 +301,6 @@ export function BusinessFieldListPage() {
     }
   }
 
-  // 操作按钮
-  const actions = (
-    <Button onClick={openCreateDialog} size="sm" variant="default">
-      <Plus className="h-4 w-4 mr-1" />
-      新建字段
-    </Button>
-  )
-
   // 筛选区
   const filters = (
     <div className="flex items-center gap-2">
@@ -365,11 +357,17 @@ export function BusinessFieldListPage() {
           重置
         </Button>
       )}
+
+      {/* 新建字段按钮 */}
+      <Button onClick={openCreateDialog} size="sm" variant="default">
+        <Plus className="h-4 w-4 mr-1" />
+        新建字段
+      </Button>
     </div>
   )
 
   return (
-    <DataListPage title="业务字段管理" actions={actions} filters={filters}>
+    <DataListPage title="业务字段管理" filters={filters}>
       <div className="p-[15px]">
         <Card className="overflow-hidden">
           <Table>

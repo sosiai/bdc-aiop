@@ -398,6 +398,7 @@ def create_test_data():
                 Menu(id=14, name="业务字段", code="dg-field", path="/data-governance/business-field", component="/data-governance/business-field/index", icon="List", order_num=5, menu_type="menu", parent_id=2, is_visible=True),
                 Menu(id=15, name="冲突管理", code="dg-conflict", path="/data-governance/conflict", component="/data-governance/conflict/index", icon="AlertTriangle", order_num=6, menu_type="menu", parent_id=2, is_visible=True),
                 Menu(id=16, name="统计分析", code="dg-statistics", path="/data-governance/statistics", component="/data-governance/statistics/index", icon="BarChart", order_num=7, menu_type="menu", parent_id=2, is_visible=True),
+                Menu(id=17, name="用户组管理", code="sys-user-group", path="/admin/user-group", component="/admin/user-group/index", icon="Users", order_num=6, menu_type="menu", parent_id=3, is_visible=True),
                 # 系统管理子菜单
                 Menu(id=20, name="权限管理", code="sys-permission", path="/admin/permissions", component="/admin/permissions/index", icon="Lock", order_num=1, menu_type="menu", parent_id=3, is_visible=True),
                 Menu(id=21, name="用户管理", code="sys-user", path="/admin/users", component="/admin/users/index", icon="Users", order_num=2, menu_type="menu", parent_id=3, is_visible=True),
@@ -413,9 +414,9 @@ def create_test_data():
             # ========== 16. 角色-菜单关联 ==========
             # 菜单 ID: 1=首页, 2=数据治理(父), 3=系统管理(父)
             #          10-16=数据治理子菜单, 20-24=系统管理子菜单
-            all_menu_ids = [1, 2, 3, 10, 11, 12, 13, 14, 15, 16, 20, 21, 22, 23, 24]
+            all_menu_ids = [1, 2, 3, 10, 11, 12, 13, 14, 15, 16, 17, 20, 21, 22, 23, 24]
             dg_menu_ids = [10, 11, 12, 13, 14, 15, 16]
-            sys_menu_ids = [20, 21, 22, 23, 24]
+            sys_menu_ids = [20, 21, 22, 23, 24, 17]
             basic_menu_ids = [10, 11, 12, 13]  # 基础菜单
 
             role_menus = [

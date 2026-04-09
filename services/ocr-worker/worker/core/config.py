@@ -54,8 +54,17 @@ class Settings(BaseSettings):
     # Internal OCR (院内 OCR 模型 HTTP 接口)
     INTERNAL_OCR_ENDPOINT: str = "http://localhost:8080/api/ocr/recognize"
 
+    # PaddleOCR HTTP Server
+    PADDLEOCR_SERVER_URL: str = "http://localhost:8860/ocr"
+
+    # Aliyun OCR (阿里云 OCR)
+    ALIYUN_ACCESS_KEY_ID: str = ""
+    ALIYUN_ACCESS_KEY_SECRET: str = ""
+    ALIYUN_REGION: str = "cn-shanghai"
+    ALIYUN_OCR_ENDPOINT: str = "ocr.cn-shanghai.aliyuncs.com"
+
     # OCR Settings
-    OCR_TIMEOUT: int = 60
+    OCR_TIMEOUT: int = 300
     OCR_MAX_RETRIES: int = 3
 
     # MinIO

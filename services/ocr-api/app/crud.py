@@ -956,8 +956,20 @@ async def get_conflicts_by_validation(
     if not subtask_ids:
         return []
 
+    # 获取子任务的 business_id 列表
+    subtask_result = await session.execute(
+        model_select(OcrSubtask.business_id).where(
+            OcrSubtask.id.in_(subtask_ids)
+        )
+    )
+    business_ids = [r[0] for r in subtask_result.fetchall()]
+
+    if not business_ids:
+        return []
+
+    # 使用 business_id 查询冲突表（因为 bdc_field_conflict 表用的是 business_id 而不是 subtask_id）
     query = model_select(FieldConflict).where(
-        FieldConflict.subtask_id.in_(subtask_ids)
+        FieldConflict.business_id.in_(business_ids)
     )
     result = await session.execute(query)
     return list(result.scalars().all())
@@ -977,8 +989,8 @@ async def resolve_conflict(
     if not conflict:
         return None
 
-    conflict.resolved_value = resolved_value
-    conflict.resolution = resolution
+    conflict.selected_value = resolved_value
+    conflict.select_reason = resolution
     await session.flush()
     await session.refresh(conflict)
     return conflict

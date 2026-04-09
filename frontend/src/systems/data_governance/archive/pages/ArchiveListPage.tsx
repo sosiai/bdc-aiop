@@ -198,54 +198,6 @@ export function ArchiveListPage() {
     }
   }
 
-  const actions = (
-    <div className="flex items-center gap-2">
-      <Badge variant="secondary" className="h-8 px-3 text-xs">
-        共 {total} 份档案
-      </Badge>
-      {selectedArchiveIds.size > 0 && (
-        <Badge variant="secondary" className="h-8 px-3 text-xs bg-blue-100 text-blue-700">
-          已选择 {selectedArchiveIds.size} 个
-        </Badge>
-      )}
-      {selectedArchiveIds.size > 0 && (
-        <>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleBatchDownload}
-            disabled={batchOperating}
-            className="h-8 text-xs"
-          >
-            <Download className="mr-1 h-4 w-4" />
-            批量下载
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleBatchDelete}
-            disabled={batchOperating}
-            className="h-8 text-xs text-red-500 hover:text-red-600"
-          >
-            <Trash2 className="mr-1 h-4 w-4" />
-            批量删除
-          </Button>
-        </>
-      )}
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={() => loadArchives(page)}
-        disabled={loading}
-      >
-        <RefreshCw
-          className={`mr-1 h-4 w-4 ${loading ? "animate-spin" : ""}`}
-        />
-        刷新
-      </Button>
-    </div>
-  )
-
   // 筛选区
   const filters = (
     <div className="flex flex-wrap items-center gap-2">
@@ -310,14 +262,58 @@ export function ArchiveListPage() {
           重置
         </Button>
       )}
+
+      <div className="flex-1" />
+
+      <Badge variant="secondary" className="h-8 px-3 text-xs">
+        共 {total} 份档案
+      </Badge>
+      {selectedArchiveIds.size > 0 && (
+        <Badge variant="secondary" className="h-8 px-3 text-xs bg-blue-100 text-blue-700">
+          已选择 {selectedArchiveIds.size} 个
+        </Badge>
+      )}
+      {selectedArchiveIds.size > 0 && (
+        <>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleBatchDownload}
+            disabled={batchOperating}
+            className="h-8 text-xs"
+          >
+            <Download className="mr-1 h-4 w-4" />
+            批量下载
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleBatchDelete}
+            disabled={batchOperating}
+            className="h-8 text-xs text-red-500 hover:text-red-600"
+          >
+            <Trash2 className="mr-1 h-4 w-4" />
+            批量删除
+          </Button>
+        </>
+      )}
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => loadArchives(page)}
+        disabled={loading}
+      >
+        <RefreshCw
+          className={`mr-1 h-4 w-4 ${loading ? "animate-spin" : ""}`}
+        />
+        刷新
+      </Button>
     </div>
   )
 
   return (
     <DataListPage
       title="档案管理"
-      description="统一查看业务档案、预处理状态和批次归属，支持按批次、档案类型和业务号快速定位。"
-      actions={actions}
       filters={filters}
     >
       <div className="p-[15px]">

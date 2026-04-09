@@ -31,6 +31,7 @@ interface TemplateDraft {
   >
   uploadMode: "existing" | "upload"
   uploadArchiveType: string
+  selectedArchiveType: string
   selectedArchiveId: string
   savedAt: string
 }
@@ -73,6 +74,7 @@ export function useTemplate() {
     ocrModel,
     uploadMode,
     uploadArchiveType,
+    selectedArchiveType,
     selectedArchiveId,
     selectedFieldIds,
     setCurrentTemplateId,
@@ -87,6 +89,7 @@ export function useTemplate() {
     setUploadMode,
     setUploadArchiveType,
     setSelectedArchiveId,
+    setSelectedArchiveType,
     setValidationError,
   } = store
 
@@ -102,6 +105,7 @@ export function useTemplate() {
       fieldMappings,
       uploadMode,
       uploadArchiveType,
+      selectedArchiveType,
       selectedArchiveId,
       savedAt: new Date().toISOString(),
     }),
@@ -116,6 +120,7 @@ export function useTemplate() {
       fieldMappings,
       uploadMode,
       uploadArchiveType,
+      selectedArchiveType,
       selectedArchiveId,
     ],
   )
@@ -132,6 +137,7 @@ export function useTemplate() {
       fieldMappings: draft.fieldMappings,
       uploadMode: draft.uploadMode,
       uploadArchiveType: draft.uploadArchiveType,
+      selectedArchiveType: draft.selectedArchiveType,
       selectedArchiveId: draft.selectedArchiveId,
     })
   }, [])
@@ -529,6 +535,7 @@ export function useTemplate() {
     setFieldMappings(draft.fieldMappings)
     setUploadMode(draft.uploadMode)
     setUploadArchiveType(draft.uploadArchiveType)
+    setSelectedArchiveType(draft.selectedArchiveType)
     setSelectedArchiveId(draft.selectedArchiveId)
 
     lastDraftSignatureRef.current = getDraftSignature(draft)
@@ -541,6 +548,7 @@ export function useTemplate() {
     setFieldMappings,
     setOcrModel,
     setSelectedArchiveId,
+    setSelectedArchiveType,
     setSelectedFieldIds,
     setSystemPrompt,
     setTemplateName,

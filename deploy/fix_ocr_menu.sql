@@ -20,3 +20,7 @@ WHERE name = 'OCR任务';
 UPDATE bdc_menu
 SET path = '/data-governance/ocr'
 WHERE code = 'ocr' AND menu_type = 'directory';
+
+-- 删除冲突管理菜单（功能未实现，不再需要）
+DELETE FROM bdc_role_menu WHERE menu_id = (SELECT id FROM bdc_menu WHERE path = '/data-governance/conflict');
+DELETE FROM bdc_menu WHERE path = '/data-governance/conflict';

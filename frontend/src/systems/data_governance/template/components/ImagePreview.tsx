@@ -411,7 +411,8 @@ export function ImagePreview({
       {/* 图片显示区域 */}
       <div
         ref={scrollContainerRef}
-        className="flex-1 relative overflow-auto bg-slate-100 dark:bg-slate-900 flex items-center justify-center p-4"
+        className="flex-1 relative overflow-auto !bg-slate-50 dark:!bg-slate-800 flex items-start justify-center p-4"
+        style={{ minHeight: "200px" }}
       >
         <div
           className="relative transition-transform duration-200"

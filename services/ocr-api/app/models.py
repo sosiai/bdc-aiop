@@ -98,6 +98,9 @@ class ModelProvider(str, Enum):
     INTERNAL = "internal"  # 院内 OCR 模型 (HTTP 接口)
     OLLAMA = "ollama"  # 本地 Ollama 模型
     CUSTOM = "custom"  # 自定义模型
+    PADDLEOCR = "paddleocr"  # PaddleOCR 本地检测+识别
+    HTTP = "http"  # PaddleOCR HTTP Server
+    ALIYUN = "aliyun"  # 阿里云 OCR
 
 
 # ===== 基础模型 =====
@@ -350,13 +353,16 @@ class FieldConflict(TimestampMixin, table=True):
     __tablename__ = "bdc_field_conflict"
 
     id: int = Field(default=None, primary_key=True)
-    subtask_id: int = Field(
-        default=None, foreign_key="bdc_ocr_subtask.id", nullable=False
-    )
+    business_id: str = Field(max_length=100, nullable=False)
+    division_id: int = Field(nullable=False)
     field_name: str = Field(max_length=100, nullable=False)
     conflict_values: list[dict[str, Any]] = Field(default=None, sa_type=JSONType)
-    resolved_value: str | None = Field(default=None)
-    resolution: str | None = Field(default=None, max_length=50)  # manual/auto
+    selected_value: str | None = Field(default=None)
+    selected_source: str | None = Field(default=None, max_length=100)
+    select_reason: str | None = Field(default=None, max_length=50)
+    manual_override: bool = Field(default=False)
+    override_user_id: int | None = Field(default=None)
+    audit_log: dict[str, Any] | None = Field(default=None, sa_type=JSONType)
 
 
 class AlertRule(TimestampMixin, table=True):

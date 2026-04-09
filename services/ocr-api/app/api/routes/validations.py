@@ -184,7 +184,7 @@ async def create_validation(
 
         # 获取 OCR Flow 配置（仅当 model_provider=internal 时使用）
         ocr_flow_config = None
-        model_provider_str = str(template.model_provider).lower()
+        model_provider_str = template.model_provider.value
         if model_provider_str == "internal":
             ocr_flow_config = await get_ocr_flow_config(session)
             if not ocr_flow_config:
@@ -490,8 +490,8 @@ async def list_validation_conflicts(
                 "subtask_id": c.subtask_id,
                 "field_name": c.field_name,
                 "conflict_values": c.conflict_values,
-                "resolved_value": c.resolved_value,
-                "resolution": c.resolution,
+                "resolved_value": c.selected_value,
+                "resolution": c.select_reason,
                 "created_at": c.created_at,
                 "updated_at": c.updated_at,
             }

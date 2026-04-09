@@ -7,6 +7,7 @@ import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import {
   Card,
   CardContent,
@@ -22,7 +23,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
   Table,
@@ -114,6 +114,7 @@ export function UserGroupListPage() {
     is_active: true,
   })
   const [saving, setSaving] = useState(false)
+  const [search, setSearch] = useState("")
 
   // 加载用户组列表
   const loadGroups = useCallback(async () => {
@@ -191,26 +192,31 @@ export function UserGroupListPage() {
     }
   }
 
+  const filteredGroups = groups.filter((g) => {
+    if (!search) return true
+    const q = search.toLowerCase()
+    return (
+      g.group_name?.toLowerCase().includes(q) ||
+      g.group_code?.toLowerCase().includes(q)
+    )
+  })
+
   return (
     <div className="flex flex-col gap-6 p-6">
-      {/* 页面标题 */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">用户组管理</h1>
-          <p className="text-muted-foreground">管理用户分组，便于批量分配权限和区县</p>
-        </div>
-        <Button onClick={openCreateDialog}>
-          新建用户组
-        </Button>
-      </div>
-
       {/* 用户组列表 */}
       <Card>
-        <CardHeader>
-          <CardTitle>用户组列表</CardTitle>
-          <CardDescription>
-            用户组可以帮助您批量管理用户权限和区县分配
-          </CardDescription>
+        <CardHeader className="pb-4">
+          <div className="flex items-center justify-end gap-2">
+            <Input
+              placeholder="搜索组名称或编码..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="max-w-sm"
+            />
+            <Button onClick={openCreateDialog}>
+              新建用户组
+            </Button>
+          </div>
         </CardHeader>
         <CardContent>
           <Table>
@@ -232,14 +238,14 @@ export function UserGroupListPage() {
                     加载中...
                   </TableCell>
                 </TableRow>
-              ) : groups.length === 0 ? (
+              ) : filteredGroups.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={7} className="text-center p-8 text-muted-foreground">
                     暂无用户组
                   </TableCell>
                 </TableRow>
               ) : (
-                groups.map((group) => (
+                filteredGroups.map((group) => (
                   <TableRow key={group.id}>
                     <TableCell className="font-mono text-xs">{group.id}</TableCell>
                     <TableCell className="font-medium">{group.group_name}</TableCell>

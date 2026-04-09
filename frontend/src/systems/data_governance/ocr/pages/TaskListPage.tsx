@@ -1,9 +1,10 @@
 /**
  * OCR 任务列表页面
  */
-import { Link } from "@tanstack/react-router"
-import { Plus, RefreshCw } from "lucide-react"
+import { Link, useNavigate } from "@tanstack/react-router"
+import { Eye, Pause, Play, Plus, RefreshCw, RotateCcw, XCircle } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
+import { toast } from "sonner"
 import { DataListPage } from "@/components/DataListPage/DataListPage"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -61,11 +62,13 @@ const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
  * OCR 任务列表页面
  */
 export function TaskListPage() {
+  const navigate = useNavigate()
   const [tasks, setTasks] = useState<OcrTaskResponse[]>([])
   const [loading, setLoading] = useState(true)
   const [page, setPage] = useState(1)
   const [totalPages, setTotalPages] = useState(1)
   const [total, setTotal] = useState(0)
+  const [operating, setOperating] = useState<number | null>(null)
 
   // 筛选条件
   const [statusFilter, setStatusFilter] = useState<string>("all")
@@ -105,20 +108,65 @@ export function TaskListPage() {
     loadTasks(page)
   }
 
-  // 操作按钮
-  const actions = (
-    <div className="flex items-center gap-2">
-      <Badge variant="secondary" className="h-8 px-3 text-xs">
-        共 {total} 个任务
-      </Badge>
-      <Button asChild size="sm" variant="default">
-        <Link to="/data-governance/ocr/tasks/new">
-          <Plus className="h-4 w-4 mr-1" />
-          新建任务
-        </Link>
-      </Button>
-    </div>
-  )
+  // 暂停任务
+  const handlePause = async (taskId: number) => {
+    if (!confirm("确定要暂停该任务吗？")) return
+    setOperating(taskId)
+    try {
+      const response = await ocrApi.pauseTask(taskId.toString())
+      if (response.success) {
+        toast.success("任务已暂停")
+        loadTasks(page)
+      } else {
+        toast.error(response.message || "暂停失败")
+      }
+    } catch (error) {
+      console.error("暂停任务失败:", error)
+      toast.error("暂停任务失败")
+    } finally {
+      setOperating(null)
+    }
+  }
+
+  // 恢复任务
+  const handleResume = async (taskId: number) => {
+    if (!confirm("确定要恢复该任务吗？")) return
+    setOperating(taskId)
+    try {
+      const response = await ocrApi.resumeTask(taskId.toString())
+      if (response.success) {
+        toast.success("任务已恢复")
+        loadTasks(page)
+      } else {
+        toast.error(response.message || "恢复失败")
+      }
+    } catch (error) {
+      console.error("恢复任务失败:", error)
+      toast.error("恢复任务失败")
+    } finally {
+      setOperating(null)
+    }
+  }
+
+  // 取消任务
+  const handleCancel = async (taskId: number) => {
+    if (!confirm("确定要取消该任务吗？")) return
+    setOperating(taskId)
+    try {
+      const response = await ocrApi.cancelTask(taskId.toString())
+      if (response.success) {
+        toast.success("任务已取消")
+        loadTasks(page)
+      } else {
+        toast.error(response.message || "取消失败")
+      }
+    } catch (error) {
+      console.error("取消任务失败:", error)
+      toast.error("取消任务失败")
+    } finally {
+      setOperating(null)
+    }
+  }
 
   // 筛选区
   const filters = (
@@ -149,14 +197,24 @@ export function TaskListPage() {
         <RefreshCw className="h-3 w-3 mr-1" />
         刷新
       </Button>
+
+      <div className="flex-1" />
+
+      <Badge variant="secondary" className="h-8 px-3 text-xs">
+        共 {total} 个任务
+      </Badge>
+      <Button asChild size="sm" variant="default">
+        <Link to="/data-governance/ocr/tasks/new">
+          <Plus className="h-4 w-4 mr-1" />
+          新建任务
+        </Link>
+      </Button>
     </div>
   )
 
   return (
     <DataListPage
       title="OCR 任务"
-      description="查看批量识别和模板验证任务的执行进度、失败情况与最近处理状态。"
-      actions={actions}
       filters={filters}
     >
       <div className="p-[15px]">
@@ -180,13 +238,16 @@ export function TaskListPage() {
                 <TableHead className="p-3 text-xs font-bold">
                   创建时间
                 </TableHead>
+                <TableHead className="p-3 text-xs font-bold w-[180px] text-right">
+                  操作
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {loading ? (
                 <TableRow>
                   <TableCell
-                    colSpan={8}
+                    colSpan={9}
                     className="text-center p-8 text-muted-foreground"
                   >
                     加载中...
@@ -194,7 +255,7 @@ export function TaskListPage() {
                 </TableRow>
               ) : tasks.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="p-10">
+                  <TableCell colSpan={9} className="p-10">
                     <div className="space-y-1 text-center text-muted-foreground">
                       <p className="text-sm font-medium text-foreground">
                         暂无任务数据
@@ -213,6 +274,12 @@ export function TaskListPage() {
                     <TableRow
                       key={task.id}
                       className="hover:bg-muted/50 cursor-pointer"
+                      onClick={() =>
+                        navigate({
+                          to: "/data-governance/ocr/tasks/$taskId",
+                          params: { taskId: task.id.toString() },
+                        })
+                      }
                     >
                       <TableCell className="p-3 font-mono text-xs">
                         {task.id}
@@ -252,6 +319,58 @@ export function TaskListPage() {
                         {task.created_at
                           ? new Date(task.created_at).toLocaleDateString()
                           : "-"}
+                      </TableCell>
+                      <TableCell className="p-3 text-right" onClick={(e) => e.stopPropagation()}>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 px-2 text-xs"
+                          onClick={() =>
+                            navigate({
+                              to: "/data-governance/ocr/tasks/$taskId",
+                              params: { taskId: task.id.toString() },
+                            })
+                          }
+                        >
+                          <Eye className="h-3 w-3 mr-1" />
+                          查看
+                        </Button>
+                        {task.status === "pending" || task.status === "processing" ? (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 px-2 text-xs text-amber-600"
+                            disabled={operating === task.id}
+                            onClick={() => handlePause(task.id)}
+                          >
+                            <Pause className="h-3 w-3 mr-1" />
+                            暂停
+                          </Button>
+                        ) : null}
+                        {task.status === "paused" ? (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 px-2 text-xs text-green-600"
+                            disabled={operating === task.id}
+                            onClick={() => handleResume(task.id)}
+                          >
+                            <Play className="h-3 w-3 mr-1" />
+                            恢复
+                          </Button>
+                        ) : null}
+                        {task.status && !["completed", "cancelled"].includes(task.status) ? (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 px-2 text-xs text-red-600"
+                            disabled={operating === task.id}
+                            onClick={() => handleCancel(task.id)}
+                          >
+                            <XCircle className="h-3 w-3 mr-1" />
+                            取消
+                          </Button>
+                        ) : null}
                       </TableCell>
                     </TableRow>
                   )

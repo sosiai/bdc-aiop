@@ -49,9 +49,6 @@ export function ValidationWorkbenchHeader({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-lg font-semibold text-foreground">
-              OCR 模板验证
-            </h1>
             <Badge
               variant={draftStatusVariant[draftStatus]}
               className={`text-xs ${
@@ -73,9 +70,6 @@ export function ValidationWorkbenchHeader({
               </Badge>
             ) : null}
           </div>
-          <p className="text-sm text-muted-foreground">
-            {templateName || "未命名模板"}
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-2">

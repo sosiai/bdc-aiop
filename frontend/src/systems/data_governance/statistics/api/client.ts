@@ -61,16 +61,25 @@ export const statisticsApi = {
     return response.json()
   },
 
-  async getTrend(days = 7): Promise<TaskTrendResponse> {
-    const response = await fetch(`${API_BASE}/dg/statistics/trend?days=${days}`)
+  async getTrend(params: { days?: number; start_date?: string; end_date?: string } = {}): Promise<TaskTrendResponse> {
+    const searchParams = new URLSearchParams()
+    if (params.days) searchParams.set("days", String(params.days))
+    if (params.start_date) searchParams.set("start_date", params.start_date)
+    if (params.end_date) searchParams.set("end_date", params.end_date)
+    const query = searchParams.toString()
+    const response = await fetch(`${API_BASE}/dg/statistics/trend${query ? `?${query}` : ""}`)
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`)
     }
     return response.json()
   },
 
-  async getArchiveTypeStats(): Promise<ArchiveTypeStatsResponse> {
-    const response = await fetch(`${API_BASE}/dg/statistics/archive-types`)
+  async getArchiveTypeStats(params: { start_date?: string; end_date?: string } = {}): Promise<ArchiveTypeStatsResponse> {
+    const searchParams = new URLSearchParams()
+    if (params.start_date) searchParams.set("start_date", params.start_date)
+    if (params.end_date) searchParams.set("end_date", params.end_date)
+    const query = searchParams.toString()
+    const response = await fetch(`${API_BASE}/dg/statistics/archive-types${query ? `?${query}` : ""}`)
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`)
     }

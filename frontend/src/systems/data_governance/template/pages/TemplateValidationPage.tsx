@@ -440,43 +440,71 @@ export function TemplateValidationPage() {
         </div>
 
         <div className="flex w-1/2 flex-col gap-3">
-          <Card className="flex-1 overflow-hidden">
-            <ImagePreview
-              imageUrls={uploadedPreviewUrls}
-              currentPage={previewPage}
-              totalPages={previewTotalPages}
-              zoom={zoom}
-              rotation={rotation}
-              showAnnotations={showAnnotations}
-              annotations={previewAnnotations}
-              archiveFiles={archiveFiles}
-              onPrevPage={() => setPreviewPage(previewPage - 1)}
-              onNextPage={() => setPreviewPage(previewPage + 1)}
-              onGoToPage={setPreviewPage}
-              onZoom={setZoom}
-              onRotate={() => setRotation((rotation + 90) % 360)}
-              onToggleAnnotations={() => setShowAnnotations(!showAnnotations)}
-              onAnnotationClick={(id) => handleSelectResultField(id)}
-              highlightedAnnotationId={highlightedAnnotationId}
-            />
-          </Card>
-
-          <Card className="h-1/2 overflow-hidden">
-            <ResultViewer
-              processState={processState}
-              progress={progress}
-              currentStep={currentStep}
-              estimatedTime={estimatedTime}
-              result={result}
-              highlightedAnnotationId={highlightedAnnotationId}
-              onSelectField={handleSelectResultField}
-              satisfactionRating={store.satisfactionRating}
-              satisfactionFeedback={store.satisfactionFeedback}
-              onSetSatisfactionRating={setSatisfactionRating}
-              onSetSatisfactionFeedback={setSatisfactionFeedback}
-              onSubmitFeedback={submitFeedback}
-            />
-          </Card>
+          {/* 有结果数据或处理中时，ResultViewer 显示在 ImagePreview 上方 */}
+          {(result && result.fields && result.fields.length > 0) ||
+          processState === "loading" ? (
+            <>
+              <Card className="shrink-0 overflow-hidden !bg-white dark:!bg-slate-800 !border-slate-200 dark:!border-slate-700">
+                <ResultViewer
+                  processState={processState}
+                  progress={progress}
+                  currentStep={currentStep}
+                  estimatedTime={estimatedTime}
+                  result={result}
+                  highlightedAnnotationId={highlightedAnnotationId}
+                  onSelectField={handleSelectResultField}
+                  satisfactionRating={store.satisfactionRating}
+                  satisfactionFeedback={store.satisfactionFeedback}
+                  onSetSatisfactionRating={setSatisfactionRating}
+                  onSetSatisfactionFeedback={setSatisfactionFeedback}
+                  onSubmitFeedback={submitFeedback}
+                />
+              </Card>
+              <Card className="shrink-0 overflow-hidden !bg-white dark:!bg-slate-800 !border-slate-200 dark:!border-slate-700">
+                <ImagePreview
+                  imageUrls={uploadedPreviewUrls}
+                  currentPage={previewPage}
+                  totalPages={previewTotalPages}
+                  zoom={zoom}
+                  rotation={rotation}
+                  showAnnotations={showAnnotations}
+                  annotations={previewAnnotations}
+                  archiveFiles={archiveFiles}
+                  onPrevPage={() => setPreviewPage(previewPage - 1)}
+                  onNextPage={() => setPreviewPage(previewPage + 1)}
+                  onGoToPage={setPreviewPage}
+                  onZoom={setZoom}
+                  onRotate={() => setRotation((rotation + 90) % 360)}
+                  onToggleAnnotations={() => setShowAnnotations(!showAnnotations)}
+                  onAnnotationClick={(id) => handleSelectResultField(id)}
+                  highlightedAnnotationId={highlightedAnnotationId}
+                />
+              </Card>
+            </>
+          ) : (
+            <>
+              <Card className="shrink-0 overflow-hidden !bg-white dark:!bg-slate-800 !border-slate-200 dark:!border-slate-700">
+                <ImagePreview
+                  imageUrls={uploadedPreviewUrls}
+                  currentPage={previewPage}
+                  totalPages={previewTotalPages}
+                  zoom={zoom}
+                  rotation={rotation}
+                  showAnnotations={showAnnotations}
+                  annotations={previewAnnotations}
+                  archiveFiles={archiveFiles}
+                  onPrevPage={() => setPreviewPage(previewPage - 1)}
+                  onNextPage={() => setPreviewPage(previewPage + 1)}
+                  onGoToPage={setPreviewPage}
+                  onZoom={setZoom}
+                  onRotate={() => setRotation((rotation + 90) % 360)}
+                  onToggleAnnotations={() => setShowAnnotations(!showAnnotations)}
+                  onAnnotationClick={(id) => handleSelectResultField(id)}
+                  highlightedAnnotationId={highlightedAnnotationId}
+                />
+              </Card>
+            </>
+          )}
         </div>
       </div>
     </div>

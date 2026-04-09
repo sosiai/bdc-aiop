@@ -102,6 +102,7 @@ export type TaskStatus =
   | "processing"
   | "completed"
   | "failed"
+  | "paused"
   | "cancelled"
 export type SubtaskStatus =
   | "pending"
@@ -208,7 +209,11 @@ export interface FieldConflictResponse {
   id: number
   subtask_id: number
   field_name: string
-  conflict_values?: Record<string, unknown>[]
+  conflict_values?: Array<{
+    value: string
+    source: string
+    confidence?: number
+  }>
   resolved_value?: string
   resolution?: string
   created_at: string

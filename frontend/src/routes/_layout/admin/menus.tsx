@@ -1,8 +1,9 @@
 import { useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute, redirect } from "@tanstack/react-router"
-import { Suspense } from "react"
+import { Suspense, useEffect } from "react"
 
 import { UsersService, 菜单管理模块Service } from "@/client"
+import { usePageTitle } from "@/routes/_layout"
 import AddMenu from "@/components/Admin/Menus/AddMenu"
 import { MenuTree } from "@/components/Admin/Menus/MenuTree"
 import PendingUsers from "@/components/Pending/PendingUsers"
@@ -50,13 +51,16 @@ function MenuTreeWrapper() {
 }
 
 function MenusPage() {
+  const { setTitle } = usePageTitle()
+
+  useEffect(() => {
+    setTitle("菜单管理")
+    return () => setTitle("")
+  }, [setTitle])
+
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">菜单管理</h1>
-          <p className="text-muted-foreground">管理系统菜单和权限</p>
-        </div>
+      <div className="flex items-center justify-end">
         <AddMenu onSuccess={() => {}} />
       </div>
       <div className="rounded-lg border bg-card">

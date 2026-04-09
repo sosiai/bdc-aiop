@@ -139,35 +139,35 @@ services:
     networks:
       - bdc-network
 
-  # Archive API
-  archive-api:
-    image: bdc-archive-api:latest
-    container_name: bdc-archive-api
-    restart: unless-stopped
-    ports:
-      - "8002:8000"
-    depends_on:
-      postgres:
-        condition: service_healthy
-      minio:
-        condition: service_healthy
-    environment:
-      - POSTGRES_SERVER=postgres
-      - POSTGRES_PORT=5432
-      - POSTGRES_USER=${POSTGRES_USER:-postgres}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
-      - POSTGRES_DB=${POSTGRES_DB:-bdc_aiop}
-      - RABBITMQ_HOST=rabbitmq
-      - RABBITMQ_PORT=5672
-      - RABBITMQ_USER=${RABBITMQ_USER:-guest}
-      - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD:-guest}
-      - MINIO_ENDPOINT=minio:9000
-      - MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY:-minioadmin}
-      - MINIO_SECRET_KEY=${MINIO_SECRET_KEY:-minioadmin}
-    env_file:
-      - ../.env
-    networks:
-      - bdc-network
+  # Archive API (disabled - image not available)
+  # archive-api:
+  #   image: bdc-archive-api:latest
+  #   container_name: bdc-archive-api
+  #   restart: unless-stopped
+  #   ports:
+  #     - "8002:8000"
+  #   depends_on:
+  #     postgres:
+  #       condition: service_healthy
+  #     minio:
+  #       condition: service_healthy
+  #   environment:
+  #     - POSTGRES_SERVER=postgres
+  #     - POSTGRES_PORT=5432
+  #     - POSTGRES_USER=${POSTGRES_USER:-postgres}
+  #     - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
+  #     - POSTGRES_DB=${POSTGRES_DB:-bdc_aiop}
+  #     - RABBITMQ_HOST=rabbitmq
+  #     - RABBITMQ_PORT=5672
+  #     - RABBITMQ_USER=${RABBITMQ_USER:-guest}
+  #     - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD:-guest}
+  #     - MINIO_ENDPOINT=minio:9000
+  #     - MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY:-minioadmin}
+  #     - MINIO_SECRET_KEY=${MINIO_SECRET_KEY:-minioadmin}
+  #   env_file:
+  #     - ../.env
+  #   networks:
+  #     - bdc-network
 
   # Frontend
   frontend:
@@ -180,6 +180,8 @@ services:
       - main-api
     networks:
       - bdc-network
+    volumes:
+      - /Users/chris/claudecode/workspace/bdc_aiop/frontend/dist:/usr/share/nginx/html:ro
 
   # OCR Worker
   ocr-worker:
@@ -208,6 +210,9 @@ services:
       - MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY:-minioadmin}
       - MINIO_SECRET_KEY=${MINIO_SECRET_KEY:-minioadmin}
       - MINIO_BUCKET=archive
+      - ALIYUN_ACCESS_KEY_ID=${ALIYUN_ACCESS_KEY_ID}
+      - ALIYUN_ACCESS_KEY_SECRET=${ALIYUN_ACCESS_KEY_SECRET}
+      - ALIYUN_REGION=${ALIYUN_REGION:-cn-shanghai}
     networks:
       - bdc-network
 

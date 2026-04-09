@@ -91,7 +91,7 @@ export function ResultViewer({
   }, [fieldFilter, result])
 
   return (
-    <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4 shadow-sm">
+    <div className="!bg-white dark:!bg-slate-800 border !border-slate-200 dark:!border-slate-700 rounded-xl p-4 shadow-sm">
       {/* 标题 */}
       <div className="flex items-center gap-2 mb-4 border-b border-slate-50 dark:border-slate-700 pb-2">
         <span className="w-5 h-5 bg-primary text-primary-foreground rounded-full flex items-center justify-center text-[10px] font-black">
@@ -164,17 +164,17 @@ export function ResultViewer({
 
               {/* 表单视图 */}
               <TabsContent value="form">
-                <ScrollArea className="h-[200px] border rounded-lg">
-                  <Table className="table-fixed">
+                <ScrollArea className="h-[200px] border rounded-lg overflow-x-auto">
+                  <Table className="w-full min-w-0" style={{ tableLayout: "fixed" }}>
                     <TableHeader>
                       <TableRow>
-                        <TableHead className="text-xs w-[100px]">字段名称</TableHead>
-                        <TableHead className="text-xs w-[200px]">识别值</TableHead>
-                        <TableHead className="text-xs w-[70px]">定位</TableHead>
-                        <TableHead className="text-xs text-right w-[70px]">
+                        <TableHead className="text-xs w-[120px]">字段名称</TableHead>
+                        <TableHead className="text-xs" style={{ width: "1px", minWidth: "120px" }}>识别值</TableHead>
+                        <TableHead className="text-xs w-[80px]">定位</TableHead>
+                        <TableHead className="text-xs w-[70px]">
                           置信度
                         </TableHead>
-                        <TableHead className="text-xs text-right w-[60px]">
+                        <TableHead className="text-xs w-[60px]">
                           状态
                         </TableHead>
                       </TableRow>
@@ -206,8 +206,10 @@ export function ResultViewer({
                               ) : null}
                             </div>
                           </TableCell>
-                          <TableCell className="text-xs break-all max-w-[200px]" title={String(field.value)}>
-                            {String(field.value) || "-"}
+                          <TableCell className="text-xs" style={{ maxWidth: "240px" }}>
+                            <div className="break-all leading-relaxed" title={String(field.value)}>
+                              {String(field.value) || "-"}
+                            </div>
                           </TableCell>
                           <TableCell className="text-xs">
                             {field.bbox ? (
