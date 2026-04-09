@@ -73,6 +73,33 @@ export const archiveApi = {
     return data
   },
 
+  /** 删除批次 */
+  async deleteBatch(batchId: number): Promise<{ success: boolean; message: string }> {
+    const { data } = await archiveApiClient.delete<{ success: boolean; message: string }>(
+      `${ARCHIVE_API_BASE}/batches/${batchId}`,
+    )
+    return data
+  },
+
+  /** 创建档案批次 */
+  async createBatch(params: {
+    batch_name: string
+    division_id: number
+    source_type: string
+    data_source_id?: number
+    data_source_sql_id?: number
+    archive_type?: string
+    query_conditions?: Record<string, unknown>
+  }): Promise<ArchiveBatchResponse> {
+    const response = await archiveApiClient.post<
+      { success: boolean; data?: ArchiveBatchResponse }
+    >(`${ARCHIVE_API_BASE}/batches`, params)
+    if (response.data.data) {
+      return response.data.data
+    }
+    return response.data as unknown as ArchiveBatchResponse
+  },
+
   // ===== 档案 =====
 
   /** 获取档案列表 */
@@ -258,6 +285,108 @@ export const archiveApi = {
         archive_type: string
         files: Array<{ file_id: number; file_name: string; file_path: string }>
       }>
+    }
+  },
+
+  /** 更新批次状态 */
+  async updateBatchStatus(batchId: number, status: string): Promise<ArchiveBatchResponse> {
+    const { data } = await archiveApiClient.patch<ArchiveBatchResponse>(
+      `${ARCHIVE_API_BASE}/batches/${batchId}/status`,
+      { status }
+    )
+    return data
+  },
+
+  /** 从数据源导入档案 */
+  async importArchivesFromDatasource(batchId: number): Promise<{
+    success: boolean
+    message: string
+    imported_count: number
+    failed_count: number
+  }> {
+    const response = await archiveApiClient.post<{
+      success: boolean
+      message: string
+      imported_count: number
+      failed_count: number
+    }>(`${ARCHIVE_API_BASE}/batches/${batchId}/import`)
+    return response.data as unknown as {
+      success: boolean
+      message: string
+      imported_count: number
+      failed_count: number
+    }
+  },
+
+  /** 触发批次预处理 */
+  async triggerBatchPreprocess(batchId: number): Promise<{
+    success: boolean
+    message: string
+    triggered_count: number
+  }> {
+    const response = await archiveApiClient.post<{
+      success: boolean
+      message: string
+      triggered_count: number
+    }>(`${ARCHIVE_API_BASE}/batches/${batchId}/trigger`)
+    return response.data as unknown as {
+      success: boolean
+      message: string
+      triggered_count: number
+    }
+  },
+
+  /** 预处理单个档案 */
+  async preprocessArchive(
+    archiveId: number,
+    preprocessType = "pdf_to_image",
+    dpi = 150
+  ): Promise<{
+    success: boolean
+    message: string
+    is_preprocessed: boolean
+  }> {
+    const response = await archiveApiClient.post<{
+      success: boolean
+      message: string
+      is_preprocessed: boolean
+    }>(`${ARCHIVE_API_BASE}/archives/${archiveId}/preprocess`, {
+      preprocess_type: preprocessType,
+      dpi,
+    })
+    return response.data as unknown as {
+      success: boolean
+      message: string
+      is_preprocessed: boolean
+    }
+  },
+
+  /** 批量预处理档案 */
+  async batchPreprocessArchives(
+    archiveIds: number[],
+    preprocessType = "pdf_to_image",
+    dpi = 150
+  ): Promise<{
+    success: boolean
+    message: string
+    processed_count: number
+    failed_count: number
+  }> {
+    const response = await archiveApiClient.post<{
+      success: boolean
+      message: string
+      processed_count: number
+      failed_count: number
+    }>(`${ARCHIVE_API_BASE}/archives/batch-preprocess`, {
+      archive_ids: archiveIds,
+      preprocess_type: preprocessType,
+      dpi,
+    })
+    return response.data as unknown as {
+      success: boolean
+      message: string
+      processed_count: number
+      failed_count: number
     }
   },
 }

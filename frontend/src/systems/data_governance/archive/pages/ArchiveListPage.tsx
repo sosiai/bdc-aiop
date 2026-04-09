@@ -4,7 +4,7 @@
  * @module systems/data_governance/archive/pages/ArchiveListPage
  */
 
-import { Database, Download, RefreshCw, Trash2 } from "lucide-react"
+import { Database, Download, Eye, RefreshCw, Trash2 } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 import { DataListPage } from "@/components/DataListPage/DataListPage"
@@ -12,6 +12,12 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import {
   Select,
@@ -31,6 +37,7 @@ import {
 import { archiveApi } from "@/systems/data_governance/template/api"
 import type {
   ArchiveBatchResponse,
+  ArchiveFileResponse,
   ArchiveResponse,
   PaginatedArchiveResponse,
 } from "@/systems/data_governance/template/api/types"
@@ -81,6 +88,76 @@ export function ArchiveListPage() {
   // 批量选择
   const [selectedArchiveIds, setSelectedArchiveIds] = useState<Set<number>>(new Set())
   const [batchOperating, setBatchOperating] = useState(false)
+
+  // 详情对话框状态
+  const [detailArchive, setDetailArchive] = useState<ArchiveResponse | null>(null)
+  const [archiveFiles, setArchiveFiles] = useState<ArchiveFileResponse[]>([])
+  const [loadingFiles, setLoadingFiles] = useState(false)
+  const [showDetailDialog, setShowDetailDialog] = useState(false)
+
+  // 查看档案详情
+  const handleViewDetail = async (archive: ArchiveResponse) => {
+    setDetailArchive(archive)
+    setShowDetailDialog(true)
+    setLoadingFiles(true)
+    try {
+      const files = await archiveApi.getArchiveFiles(archive.id)
+      setArchiveFiles(files)
+    } catch (error) {
+      console.error("加载档案文件失败:", error)
+      toast.error("加载档案文件失败")
+    } finally {
+      setLoadingFiles(false)
+    }
+  }
+
+  // 预处理档案
+  const [preprocessing, setPreprocessing] = useState(false)
+  const handlePreprocess = async () => {
+    if (!detailArchive) return
+    setPreprocessing(true)
+    try {
+      const result = await archiveApi.preprocessArchive(detailArchive.id)
+      if (result.success) {
+        toast.success(result.message)
+        // 刷新文件列表
+        const files = await archiveApi.getArchiveFiles(detailArchive.id)
+        setArchiveFiles(files)
+        loadArchives(page)
+      } else {
+        toast.error(result.message)
+      }
+    } catch (error) {
+      console.error("预处理失败:", error)
+      toast.error("预处理失败")
+    } finally {
+      setPreprocessing(false)
+    }
+  }
+
+  // 批量预处理
+  const [batchPreprocessing, setBatchPreprocessing] = useState(false)
+  const handleBatchPreprocess = async () => {
+    if (selectedArchiveIds.size === 0) return
+    setBatchPreprocessing(true)
+    try {
+      const result = await archiveApi.batchPreprocessArchives(
+        Array.from(selectedArchiveIds)
+      )
+      if (result.success) {
+        toast.success(result.message)
+        setSelectedArchiveIds(new Set())
+        loadArchives(page)
+      } else {
+        toast.error(result.message)
+      }
+    } catch (error) {
+      console.error("批量预处理失败:", error)
+      toast.error("批量预处理失败")
+    } finally {
+      setBatchPreprocessing(false)
+    }
+  }
 
   // 加载批次列表
   const loadBatches = useCallback(async () => {
@@ -188,8 +265,37 @@ export function ArchiveListPage() {
     try {
       const archiveIds = Array.from(selectedArchiveIds)
       const result = await archiveApi.batchDownloadArchives(archiveIds)
-      toast.success(result.message)
-      // TODO: 实际触发文件下载
+
+      if (!result.archives || result.archives.length === 0) {
+        toast.warning("没有可下载的文件")
+        return
+      }
+
+      // 为每个档案的每个文件触发下载
+      let downloadedCount = 0
+      for (const archive of result.archives) {
+        for (const file of archive.files) {
+          try {
+            // 构建下载 URL
+            const downloadUrl = `/api/v1/dg/archive/files/${file.file_id}/download`
+            // 创建隐藏的 a 标签触发下载
+            const link = document.createElement("a")
+            link.href = downloadUrl
+            link.download = file.file_name || `file_${file.file_id}`
+            link.style.display = "none"
+            document.body.appendChild(link)
+            link.click()
+            document.body.removeChild(link)
+            downloadedCount++
+            // 添加小延迟避免浏览器限制
+            await new Promise((resolve) => setTimeout(resolve, 100))
+          } catch (err) {
+            console.error(`下载文件失败: ${file.file_name}`, err)
+          }
+        }
+      }
+      toast.success(`已开始下载 ${downloadedCount} 个文件`)
+      setSelectedArchiveIds(new Set())
     } catch (error) {
       console.error("批量下载失败:", error)
       toast.error("批量下载失败")
@@ -295,6 +401,15 @@ export function ArchiveListPage() {
             <Trash2 className="mr-1 h-4 w-4" />
             批量删除
           </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleBatchPreprocess}
+            disabled={batchPreprocessing}
+            className="h-8 text-xs"
+          >
+            {batchPreprocessing ? "处理中..." : "批量预处理"}
+          </Button>
         </>
       )}
       <Button
@@ -339,13 +454,16 @@ export function ArchiveListPage() {
                 <TableHead className="p-3 text-xs font-bold">
                   更新时间
                 </TableHead>
+                <TableHead className="p-3 text-xs font-bold w-[80px]">
+                  操作
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {loading ? (
                 <TableRow>
                   <TableCell
-                    colSpan={7}
+                    colSpan={8}
                     className="text-center p-8 text-muted-foreground"
                   >
                     加载中...
@@ -353,7 +471,7 @@ export function ArchiveListPage() {
                 </TableRow>
               ) : archives.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="p-10">
+                  <TableCell colSpan={8} className="p-10">
                     <div className="flex flex-col items-center justify-center gap-2 text-muted-foreground">
                       <Database className="h-8 w-8" />
                       <div className="space-y-1 text-center">
@@ -414,6 +532,16 @@ export function ArchiveListPage() {
                           ? new Date(archive.updated_at).toLocaleDateString()
                           : "-"}
                       </TableCell>
+                      <TableCell className="p-3">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleViewDetail(archive)}
+                          className="h-7 px-2 text-xs"
+                        >
+                          <Eye className="h-4 w-4" />
+                        </Button>
+                      </TableCell>
                     </TableRow>
                   )
                 })
@@ -447,6 +575,144 @@ export function ArchiveListPage() {
           </div>
         )}
       </div>
+
+      {/* 档案详情对话框 */}
+      <Dialog open={showDetailDialog} onOpenChange={setShowDetailDialog}>
+        <DialogContent className="sm:max-w-[700px] max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>档案详情</DialogTitle>
+          </DialogHeader>
+          {detailArchive && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-sm font-medium text-muted-foreground">
+                    业务号
+                  </label>
+                  <p className="text-sm">{detailArchive.business_id}</p>
+                </div>
+                <div>
+                  <label className="text-sm font-medium text-muted-foreground">
+                    档案类型
+                  </label>
+                  <p className="text-sm">{detailArchive.archive_type || "-"}</p>
+                </div>
+                <div>
+                  <label className="text-sm font-medium text-muted-foreground">
+                    数据来源
+                  </label>
+                  <p className="text-sm">{detailArchive.datasource}</p>
+                </div>
+                <div>
+                  <label className="text-sm font-medium text-muted-foreground">
+                    文件状态
+                  </label>
+                  <Badge
+                    className={
+                      FILE_STATUS_CONFIG[detailArchive.file_status]?.className
+                    }
+                  >
+                    {FILE_STATUS_CONFIG[detailArchive.file_status]?.label ||
+                      detailArchive.file_status}
+                  </Badge>
+                </div>
+                <div>
+                  <label className="text-sm font-medium text-muted-foreground">
+                    页数
+                  </label>
+                  <p className="text-sm">{detailArchive.page_count} 页</p>
+                </div>
+                <div>
+                  <label className="text-sm font-medium text-muted-foreground">
+                    创建时间
+                  </label>
+                  <p className="text-sm">
+                    {detailArchive.created_at
+                      ? new Date(detailArchive.created_at).toLocaleString()
+                      : "-"}
+                  </p>
+                </div>
+              </div>
+
+              {/* 操作按钮 */}
+              <div className="flex gap-2 pt-4 border-t">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handlePreprocess}
+                  disabled={preprocessing || archiveFiles.length === 0}
+                >
+                  {preprocessing ? "处理中..." : "预处理"}
+                </Button>
+              </div>
+
+              {/* 文件列表 */}
+              <div>
+                <label className="text-sm font-medium text-muted-foreground mb-2 block">
+                  文件列表
+                </label>
+                {loadingFiles ? (
+                  <p className="text-sm text-muted-foreground">加载中...</p>
+                ) : archiveFiles.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">暂无文件</p>
+                ) : (
+                  <div className="border rounded-md">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead className="text-xs">文件名</TableHead>
+                          <TableHead className="text-xs w-[80px]">页码</TableHead>
+                          <TableHead className="text-xs w-[100px]">预处理状态</TableHead>
+                          <TableHead className="text-xs w-[80px]">操作</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {archiveFiles.map((file) => (
+                          <TableRow key={file.id}>
+                            <TableCell className="text-xs">
+                              {file.file_name}
+                            </TableCell>
+                            <TableCell className="text-xs">
+                              {file.page_number}
+                            </TableCell>
+                            <TableCell className="text-xs">
+                              <Badge
+                                variant="secondary"
+                                className={
+                                  file.is_preprocessed
+                                    ? "bg-green-100 text-green-700"
+                                    : "bg-yellow-100 text-yellow-700"
+                                }
+                              >
+                                {file.is_preprocessed ? "已预处理" : "未预处理"}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="text-xs">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-6 px-2"
+                                onClick={() => {
+                                  const link = document.createElement("a")
+                                  link.href = `/api/v1/dg/archive/files/${file.id}/download`
+                                  link.download = file.file_name || `file_${file.id}`
+                                  link.click()
+                                }}
+                              >
+                                <Download className="h-3 w-3" />
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </DataListPage>
   )
 }

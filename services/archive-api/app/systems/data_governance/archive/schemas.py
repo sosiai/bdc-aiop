@@ -225,3 +225,68 @@ class BatchDeleteResponse(BaseModel):
 class BatchDownloadRequest(BaseModel):
     """批量下载请求"""
     archive_ids: list[int] = Field(description="要下载的档案ID列表")
+
+
+# ============================================================================
+# 批次操作 Schema
+# ============================================================================
+
+class BatchStatusUpdateRequest(BaseModel):
+    """批次状态更新请求"""
+    status: str = Field(description="新状态：PENDING/PROCESSING/COMPLETED/FAILED")
+
+
+class BatchImportResponse(BaseModel):
+    """批次导入响应"""
+    success: bool
+    message: str
+    imported_count: int = 0
+    failed_count: int = 0
+    failed_business_ids: list[str] = Field(default_factory=list)
+
+
+class BatchTriggerResponse(BaseModel):
+    """批次触发响应"""
+    success: bool
+    message: str
+    triggered_count: int = 0
+
+
+# ============================================================================
+# 档案预处理 Schema
+# ============================================================================
+
+class ArchivePreprocessRequest(BaseModel):
+    """档案预处理请求"""
+    preprocess_type: str = Field(
+        default="pdf_to_image",
+        description="预处理类型：pdf_to_image/image_compress/all"
+    )
+    dpi: Optional[int] = Field(default=150, description="输出 DPI")
+
+
+class BatchPreprocessRequest(BaseModel):
+    """批量预处理请求"""
+    archive_ids: list[int] = Field(description="要预处理的档案ID列表")
+    preprocess_type: str = Field(
+        default="pdf_to_image",
+        description="预处理类型：pdf_to_image/image_compress/all"
+    )
+    dpi: Optional[int] = Field(default=150, description="输出 DPI")
+
+
+class ArchivePreprocessResponse(BaseModel):
+    """预处理响应"""
+    success: bool
+    message: str
+    file_id: Optional[int] = None
+    is_preprocessed: bool = False
+
+
+class BatchPreprocessResponse(BaseModel):
+    """批量预处理响应"""
+    success: bool
+    message: str
+    processed_count: int = 0
+    failed_count: int = 0
+    failed_archive_ids: list[int] = Field(default_factory=list)
