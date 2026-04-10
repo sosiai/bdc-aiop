@@ -4,6 +4,7 @@ Archive-API 配置模块
 负责档案服务的配置管理
 """
 
+import json
 import secrets
 from typing import Literal
 
@@ -60,11 +61,14 @@ class Settings(BaseSettings):
         return f"amqp://{self.RABBITMQ_USER}:{self.RABBITMQ_PASSWORD}@{self.RABBITMQ_HOST}:{self.RABBITMQ_PORT}/{self.RABBITMQ_VHOST}"
 
     # CORS 配置
-    BACKEND_CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://localhost:3000"]
+    BACKEND_CORS_ORIGINS: str = '["http://localhost:5173","http://localhost:3000"]'
 
     @property
     def all_cors_origins(self) -> list[str]:
-        return list(self.BACKEND_CORS_ORIGINS)
+        try:
+            return json.loads(self.BACKEND_CORS_ORIGINS) if self.BACKEND_CORS_ORIGINS else []
+        except json.JSONDecodeError:
+            return []
 
     # JWT Secret (用于内部服务通信验证)
     INTERNAL_SECRET_KEY: str = secrets.token_urlsafe(32)
