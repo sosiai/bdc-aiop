@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, Query, UploadFile, File, status, R
 from sqlmodel import Session
 
 from app.core.deps import SessionDep
+from app.core.external_db import external_db_manager
 from app.core.storage import storage_manager
 from app.systems.data_governance.archive import crud as archive_crud
 from app.systems.data_governance.archive.models import ArchiveFileStatus
@@ -32,6 +33,9 @@ from app.systems.data_governance.archive.schemas import (
     BatchTriggerResponse,
     BusinessSourceCreateRequest,
     BusinessSourceResponse,
+    DataSourcePreviewRequest,
+    DataSourcePreviewResponse,
+    DataSourceImportRequest,
     PaginatedArchiveBatchResponse,
     PaginatedArchiveResponse,
 )
@@ -730,3 +734,246 @@ async def get_datasource(
     if not source:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="业务来源不存在")
     return BusinessSourceResponse.model_validate(source)
+
+
+# ============================================================================
+# 外部数据源预览与导入路由
+# ============================================================================
+
+def _get_data_source_config(session: Session, data_source_id: int) -> dict:
+    """获取数据源配置"""
+    # 首先从 archive-api 的 bdc_data_source 表查询
+    from sqlmodel import select
+    from app.systems.data_governance.archive.models import DataSource as ArchiveDataSource
+
+    statement = select(ArchiveDataSource).where(ArchiveDataSource.id == data_source_id)
+    ds = session.exec(statement).first()
+    if ds:
+        return ds.model_dump()
+
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail=f"数据源 {data_source_id} 不存在"
+    )
+
+
+@router.post("/batches/preview", response_model=DataSourcePreviewResponse)
+async def preview_external_datasource(
+    session: SessionDep,
+    request: DataSourcePreviewRequest,
+) -> DataSourcePreviewResponse:
+    """
+    预览外部数据源查询结果
+
+    - 解析 SQL 中的别名映射
+    - 自动注入 division_id 过滤条件
+    - 执行预览查询（限制10条）和计数查询
+    """
+    # 获取数据源配置
+    try:
+        ds_config = _get_data_source_config(session, request.data_source_id)
+    except HTTPException:
+        return DataSourcePreviewResponse(
+            success=False,
+            message="数据源不存在",
+            sample_data=[],
+            total_count=0,
+            alias_mapping={},
+            missing_required=["business_id", "datasource", "division_id", "business_type"],
+        )
+
+    # 解析 SQL 别名
+    aliases = external_db_manager.parse_sql_aliases(request.sql_content)
+    missing_required = external_db_manager.validate_required_aliases(aliases)
+
+    if missing_required:
+        return DataSourcePreviewResponse(
+            success=False,
+            message=f"缺少必需别名: {', '.join(missing_required)}",
+            sample_data=[],
+            total_count=0,
+            alias_mapping=aliases,
+            missing_required=missing_required,
+        )
+
+    # 注入 division_id 过滤
+    modified_sql = external_db_manager.inject_division_filter(
+        request.sql_content,
+        request.division_id,
+        "division_id"
+    )
+
+    # 构建预览 SQL（带 LIMIT）
+    preview_sql = f"SELECT * FROM ({modified_sql}) AS t LIMIT 10"
+
+    # 构建计数 SQL
+    count_sql = f"SELECT COUNT(*) AS total FROM ({modified_sql}) AS t"
+
+    try:
+        # 获取数据库引擎
+        engine = external_db_manager.get_engine(ds_config)
+        params = {"current_division_id": request.division_id}
+
+        # 执行预览查询
+        sample_data = external_db_manager.execute_query(engine, preview_sql, params)
+
+        # 执行计数查询
+        count_result = external_db_manager.execute_query(engine, count_sql, params)
+        total_count = count_result[0].get("total", 0) if count_result else 0
+
+        return DataSourcePreviewResponse(
+            success=True,
+            message="预览成功",
+            sample_data=sample_data,
+            total_count=total_count,
+            alias_mapping=aliases,
+            missing_required=[],
+        )
+    except Exception as e:
+        return DataSourcePreviewResponse(
+            success=False,
+            message=f"查询失败: {str(e)}",
+            sample_data=[],
+            total_count=0,
+            alias_mapping=aliases,
+            missing_required=missing_required,
+        )
+
+
+@router.post("/batches/{batch_id}/import", response_model=BatchImportResponse)
+async def import_from_external_datasource(
+    session: SessionDep,
+    batch_id: int,
+    request: DataSourceImportRequest,
+) -> BatchImportResponse:
+    """
+    从外部数据源导入业务数据到 bdc_business_source 表
+
+    - 验证 SQL 别名（必需: business_id, datasource, division_id, business_type）
+    - 自动注入 division_id 过滤
+    - 执行完整查询并插入 bdc_business_source 表
+    - 系统自动填充: batch_id, is_archive_gen=false, source_data, created_at/updated_at
+    """
+    # 获取批次信息
+    batch = archive_crud.get_archive_batch(session=session, batch_id=batch_id)
+    if not batch:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="批次不存在")
+
+    # 获取数据源配置
+    try:
+        ds_config = _get_data_source_config(session, request.data_source_id)
+    except HTTPException:
+        return BatchImportResponse(
+            success=False,
+            message="数据源不存在",
+            imported_count=0,
+            failed_count=0,
+            failed_business_ids=[],
+        )
+
+    # 解析 SQL 别名
+    aliases = external_db_manager.parse_sql_aliases(request.sql_content)
+    missing_required = external_db_manager.validate_required_aliases(aliases)
+
+    if missing_required:
+        return BatchImportResponse(
+            success=False,
+            message=f"缺少必需别名: {', '.join(missing_required)}",
+            imported_count=0,
+            failed_count=0,
+            failed_business_ids=[],
+        )
+
+    # 注入 division_id 过滤
+    modified_sql = external_db_manager.inject_division_filter(
+        request.sql_content,
+        request.division_id,
+        "division_id"
+    )
+
+    try:
+        # 获取数据库引擎
+        engine = external_db_manager.get_engine(ds_config)
+        params = {"current_division_id": request.division_id}
+
+        # 执行完整查询
+        rows = external_db_manager.execute_query(engine, modified_sql, params)
+
+        imported_count = 0
+        failed_count = 0
+        failed_business_ids = []
+
+        # 字段别名到 BusinessSource 字段的映射
+        # 必需: business_id, datasource, division_id, business_type
+        # 可选: dyid, maintype_id, maintype_name, subtype_id, subtype_name
+        field_mapping = {
+            "business_id": "business_id",
+            "datasource": "datasource",
+            "division_id": "division_id",
+            "business_type": "business_type",
+            "dyid": "dyid",
+            "maintype_id": "maintype_id",
+            "maintype_name": "maintype_name",
+            "subtype_id": "subtype_id",
+            "subtype_name": "subtype_name",
+        }
+
+        for row in rows:
+            try:
+                # 构建业务来源记录
+                source_data = dict(row)  # 保留原始数据
+                source_in = {
+                    "batch_id": batch_id,
+                    "source_data": source_data,
+                    "division_id": request.division_id,
+                }
+
+                # 映射字段
+                for alias_key, target_field in field_mapping.items():
+                    alias_lower = alias_key.lower()
+                    if alias_lower in row:
+                        source_in[target_field] = row[alias_lower]
+                    elif alias_key in ["business_id", "datasource", "division_id", "business_type"]:
+                        # 必需字段如果没有值，抛出错误
+                        raise ValueError(f"必需字段 {alias_key} 值为空")
+
+                # 设置默认值
+                if "is_archive_gen" not in source_in:
+                    source_in["is_archive_gen"] = False
+
+                # 创建业务来源记录
+                archive_crud.create_business_source(session=session, source_in=source_in)
+                imported_count += 1
+
+            except Exception as row_err:
+                failed_count += 1
+                biz_id = row.get("business_id", "unknown")
+                failed_business_ids.append(str(biz_id))
+
+        # 更新批次总数
+        archive_crud.update_archive_batch(
+            session=session,
+            batch=batch,
+            batch_in={"total_count": imported_count}
+        )
+
+        message = f"导入完成，成功 {imported_count} 条"
+        if failed_count > 0:
+            message += f"，失败 {failed_count} 条"
+
+        return BatchImportResponse(
+            success=failed_count == 0,
+            message=message,
+            imported_count=imported_count,
+            failed_count=failed_count,
+            failed_business_ids=failed_business_ids,
+        )
+
+    except Exception as e:
+        return BatchImportResponse(
+            success=False,
+            message=f"导入失败: {str(e)}",
+            imported_count=0,
+            failed_count=0,
+            failed_business_ids=[],
+        )

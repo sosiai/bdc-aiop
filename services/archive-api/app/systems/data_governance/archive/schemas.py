@@ -290,3 +290,33 @@ class BatchPreprocessResponse(BaseModel):
     processed_count: int = 0
     failed_count: int = 0
     failed_archive_ids: list[int] = Field(default_factory=list)
+
+
+# ============================================================================
+# 外部数据源导入 Schema
+# ============================================================================
+
+class DataSourcePreviewRequest(BaseModel):
+    """数据源预览请求"""
+    data_source_id: int = Field(description="数据源ID")
+    sql_content: str = Field(description="SQL查询语句（使用别名映射）")
+    division_id: int = Field(description="所属区县ID")
+    query_conditions: Optional[dict[str, Any]] = Field(default=None, description="额外查询条件")
+
+
+class DataSourcePreviewResponse(BaseModel):
+    """数据源预览响应"""
+    success: bool
+    message: str
+    sample_data: list[dict[str, Any]] = Field(default_factory=list, description="样本数据（最多10条）")
+    total_count: int = Field(default=0, description="预估总数")
+    alias_mapping: dict[str, str] = Field(default_factory=dict, description="别名映射")
+    missing_required: list[str] = Field(default_factory=list, description="缺失的必需别名")
+
+
+class DataSourceImportRequest(BaseModel):
+    """数据源导入请求"""
+    data_source_id: int = Field(description="数据源ID")
+    sql_content: str = Field(description="SQL查询语句（使用别名映射）")
+    division_id: int = Field(description="所属区县ID")
+    query_conditions: Optional[dict[str, Any]] = Field(default=None, description="额外查询条件")

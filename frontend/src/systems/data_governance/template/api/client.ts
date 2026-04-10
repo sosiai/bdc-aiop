@@ -85,8 +85,9 @@ export const archiveApi = {
   async createBatch(params: {
     batch_name: string
     division_id: number
-    source_type: string
+    source_type?: string
     data_source_id?: number
+    sql_content?: string
     data_source_sql_id?: number
     archive_type?: string
     query_conditions?: Record<string, unknown>
@@ -98,6 +99,21 @@ export const archiveApi = {
       return response.data.data
     }
     return response.data as unknown as ArchiveBatchResponse
+  },
+
+  /** 预览批次数据 */
+  async previewBatch(params: {
+    data_source_id: number
+    sql_content: string
+    division_id: number
+    query_conditions?: Record<string, unknown>
+  }): Promise<{ success: boolean; data?: { rows: Record<string, unknown>[]; total_count: number }; message?: string }> {
+    const response = await archiveApiClient.post<{
+      success: boolean
+      data?: { rows: Record<string, unknown>[]; total_count: number }
+      message?: string
+    }>(`${ARCHIVE_API_BASE}/batches/preview`, params)
+    return response.data
   },
 
   // ===== 档案 =====

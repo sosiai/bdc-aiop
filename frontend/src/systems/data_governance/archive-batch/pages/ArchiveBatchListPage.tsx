@@ -27,6 +27,7 @@ import {
   FormMessage,
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import {
   Select,
   SelectContent,
@@ -47,15 +48,60 @@ import type {
   ArchiveBatchResponse,
   ArchiveResponse,
 } from "@/systems/data_governance/template/api/types"
+import {
+  type DataSourceResponse,
+  systemApi,
+} from "@/systems/data_governance/template/api/system-client"
 import { useSystemData } from "@/systems/data_governance/template/hooks/useSystemData"
+
+const EXAMPLE_SQL = `SELECT
+    bh_id as business_id,
+    '1100' as datasource,
+    div_id as division_id,
+    biz_type as business_type,
+    dyid
+FROM some_table
+WHERE division_id = {{division_id}}`
+
+const DB_TYPE_OPTIONS = [
+  { value: "oracle", label: "Oracle" },
+  { value: "sqlserver", label: "SQL Server" },
+  { value: "postgresql", label: "PostgreSQL" },
+  { value: "mysql", label: "MySQL" },
+]
+
+interface DataSourceFormData {
+  name: string
+  db_type: string
+  host: string
+  port: string
+  database_name: string
+  username: string
+  password_enc: string
+  schema_name: string
+  connection_url: string
+  is_public: boolean
+}
+
+const initialDataSourceForm: DataSourceFormData = {
+  name: "",
+  db_type: "postgresql",
+  host: "localhost",
+  port: "",
+  database_name: "",
+  username: "",
+  password_enc: "",
+  schema_name: "",
+  connection_url: "",
+  is_public: true,
+}
 
 interface CreateBatchFormValues {
   batch_name: string
   division_id: number
-  source_type: string
   archive_type: string
   data_source_id?: number
-  data_source_sql_id?: number
+  sql_content?: string
   query_conditions?: string
 }
 
@@ -99,6 +145,20 @@ export function ArchiveBatchListPage() {
   // 新建批次对话框状态
   const [showCreateDialog, setShowCreateDialog] = useState(false)
   const [creating, setCreating] = useState(false)
+
+  // 数据源列表
+  const [dataSources, setDataSources] = useState<DataSourceResponse[]>([])
+  const [loadingDataSources, setLoadingDataSources] = useState(false)
+
+  // 预览状态
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const [previewing, setPreviewing] = useState(false)
+  const [previewData, setPreviewData] = useState<{ rows: Record<string, unknown>[]; total_count: number } | null>(null)
+
+  // 新建数据源对话框
+  const [showDataSourceDialog, setShowDataSourceDialog] = useState(false)
+  const [dataSourceForm, setDataSourceForm] = useState<DataSourceFormData>(initialDataSourceForm)
+  const [savingDataSource, setSavingDataSource] = useState(false)
 
   // 批次详情对话框状态
   const [showDetailDialog, setShowDetailDialog] = useState(false)
@@ -212,6 +272,128 @@ export function ArchiveBatchListPage() {
   // 档案类型（从 API 获取）
   const { archiveTypes } = useSystemData()
 
+  // 加载数据源列表
+  const loadDataSources = useCallback(async () => {
+    setLoadingDataSources(true)
+    try {
+      const data = await systemApi.listDataSources({ is_active: true })
+      setDataSources(data)
+    } catch (error) {
+      console.error("加载数据源失败:", error)
+    } finally {
+      setLoadingDataSources(false)
+    }
+  }, [])
+
+  // 打开新建批次对话框时加载数据源
+  const openCreateDialog = () => {
+    loadDataSources()
+    setShowCreateDialog(true)
+  }
+
+  // 获取默认端口
+  const getDefaultPort = (dbType: string): string => {
+    switch (dbType) {
+      case "oracle":
+        return "1521"
+      case "sqlserver":
+        return "1433"
+      case "postgresql":
+        return "5432"
+      case "mysql":
+        return "3306"
+      default:
+        return ""
+    }
+  }
+
+  // 打开新建数据源对话框
+  const openDataSourceDialog = () => {
+    setDataSourceForm({
+      ...initialDataSourceForm,
+      port: getDefaultPort(initialDataSourceForm.db_type),
+    })
+    setShowDataSourceDialog(true)
+  }
+
+  // 保存数据源
+  const handleSaveDataSource = async () => {
+    if (!dataSourceForm.name.trim()) {
+      toast.error("请输入数据源名称")
+      return
+    }
+    if (!dataSourceForm.host.trim()) {
+      toast.error("请输入主机地址")
+      return
+    }
+    if (!dataSourceForm.port.trim()) {
+      toast.error("请输入端口")
+      return
+    }
+    if (!dataSourceForm.database_name.trim()) {
+      toast.error("请输入数据库名")
+      return
+    }
+
+    setSavingDataSource(true)
+    try {
+      const payload = {
+        name: dataSourceForm.name.trim(),
+        db_type: dataSourceForm.db_type,
+        host: dataSourceForm.host.trim(),
+        port: parseInt(dataSourceForm.port, 10),
+        database_name: dataSourceForm.database_name.trim(),
+        username: dataSourceForm.username.trim(),
+        password_enc: dataSourceForm.password_enc || undefined,
+        schema_name: dataSourceForm.schema_name.trim() || null,
+        connection_url: dataSourceForm.connection_url.trim() || null,
+        is_public: dataSourceForm.is_public,
+      }
+      await systemApi.createDataSource(payload)
+      toast.success("数据源创建成功")
+      setShowDataSourceDialog(false)
+      loadDataSources()
+    } catch (error) {
+      console.error("保存数据源失败:", error)
+      toast.error("保存数据源失败")
+    } finally {
+      setSavingDataSource(false)
+    }
+  }
+
+  // 预览数据
+  const handlePreview = async (values: CreateBatchFormValues) => {
+    if (!values.data_source_id) {
+      toast.error("请先选择数据源")
+      return
+    }
+    if (!values.sql_content?.trim()) {
+      toast.error("请输入SQL语句")
+      return
+    }
+
+    setPreviewing(true)
+    setPreviewData(null)
+    setPreviewOpen(true)
+    try {
+      const queryConditions = values.query_conditions
+        ? JSON.parse(values.query_conditions)
+        : undefined
+      const response = await archiveApi.previewBatch({
+        data_source_id: values.data_source_id,
+        sql_content: values.sql_content,
+        division_id: values.division_id,
+        query_conditions: queryConditions,
+      })
+      setPreviewData(response.data ?? null)
+    } catch (error) {
+      console.error("预览失败:", error)
+      toast.error("预览失败")
+    } finally {
+      setPreviewing(false)
+    }
+  }
+
   // 筛选条件
   const [statusFilter, setStatusFilter] = useState<string>("")
   const [archiveTypeFilter, setArchiveTypeFilter] = useState<string>("")
@@ -221,8 +403,9 @@ export function ArchiveBatchListPage() {
     defaultValues: {
       batch_name: "",
       division_id: 1, // 默认区县
-      source_type: "1100",
       archive_type: "",
+      data_source_id: undefined,
+      sql_content: "",
       query_conditions: "",
     },
   })
@@ -237,10 +420,9 @@ export function ArchiveBatchListPage() {
       await archiveApi.createBatch({
         batch_name: values.batch_name,
         division_id: values.division_id,
-        source_type: values.source_type,
         archive_type: values.archive_type || undefined,
         data_source_id: values.data_source_id,
-        data_source_sql_id: values.data_source_sql_id,
+        sql_content: values.sql_content,
         query_conditions: queryConditions,
       })
       toast.success("批次创建成功")
@@ -299,7 +481,7 @@ export function ArchiveBatchListPage() {
       <Button
         variant="default"
         size="sm"
-        onClick={() => setShowCreateDialog(true)}
+        onClick={openCreateDialog}
       >
         <Plus className="mr-1 h-4 w-4" />
         新建批次
@@ -509,7 +691,7 @@ export function ArchiveBatchListPage() {
 
       {/* 新建批次对话框 */}
       <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
-        <DialogContent className="sm:max-w-[500px]">
+        <DialogContent className="sm:max-w-[700px] max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>新建档案批次</DialogTitle>
           </DialogHeader>
@@ -533,27 +715,77 @@ export function ArchiveBatchListPage() {
                 )}
               />
 
+              {/* 数据源下拉 */}
               <FormField
                 control={form.control}
-                name="source_type"
+                name="data_source_id"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>数据来源</FormLabel>
-                    <FormControl>
+                    <FormLabel>数据源</FormLabel>
+                    <div className="flex gap-2">
                       <Select
-                        value={field.value}
-                        onValueChange={field.onChange}
+                        value={field.value ? String(field.value) : ""}
+                        onValueChange={(v) => field.onChange(Number(v))}
                       >
-                        <SelectTrigger>
-                          <SelectValue placeholder="请选择数据来源" />
+                        <SelectTrigger className="flex-1">
+                          <SelectValue placeholder="请选择数据源" />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="1100">1100 - 政务数据</SelectItem>
-                          <SelectItem value="2020">2020 - 档案系统</SelectItem>
-                          <SelectItem value="1910">1910 - 历史数据</SelectItem>
+                          {loadingDataSources ? (
+                            <SelectItem value="loading" disabled>
+                              加载中...
+                            </SelectItem>
+                          ) : dataSources.length === 0 ? (
+                            <SelectItem value="empty" disabled>
+                              暂无数据源
+                            </SelectItem>
+                          ) : (
+                            dataSources.map((ds) => (
+                              <SelectItem key={ds.id} value={String(ds.id)}>
+                                {ds.name} ({ds.host})
+                              </SelectItem>
+                            ))
+                          )}
                         </SelectContent>
                       </Select>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={openDataSourceDialog}
+                      >
+                        <Plus className="h-4 w-4 mr-1" />
+                        新建
+                      </Button>
+                    </div>
+                    {dataSources.length === 0 && (
+                      <p className="text-xs text-muted-foreground mt-1">
+                        暂无可用数据源，请点击"新建"创建数据源
+                      </p>
+                    )}
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              {/* SQL编辑器 */}
+              <FormField
+                control={form.control}
+                name="sql_content"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>SQL查询</FormLabel>
+                    <FormControl>
+                      <textarea
+                        {...field}
+                        placeholder={`请输入SQL查询语句\n\n示例:\n${EXAMPLE_SQL}`}
+                        className="w-full min-h-[150px] px-3 py-2 text-xs font-mono border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-ring resize-y"
+                        value={field.value || ""}
+                      />
                     </FormControl>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      支持 &#123;&#123;division_id&#125;&#125; 作为区县变量占位符
+                    </p>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -612,12 +844,268 @@ export function ArchiveBatchListPage() {
                 >
                   取消
                 </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={form.handleSubmit(handlePreview)}
+                  disabled={previewing}
+                >
+                  {previewing ? "预览中..." : "预览"}
+                </Button>
                 <Button type="submit" disabled={creating}>
                   {creating ? "创建中..." : "创建"}
                 </Button>
               </DialogFooter>
             </form>
           </Form>
+        </DialogContent>
+      </Dialog>
+
+      {/* 预览对话框 */}
+      <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
+        <DialogContent className="sm:max-w-[700px] max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>预览数据</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            {previewing ? (
+              <div className="flex items-center justify-center py-8">
+                <div className="text-muted-foreground">预览加载中...</div>
+              </div>
+            ) : previewData ? (
+              <>
+                <div className="text-sm text-muted-foreground">
+                  共找到 <span className="font-medium">{previewData.total_count}</span> 条数据
+                </div>
+                <div className="border rounded-md overflow-auto max-h-[400px]">
+                  <Table>
+                    <TableHeader>
+                      <TableRow className="bg-muted/50">
+                        {previewData.rows.length > 0 &&
+                          Object.keys(previewData.rows[0]).map((key) => (
+                            <TableHead key={key} className="text-xs font-bold">
+                              {key}
+                            </TableHead>
+                          ))}
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {previewData.rows.map((row, idx) => (
+                        <TableRow key={idx}>
+                          {Object.values(row).map((val, vidx) => (
+                            <TableCell key={vidx} className="text-xs">
+                              {String(val ?? "-")}
+                            </TableCell>
+                          ))}
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </>
+            ) : (
+              <div className="text-center py-8 text-muted-foreground">
+                暂无预览数据
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPreviewOpen(false)}>
+              关闭
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 新建数据源对话框 */}
+      <Dialog open={showDataSourceDialog} onOpenChange={setShowDataSourceDialog}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader>
+            <DialogTitle>新建数据源</DialogTitle>
+          </DialogHeader>
+          <div className="grid gap-4 py-4 max-h-[60vh] overflow-y-auto">
+            {/* 数据源名称 */}
+            <div className="grid grid-cols-4 items-center gap-2">
+              <Label htmlFor="ds_name" className="text-right text-xs">
+                名称 <span className="text-red-500">*</span>
+              </Label>
+              <Input
+                id="ds_name"
+                value={dataSourceForm.name}
+                onChange={(e) =>
+                  setDataSourceForm({ ...dataSourceForm, name: e.target.value })
+                }
+                placeholder="如: 海淀区Oracle数据源"
+                className="col-span-3 text-xs h-8"
+              />
+            </div>
+
+            {/* 数据库类型 */}
+            <div className="grid grid-cols-4 items-center gap-2">
+              <Label htmlFor="ds_type" className="text-right text-xs">
+                数据库类型
+              </Label>
+              <Select
+                value={dataSourceForm.db_type}
+                onValueChange={(v) => {
+                  setDataSourceForm({
+                    ...dataSourceForm,
+                    db_type: v,
+                    port: getDefaultPort(v),
+                  })
+                }}
+              >
+                <SelectTrigger className="col-span-3 text-xs h-8">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {DB_TYPE_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* 主机地址 */}
+            <div className="grid grid-cols-4 items-center gap-2">
+              <Label htmlFor="ds_host" className="text-right text-xs">
+                主机地址 <span className="text-red-500">*</span>
+              </Label>
+              <Input
+                id="ds_host"
+                value={dataSourceForm.host}
+                onChange={(e) =>
+                  setDataSourceForm({ ...dataSourceForm, host: e.target.value })
+                }
+                placeholder="如: 192.168.1.100"
+                className="col-span-3 text-xs h-8"
+              />
+            </div>
+
+            {/* 端口 */}
+            <div className="grid grid-cols-4 items-center gap-2">
+              <Label htmlFor="ds_port" className="text-right text-xs">
+                端口 <span className="text-red-500">*</span>
+              </Label>
+              <Input
+                id="ds_port"
+                value={dataSourceForm.port}
+                onChange={(e) =>
+                  setDataSourceForm({ ...dataSourceForm, port: e.target.value })
+                }
+                placeholder="如: 5432"
+                className="col-span-3 text-xs h-8"
+              />
+            </div>
+
+            {/* 数据库名 */}
+            <div className="grid grid-cols-4 items-center gap-2">
+              <Label htmlFor="ds_db" className="text-right text-xs">
+                数据库名 <span className="text-red-500">*</span>
+              </Label>
+              <Input
+                id="ds_db"
+                value={dataSourceForm.database_name}
+                onChange={(e) =>
+                  setDataSourceForm({ ...dataSourceForm, database_name: e.target.value })
+                }
+                placeholder="如: bdc_archive"
+                className="col-span-3 text-xs h-8"
+              />
+            </div>
+
+            {/* Schema */}
+            <div className="grid grid-cols-4 items-center gap-2">
+              <Label htmlFor="ds_schema" className="text-right text-xs">
+                Schema
+              </Label>
+              <Input
+                id="ds_schema"
+                value={dataSourceForm.schema_name}
+                onChange={(e) =>
+                  setDataSourceForm({ ...dataSourceForm, schema_name: e.target.value })
+                }
+                placeholder="如: public"
+                className="col-span-3 text-xs h-8"
+              />
+            </div>
+
+            {/* 用户名 */}
+            <div className="grid grid-cols-4 items-center gap-2">
+              <Label htmlFor="ds_user" className="text-right text-xs">
+                用户名
+              </Label>
+              <Input
+                id="ds_user"
+                value={dataSourceForm.username}
+                onChange={(e) =>
+                  setDataSourceForm({ ...dataSourceForm, username: e.target.value })
+                }
+                placeholder="数据库用户名"
+                className="col-span-3 text-xs h-8"
+              />
+            </div>
+
+            {/* 密码 */}
+            <div className="grid grid-cols-4 items-center gap-2">
+              <Label htmlFor="ds_pass" className="text-right text-xs">
+                密码
+              </Label>
+              <Input
+                id="ds_pass"
+                type="password"
+                value={dataSourceForm.password_enc}
+                onChange={(e) =>
+                  setDataSourceForm({ ...dataSourceForm, password_enc: e.target.value })
+                }
+                placeholder="数据库密码"
+                className="col-span-3 text-xs h-8"
+              />
+            </div>
+
+            {/* 是否公开 */}
+            <div className="grid grid-cols-4 items-center gap-2">
+              <Label className="text-right text-xs">公开</Label>
+              <div className="col-span-3 flex items-center gap-2">
+                <Select
+                  value={dataSourceForm.is_public ? "true" : "false"}
+                  onValueChange={(v) =>
+                    setDataSourceForm({ ...dataSourceForm, is_public: v === "true" })
+                  }
+                >
+                  <SelectTrigger className="text-xs h-8 w-[120px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="true">是（全局共享）</SelectItem>
+                    <SelectItem value="false">否（私有）</SelectItem>
+                  </SelectContent>
+                </Select>
+                <span className="text-xs text-muted-foreground">
+                  公开后所有区县可用
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setShowDataSourceDialog(false)}
+              className="text-xs h-8"
+            >
+              取消
+            </Button>
+            <Button
+              onClick={handleSaveDataSource}
+              disabled={savingDataSource}
+              className="text-xs h-8"
+            >
+              {savingDataSource ? "保存中..." : "保存"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
