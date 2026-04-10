@@ -19,6 +19,7 @@ import { Route as LayoutSettingsRouteImport } from './routes/_layout/settings'
 import { Route as LayoutItemsRouteImport } from './routes/_layout/items'
 import { Route as LayoutAdminRouteImport } from './routes/_layout/admin'
 import { Route as LayoutAdminIndexRouteImport } from './routes/_layout/admin/index'
+import { Route as LayoutDataGovernanceVerificationRouteImport } from './routes/_layout/data-governance/verification'
 import { Route as LayoutDataGovernanceTemplateValidationRouteImport } from './routes/_layout/data-governance/template-validation'
 import { Route as LayoutDataGovernanceTemplateRouteImport } from './routes/_layout/data-governance/template'
 import { Route as LayoutDataGovernanceStatisticsRouteImport } from './routes/_layout/data-governance/statistics'
@@ -99,6 +100,12 @@ const LayoutAdminIndexRoute = LayoutAdminIndexRouteImport.update({
   path: '/',
   getParentRoute: () => LayoutAdminRoute,
 } as any)
+const LayoutDataGovernanceVerificationRoute =
+  LayoutDataGovernanceVerificationRouteImport.update({
+    id: '/data-governance/verification',
+    path: '/data-governance/verification',
+    getParentRoute: () => LayoutRoute,
+  } as any)
 const LayoutDataGovernanceTemplateValidationRoute =
   LayoutDataGovernanceTemplateValidationRouteImport.update({
     id: '/data-governance/template-validation',
@@ -300,6 +307,7 @@ export interface FileRoutesByFullPath {
   '/data-governance/statistics': typeof LayoutDataGovernanceStatisticsRouteWithChildren
   '/data-governance/template': typeof LayoutDataGovernanceTemplateRouteWithChildren
   '/data-governance/template-validation': typeof LayoutDataGovernanceTemplateValidationRoute
+  '/data-governance/verification': typeof LayoutDataGovernanceVerificationRoute
   '/admin/': typeof LayoutAdminIndexRoute
   '/data-governance/ocr/tasks': typeof LayoutDataGovernanceOcrTasksRouteWithChildren
   '/data-governance/template/new': typeof LayoutDataGovernanceTemplateNewRoute
@@ -337,6 +345,7 @@ export interface FileRoutesByTo {
   '/data-governance/interface-config': typeof LayoutDataGovernanceInterfaceConfigRoute
   '/data-governance/ocr': typeof LayoutDataGovernanceOcrRouteWithChildren
   '/data-governance/template-validation': typeof LayoutDataGovernanceTemplateValidationRoute
+  '/data-governance/verification': typeof LayoutDataGovernanceVerificationRoute
   '/admin': typeof LayoutAdminIndexRoute
   '/data-governance/template/new': typeof LayoutDataGovernanceTemplateNewRoute
   '/data-governance/user/group': typeof LayoutDataGovernanceUserGroupRoute
@@ -379,6 +388,7 @@ export interface FileRoutesById {
   '/_layout/data-governance/statistics': typeof LayoutDataGovernanceStatisticsRouteWithChildren
   '/_layout/data-governance/template': typeof LayoutDataGovernanceTemplateRouteWithChildren
   '/_layout/data-governance/template-validation': typeof LayoutDataGovernanceTemplateValidationRoute
+  '/_layout/data-governance/verification': typeof LayoutDataGovernanceVerificationRoute
   '/_layout/admin/': typeof LayoutAdminIndexRoute
   '/_layout/data-governance/ocr/tasks': typeof LayoutDataGovernanceOcrTasksRouteWithChildren
   '/_layout/data-governance/template/new': typeof LayoutDataGovernanceTemplateNewRoute
@@ -422,6 +432,7 @@ export interface FileRouteTypes {
     | '/data-governance/statistics'
     | '/data-governance/template'
     | '/data-governance/template-validation'
+    | '/data-governance/verification'
     | '/admin/'
     | '/data-governance/ocr/tasks'
     | '/data-governance/template/new'
@@ -459,6 +470,7 @@ export interface FileRouteTypes {
     | '/data-governance/interface-config'
     | '/data-governance/ocr'
     | '/data-governance/template-validation'
+    | '/data-governance/verification'
     | '/admin'
     | '/data-governance/template/new'
     | '/data-governance/user/group'
@@ -500,6 +512,7 @@ export interface FileRouteTypes {
     | '/_layout/data-governance/statistics'
     | '/_layout/data-governance/template'
     | '/_layout/data-governance/template-validation'
+    | '/_layout/data-governance/verification'
     | '/_layout/admin/'
     | '/_layout/data-governance/ocr/tasks'
     | '/_layout/data-governance/template/new'
@@ -594,6 +607,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin/'
       preLoaderRoute: typeof LayoutAdminIndexRouteImport
       parentRoute: typeof LayoutAdminRoute
+    }
+    '/_layout/data-governance/verification': {
+      id: '/_layout/data-governance/verification'
+      path: '/data-governance/verification'
+      fullPath: '/data-governance/verification'
+      preLoaderRoute: typeof LayoutDataGovernanceVerificationRouteImport
+      parentRoute: typeof LayoutRoute
     }
     '/_layout/data-governance/template-validation': {
       id: '/_layout/data-governance/template-validation'
@@ -934,6 +954,7 @@ interface LayoutRouteChildren {
   LayoutDataGovernanceStatisticsRoute: typeof LayoutDataGovernanceStatisticsRouteWithChildren
   LayoutDataGovernanceTemplateRoute: typeof LayoutDataGovernanceTemplateRouteWithChildren
   LayoutDataGovernanceTemplateValidationRoute: typeof LayoutDataGovernanceTemplateValidationRoute
+  LayoutDataGovernanceVerificationRoute: typeof LayoutDataGovernanceVerificationRoute
   LayoutDataGovernanceUserGroupRoute: typeof LayoutDataGovernanceUserGroupRoute
   LayoutDataGovernanceArchiveIndexRoute: typeof LayoutDataGovernanceArchiveIndexRoute
   LayoutDataGovernanceAuditIndexRoute: typeof LayoutDataGovernanceAuditIndexRoute
@@ -962,6 +983,7 @@ const LayoutRouteChildren: LayoutRouteChildren = {
     LayoutDataGovernanceTemplateRouteWithChildren,
   LayoutDataGovernanceTemplateValidationRoute:
     LayoutDataGovernanceTemplateValidationRoute,
+  LayoutDataGovernanceVerificationRoute: LayoutDataGovernanceVerificationRoute,
   LayoutDataGovernanceUserGroupRoute: LayoutDataGovernanceUserGroupRoute,
   LayoutDataGovernanceArchiveIndexRoute: LayoutDataGovernanceArchiveIndexRoute,
   LayoutDataGovernanceAuditIndexRoute: LayoutDataGovernanceAuditIndexRoute,
