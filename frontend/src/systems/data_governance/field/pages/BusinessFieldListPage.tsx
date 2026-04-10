@@ -48,6 +48,21 @@ const FIELD_TYPE_OPTIONS = [
   { value: "boolean", label: "布尔" },
 ]
 
+/** 验证规则预设 */
+const VALIDATION_PRESETS = [
+  { value: "", label: "不使用验证" },
+  { value: "date", label: "日期格式", pattern: "^\\d{4}-\\d{2}-\\d{2}$", example: "2024-01-10" },
+  { value: "datetime", label: "日期时间格式", pattern: "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$", example: "2024-01-10 10:30:00" },
+  { value: "phone", label: "手机号", pattern: "^1[3-9]\\d{9}$", example: "13812345678" },
+  { value: "tel", label: "固定电话", pattern: "^\\d{3,4}-\\d{7,8}$", example: "010-12345678" },
+  { value: "email", label: "邮箱", pattern: "^\\w+([.-]?\\w+)*@\\w+([.-]?\\w+)*(\\.\\w{2,})+$", example: "user@example.com" },
+  { value: "id_card", label: "身份证", pattern: "^\\d{17}[\\dXx]$", example: "11010119900101123X" },
+  { value: "bank_card", label: "银行卡号", pattern: "^\\d{16,19}$", example: "6222021234567890123" },
+  { value: "price", label: "价格/金额", pattern: "^\\d+(\\.\\d{1,2})?$", example: "123.45" },
+  { value: "area", label: "面积", pattern: "^\\d+(\\.\\d{1,2})?$", example: "89.5" },
+  { value: "custom", label: "自定义正则" },
+]
+
 /** 字段类型徽章映射 */
 const FIELD_TYPE_CONFIG: Record<string, { label: string; className: string }> =
   {
@@ -614,20 +629,54 @@ export function BusinessFieldListPage() {
               />
             </div>
 
-            {/* 验证规则 */}
-            <div className="grid grid-cols-4 items-center gap-2">
-              <Label htmlFor="validation_rule" className="text-right text-xs">
+            {/* 验证规则 - 预设+自定义 */}
+            <div className="grid grid-cols-4 items-start gap-2">
+              <Label className="text-right text-xs pt-2">
                 验证规则
               </Label>
-              <Input
-                id="validation_rule"
-                value={formData.validation_rule}
-                onChange={(e) =>
-                  setFormData({ ...formData, validation_rule: e.target.value })
-                }
-                placeholder="正则表达式"
-                className="col-span-3 text-xs h-8"
-              />
+              <div className="col-span-3 space-y-2">
+                {/* 预设规则下拉 */}
+                <Select
+                  value={VALIDATION_PRESETS.find(p => p.pattern === formData.validation_rule)?.value ||
+                         (formData.validation_rule && !VALIDATION_PRESETS.some(p => p.pattern === formData.validation_rule) ? "custom" : "")}
+                  onValueChange={(v) => {
+                    if (v === "custom") {
+                      // 保持当前值，用户可以编辑
+                    } else if (v === "") {
+                      setFormData({ ...formData, validation_rule: "" })
+                    } else {
+                      const preset = VALIDATION_PRESETS.find(p => p.value === v)
+                      setFormData({ ...formData, validation_rule: preset?.pattern || "" })
+                    }
+                  }}
+                >
+                  <SelectTrigger className="text-xs h-8">
+                    <SelectValue placeholder="选择预设或自定义" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {VALIDATION_PRESETS.map((preset) => (
+                      <SelectItem key={preset.value} value={preset.value}>
+                        {preset.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {/* 自定义正则输入 */}
+                <Input
+                  id="validation_rule"
+                  value={formData.validation_rule}
+                  onChange={(e) =>
+                    setFormData({ ...formData, validation_rule: e.target.value })
+                  }
+                  placeholder="自定义正则表达式"
+                  className="text-xs h-8"
+                />
+                {formData.validation_rule && (
+                  <p className="text-xs text-muted-foreground">
+                    示例：{VALIDATION_PRESETS.find(p => p.pattern === formData.validation_rule)?.example || "无"}
+                  </p>
+                )}
+              </div>
             </div>
 
             {/* 排序号 */}

@@ -1,21 +1,23 @@
 /**
  * JSON Key 生成工具
- * 用于将中文字段名稳定转换为 ASCII key，避免前端引入重量级拼音词库。
+ * 用于将中文字段名稳定转换为 ASCII key
  *
  * @module systems/data_governance/template/utils/pinyin
  */
 
+import { pinyin } from "pinyin"
+
 /**
  * 将字段名转换为稳定的 ASCII key。
- * 英文/数字会保留，中文字符会编码为 unicode 片段。
+ * 英文/数字会保留，中文会转换为真实拼音。
  *
  * @param chinese - 中文字符串
  * @returns 可安全作为 JSON key 的字符串
  *
  * @example
  * ```ts
- * toPinyin("登记时间") // "u767bu8bb0u65f6u95f4"
- * toPinyin("交易价格") // "u4ea4u6613u4ef7u683c"
+ * toPinyin("登记时间") // "deng_ji_shi_jian"
+ * toPinyin("交易价格") // "jiao_yi_jia_ge"
  * toPinyin("Room Number") // "room_number"
  * ```
  */
@@ -30,24 +32,27 @@ export function toPinyin(chinese: string): string {
     .replace(/\s+/g, " ")
     .trim()
 
-  const encoded = Array.from(cleaned)
-    .map((char) => {
-      const codePoint = char.codePointAt(0)
-      const isAscii = (codePoint ?? Number.POSITIVE_INFINITY) <= 0x7f
+  // 如果全部是英文和数字，直接返回小写
+  if (/^[a-zA-Z0-9\s]+$/.test(cleaned)) {
+    return cleaned.toLowerCase().replace(/\s+/g, "_")
+  }
 
-      if (/[\p{L}\p{N}]/u.test(char) && isAscii) {
-        return char.toLowerCase()
-      }
+  // 使用 pinyin 库将中文转为拼音
+  const pinyinArray = pinyin(cleaned, {
+    style: "normal", // 普通风格，不带声调
+    heteronym: false, // 不返回多音字所有读音
+    segment: true, // 分词
+  })
 
-      if (/\s/u.test(char)) {
-        return "_"
-      }
+  // 拼接拼音，用下划线连接
+  const pinyinStr = pinyinArray
+    .flat()
+    .map((py) => (typeof py === "string" ? py : py[0]))
+    .join("_")
+    .replace(/_+/g, "_")
+    .replace(/^_|_$/g, "")
 
-      return codePoint ? `u${codePoint.toString(16)}` : "_"
-    })
-    .join("")
-
-  const sanitized = sanitizeJsonKey(encoded.replace(/_+/g, "_"))
+  const sanitized = sanitizeJsonKey(pinyinStr || cleaned)
 
   if (!sanitized) {
     return "field"

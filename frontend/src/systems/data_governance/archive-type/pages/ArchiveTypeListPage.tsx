@@ -36,7 +36,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Textarea } from "@/components/ui/textarea"
 import { systemApi } from "../../template/api/system-client"
 
 /** 匹配逻辑选项 */
@@ -64,7 +63,7 @@ interface ArchiveTypeFormData {
   type_name: string
   category: string
   parent_code: string
-  match_keywords: string
+  match_keywords: string[]
   match_logic: string
   priority: number
   is_public: boolean
@@ -76,7 +75,7 @@ const initialFormData: ArchiveTypeFormData = {
   type_name: "",
   category: "",
   parent_code: "",
-  match_keywords: "",
+  match_keywords: [],
   match_logic: "any",
   priority: 0,
   is_public: true,
@@ -147,14 +146,21 @@ export function ArchiveTypeListPage() {
   // 打开编辑对话框
   const openEditDialog = (archiveType: ArchiveTypeItem) => {
     setEditingType(archiveType)
+    // 解析 match_keywords 为数组
+    let keywordsArray: string[] = []
+    if (archiveType.match_keywords) {
+      if (Array.isArray(archiveType.match_keywords)) {
+        keywordsArray = archiveType.match_keywords as unknown as string[]
+      } else if (typeof archiveType.match_keywords === "object") {
+        keywordsArray = Object.keys(archiveType.match_keywords)
+      }
+    }
     setFormData({
       type_code: archiveType.type_code,
       type_name: archiveType.type_name,
       category: archiveType.category || "",
       parent_code: archiveType.parent_code || "",
-      match_keywords: archiveType.match_keywords
-        ? JSON.stringify(archiveType.match_keywords, null, 2)
-        : "",
+      match_keywords: keywordsArray,
       match_logic: archiveType.match_logic,
       priority: archiveType.priority,
       is_public: archiveType.is_public,
@@ -184,16 +190,14 @@ export function ArchiveTypeListPage() {
 
     setSaving(true)
     try {
-      let keywords: Record<string, unknown> | null = null
-      if (formData.match_keywords.trim()) {
-        try {
-          keywords = JSON.parse(formData.match_keywords)
-        } catch {
-          toast.error("匹配关键字格式错误，请输入有效的 JSON")
-          setSaving(false)
-          return
-        }
-      }
+      // match_keywords 直接使用数组
+      const keywords: Record<string, unknown> | null =
+        formData.match_keywords.length > 0
+          ? formData.match_keywords.reduce((acc, kw, idx) => {
+              acc[kw] = idx
+              return acc
+            }, {} as Record<string, unknown>)
+          : null
 
       const payload = {
         type_code: formData.type_code.trim(),
@@ -398,13 +402,28 @@ export function ArchiveTypeListPage() {
                           : "任意匹配"}
                       </Badge>
                     </TableCell>
-                    <TableCell className="p-3 text-xs text-muted-foreground">
+                    <TableCell className="p-3">
                       {archiveType.match_keywords ? (
-                        <span className="text-green-600 dark:text-green-400">
-                          {Object.keys(archiveType.match_keywords).length} 个
-                        </span>
+                        <div className="flex flex-wrap gap-1">
+                          {Object.keys(archiveType.match_keywords)
+                            .slice(0, 3)
+                            .map((kw) => (
+                              <Badge
+                                key={kw}
+                                variant="outline"
+                                className="text-xs"
+                              >
+                                {kw}
+                              </Badge>
+                            ))}
+                          {Object.keys(archiveType.match_keywords).length > 3 && (
+                            <Badge variant="outline" className="text-xs">
+                              +{Object.keys(archiveType.match_keywords).length - 3}
+                            </Badge>
+                          )}
+                        </div>
                       ) : (
-                        "-"
+                        <span className="text-xs text-muted-foreground">-</span>
                       )}
                     </TableCell>
                     <TableCell className="p-3">
@@ -560,20 +579,61 @@ export function ArchiveTypeListPage() {
               </Select>
             </div>
 
-            {/* 匹配关键字 */}
-            <div className="grid grid-cols-4 items-center gap-2">
-              <Label htmlFor="match_keywords" className="text-right text-xs">
+            {/* 匹配关键字 - 标签输入 */}
+            <div className="grid grid-cols-4 items-start gap-2">
+              <Label className="text-right text-xs pt-2">
                 匹配关键字
               </Label>
-              <Textarea
-                id="match_keywords"
-                value={formData.match_keywords}
-                onChange={(e) =>
-                  setFormData({ ...formData, match_keywords: e.target.value })
-                }
-                placeholder={'["合同", "买卖", "契约"]'}
-                className="col-span-3 text-xs h-20"
-              />
+              <div className="col-span-3 space-y-2">
+                {/* 关键字标签显示 */}
+                <div className="flex flex-wrap gap-1 min-h-[32px] p-2 border rounded-md bg-background">
+                  {formData.match_keywords.length === 0 ? (
+                    <span className="text-xs text-muted-foreground">暂无关键字</span>
+                  ) : (
+                    formData.match_keywords.map((kw, idx) => (
+                      <Badge
+                        key={idx}
+                        variant="secondary"
+                        className="cursor-pointer hover:bg-destructive hover:text-destructive-foreground"
+                        onClick={() => {
+                          setFormData({
+                            ...formData,
+                            match_keywords: formData.match_keywords.filter(
+                              (_, i) => i !== idx,
+                            ),
+                          })
+                        }}
+                      >
+                        {kw} ×
+                      </Badge>
+                    ))
+                  )}
+                </div>
+                {/* 输入框 */}
+                <Input
+                  placeholder="输入关键字后按回车添加"
+                  className="text-xs h-8"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault()
+                      const value = e.currentTarget.value.trim()
+                      if (
+                        value &&
+                        !formData.match_keywords.includes(value)
+                      ) {
+                        setFormData({
+                          ...formData,
+                          match_keywords: [...formData.match_keywords, value],
+                        })
+                        e.currentTarget.value = ""
+                      }
+                    }
+                  }}
+                />
+                <p className="text-xs text-muted-foreground">
+                  点击关键字标签可删除
+                </p>
+              </div>
             </div>
 
             {/* 优先级 */}

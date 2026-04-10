@@ -70,6 +70,8 @@ export function useModelConfig() {
     setOcrModel,
     setSystemPrompt,
     setUserPrompt,
+    promptHistory,
+    loadPromptHistory,
   } = store
 
   /** 当前选中的字段 - 使用 store 中的 businessFields */
@@ -136,11 +138,13 @@ export function useModelConfig() {
     selectedFields,
     modelOptions,
     maxPromptLength: MAX_PROMPT_LENGTH,
+    promptHistory,
     // Actions
     setOcrModel: handleSetOcrModel,
     setSystemPrompt: handleSetSystemPrompt,
     setUserPrompt: handleSetUserPrompt,
     regenerateUserPrompt,
     resetSystemPrompt,
+    loadPromptHistory,
   }
 }

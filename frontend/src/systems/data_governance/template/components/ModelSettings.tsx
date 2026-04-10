@@ -6,6 +6,7 @@
  */
 
 import { History, Lightbulb, RefreshCcw } from "lucide-react"
+import { useState } from "react"
 import type { KeyboardEvent } from "react"
 
 import { Button } from "@/components/ui/button"
@@ -41,9 +42,13 @@ export interface ModelSettingsProps {
     provider: "internal" | "ollama" | "custom"
   }>
   /** 提示词模板列表 */
-  promptTemplates?: Array<{ id: string; name: string; content: string }>
+  promptTemplates?: Array<{ id: string; name: string; content: string; archive_type?: string }>
   /** 历史提示词列表 */
   promptHistory?: string[]
+  /** 档案类型列表（用于筛选模板） */
+  archiveTypes?: Array<{ type_code: string; type_name: string }>
+  /** 当前档案类型（用于模板筛选） */
+  currentArchiveType?: string
   /** 设置模型回调 */
   onSetOcrModel: (model: string) => void
   /** 设置系统提示词回调 */
@@ -67,11 +72,22 @@ export function ModelSettings({
   ocrModels = [],
   promptTemplates = [],
   promptHistory = [],
+  archiveTypes = [],
+  currentArchiveType,
   onSetOcrModel,
   onSetSystemPrompt,
   onSetUserPrompt,
   onRegenerateUserPrompt,
 }: ModelSettingsProps) {
+  // 模板筛选状态
+  const [filterArchiveType, setFilterArchiveType] = useState<string>("all")
+
+  // 过滤模板列表
+  const filteredTemplates = promptTemplates.filter((t) => {
+    if (filterArchiveType === "all") return true
+    return t.archive_type === filterArchiveType
+  })
+
   const userPromptLength = userPrompt.length
   const isOverLimit = userPromptLength > MAX_PROMPT_LENGTH
   const handleTemplateKeyDown = (
@@ -147,10 +163,29 @@ export function ModelSettings({
                 <DialogHeader>
                   <DialogTitle className="text-sm">选择提示词模板</DialogTitle>
                 </DialogHeader>
-                <ScrollArea className="h-[300px]">
+                {/* 档案类型筛选 */}
+                {archiveTypes.length > 0 && (
+                  <div className="flex items-center gap-2 pb-2 border-b">
+                    <Label className="text-xs text-slate-500">筛选:</Label>
+                    <Select value={filterArchiveType} onValueChange={setFilterArchiveType}>
+                      <SelectTrigger className="w-[180px] text-xs h-7">
+                        <SelectValue placeholder="选择档案类型" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">全部类型</SelectItem>
+                        {archiveTypes.map((type) => (
+                          <SelectItem key={type.type_code} value={type.type_code}>
+                            {type.type_name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+                <ScrollArea className="h-[250px]">
                   <div className="space-y-2">
-                    {promptTemplates.length > 0 ? (
-                      promptTemplates.map((template) => (
+                    {filteredTemplates.length > 0 ? (
+                      filteredTemplates.map((template) => (
                         <button
                           type="button"
                           key={template.id}
@@ -170,7 +205,9 @@ export function ModelSettings({
                       ))
                     ) : (
                       <p className="text-xs text-slate-500 text-center py-4">
-                        暂无模板，请先在系统中配置
+                        {filterArchiveType === "all"
+                          ? "暂无模板，请先在系统中配置"
+                          : "该类型暂无模板"}
                       </p>
                     )}
                   </div>

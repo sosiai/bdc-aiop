@@ -58,6 +58,8 @@ interface ModelState {
   ocrModel: string
   systemPrompt: string
   userPrompt: string
+  /** 用户提示词历史记录 */
+  promptHistory: string[]
 }
 
 /** 结果查看状态 */
@@ -201,6 +203,7 @@ export interface TemplateStore
   setOcrModel: (model: string) => void
   setSystemPrompt: (prompt: string) => void
   setUserPrompt: (prompt: string) => void
+  loadPromptHistory: () => void
 
   // ===== 结果 Actions =====
   setTask: (task: OcrTask | null) => void
@@ -332,6 +335,7 @@ const initialModelState: ModelState = {
   ocrModel: "本地多模态模型",
   systemPrompt: `## Role 你是一位有多年经验的 OCR 识别专家\n## Goal 需要通过给定的内容按照 JSON SCHEMA 要求输出结果\n## Rule 生成时，请遵循 json schema 中的 description 和 pattern 的指引；严禁输出没有指明的内容，严禁编造不存在的值`,
   userPrompt: "",
+  promptHistory: [],
 }
 
 const initialResultState: ResultState = {
@@ -544,7 +548,28 @@ export const useTemplateStore = create<TemplateStore>()((set, get) => ({
   // ===== 模型 Actions =====
   setOcrModel: (model) => set({ ocrModel: model }),
   setSystemPrompt: (prompt) => set({ systemPrompt: prompt }),
-  setUserPrompt: (prompt) => set({ userPrompt: prompt }),
+  setUserPrompt: (prompt) => {
+    // 添加到历史记录
+    set((state) => {
+      const history = state.promptHistory.filter((p) => p !== prompt)
+      const newHistory = [prompt, ...history].slice(0, 20) // 最多保留20条
+      // 保存到 localStorage
+      try {
+        localStorage.setItem("prompt_history", JSON.stringify(newHistory))
+      } catch {}
+      return { userPrompt: prompt, promptHistory: newHistory }
+    })
+  },
+  /** 从 localStorage 加载历史记录 */
+  loadPromptHistory: () => {
+    try {
+      const saved = localStorage.getItem("prompt_history")
+      if (saved) {
+        const history = JSON.parse(saved) as string[]
+        set({ promptHistory: history })
+      }
+    } catch {}
+  },
 
   // ===== 结果 Actions =====
   setTask: (task) => set({ task }),

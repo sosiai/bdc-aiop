@@ -113,6 +113,8 @@ export function TemplateValidationPage() {
     setSystemPrompt,
     setUserPrompt,
     regenerateUserPrompt,
+    promptHistory,
+    loadPromptHistory,
   } = useModelConfig()
   const {
     processState,
@@ -148,8 +150,10 @@ export function TemplateValidationPage() {
 
   useEffect(() => {
     setTitle("OCR 模板验证")
+    // 加载提示词历史
+    loadPromptHistory()
     return () => setTitle("")
-  }, [setTitle])
+  }, [setTitle, loadPromptHistory])
 
   useEffect(() => {
     const loadBatches = async () => {
@@ -348,7 +352,7 @@ export function TemplateValidationPage() {
       ) : null}
 
       <div className="flex flex-1 gap-3 overflow-hidden p-4">
-        <div className="w-1/2 overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-slate-200">
+        <div className="w-full lg:w-1/2 overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-slate-200 order-2 lg:order-1">
           <ScrollArea className="h-full">
             <div className="space-y-3">
               {expandedModules.has("archive") ? (
@@ -415,6 +419,9 @@ export function TemplateValidationPage() {
                     systemPrompt={systemPrompt}
                     userPrompt={userPrompt}
                     ocrModels={ocrModels}
+                    archiveTypes={archiveTypes.map(t => ({ type_code: t, type_name: t }))}
+                    currentArchiveType={archiveTypeLabel}
+                    promptHistory={promptHistory}
                     onSetOcrModel={setOcrModel}
                     onSetSystemPrompt={setSystemPrompt}
                     onSetUserPrompt={setUserPrompt}
@@ -441,7 +448,7 @@ export function TemplateValidationPage() {
           </ScrollArea>
         </div>
 
-        <div className="flex w-1/2 flex-col gap-3">
+        <div className="flex w-full lg:w-1/2 flex-col gap-3 order-1 lg:order-2">
           {/* 有结果数据或处理中时，ResultViewer 显示在 ImagePreview 上方 */}
           {(result && result.fields && result.fields.length > 0) ||
           processState === "loading" ? (
