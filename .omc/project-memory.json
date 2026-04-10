@@ -1,0 +1,466 @@
+{
+  "version": "1.0.0",
+  "lastScanned": 1775829624612,
+  "projectRoot": "/Users/chris/claudecode/workspace/bdc_aiop",
+  "techStack": {
+    "languages": [
+      {
+        "name": "JavaScript/TypeScript",
+        "version": null,
+        "confidence": "high",
+        "markers": [
+          "package.json"
+        ]
+      },
+      {
+        "name": "C/C++",
+        "version": null,
+        "confidence": "high",
+        "markers": [
+          "Makefile"
+        ]
+      }
+    ],
+    "frameworks": [],
+    "packageManager": "npm",
+    "runtime": null
+  },
+  "build": {
+    "buildCommand": "make build",
+    "testCommand": "make test",
+    "lintCommand": null,
+    "devCommand": null,
+    "scripts": {}
+  },
+  "conventions": {
+    "namingStyle": null,
+    "importStyle": null,
+    "testPattern": null,
+    "fileOrganization": null
+  },
+  "structure": {
+    "isMonorepo": false,
+    "workspaces": [],
+    "mainDirectories": [
+      "docs",
+      "scripts"
+    ],
+    "gitBranches": {
+      "defaultBranch": "main",
+      "branchingStrategy": null
+    }
+  },
+  "customNotes": [],
+  "directoryMap": {
+    "deploy": {
+      "path": "deploy",
+      "purpose": null,
+      "fileCount": 20,
+      "lastAccessed": 1775829624603,
+      "keyFiles": [
+        "compose.dev.yml",
+        "compose.gov-cloud.yml",
+        "compose.infra.yml",
+        "compose.intranet.yml",
+        "fix_archive_menus.sql"
+      ]
+    },
+    "docs": {
+      "path": "docs",
+      "purpose": "Documentation",
+      "fileCount": 2,
+      "lastAccessed": 1775829624606,
+      "keyFiles": [
+        "00-overview.md"
+      ]
+    },
+    "frontend": {
+      "path": "frontend",
+      "purpose": null,
+      "fileCount": 25,
+      "lastAccessed": 1775829624606,
+      "keyFiles": [
+        "CLAUDE.md",
+        "Dockerfile",
+        "Dockerfile.playwright",
+        "README.md",
+        "STYLE.md"
+      ]
+    },
+    "infra": {
+      "path": "infra",
+      "purpose": null,
+      "fileCount": 0,
+      "lastAccessed": 1775829624606,
+      "keyFiles": []
+    },
+    "issues": {
+      "path": "issues",
+      "purpose": null,
+      "fileCount": 2,
+      "lastAccessed": 1775829624607,
+      "keyFiles": [
+        "1、需求分析阶段讨论问题-20260321png",
+        "2、需求分析阶段讨论问题-20260321png"
+      ]
+    },
+    "packages": {
+      "path": "packages",
+      "purpose": null,
+      "fileCount": 1,
+      "lastAccessed": 1775829624607,
+      "keyFiles": []
+    },
+    "qa_screensshots": {
+      "path": "qa_screensshots",
+      "purpose": null,
+      "fileCount": 9,
+      "lastAccessed": 1775829624607,
+      "keyFiles": [
+        "login_after_submit.png",
+        "login_debug.png",
+        "login_failure.png",
+        "login_page.png",
+        "login_page_raw.png"
+      ]
+    },
+    "rules": {
+      "path": "rules",
+      "purpose": null,
+      "fileCount": 3,
+      "lastAccessed": 1775829624608,
+      "keyFiles": [
+        "core-commands.md",
+        "dev-services.md",
+        "new-subsystem-checklist.md"
+      ]
+    },
+    "scripts": {
+      "path": "scripts",
+      "purpose": "Build/utility scripts",
+      "fileCount": 2,
+      "lastAccessed": 1775829624608,
+      "keyFiles": [
+        "init_ocr_db.py",
+        "init_test_data.py"
+      ]
+    },
+    "services": {
+      "path": "services",
+      "purpose": "Business logic services",
+      "fileCount": 2,
+      "lastAccessed": 1775829624608,
+      "keyFiles": []
+    },
+    "specs": {
+      "path": "specs",
+      "purpose": null,
+      "fileCount": 0,
+      "lastAccessed": 1775829624608,
+      "keyFiles": []
+    }
+  },
+  "hotPaths": [
+    {
+      "path": "",
+      "accessCount": 46,
+      "lastAccessed": 1775797287372,
+      "type": "directory"
+    },
+    {
+      "path": "frontend/src",
+      "accessCount": 43,
+      "lastAccessed": 1775836634806,
+      "type": "directory"
+    },
+    {
+      "path": "frontend/src/routeTree.gen.ts",
+      "accessCount": 17,
+      "lastAccessed": 1775805704766,
+      "type": "directory"
+    },
+    {
+      "path": "services/main-api/scripts/init_test_data.py",
+      "accessCount": 16,
+      "lastAccessed": 1775697416328,
+      "type": "file"
+    },
+    {
+      "path": "deploy/compose.dev.yml",
+      "accessCount": 14,
+      "lastAccessed": 1775799547703,
+      "type": "file"
+    },
+    {
+      "path": "frontend/src/routes/_layout/admin/roles.tsx",
+      "accessCount": 12,
+      "lastAccessed": 1775706363431,
+      "type": "file"
+    },
+    {
+      "path": "frontend/src/routes/_layout/admin/permissions.tsx",
+      "accessCount": 12,
+      "lastAccessed": 1775706369900,
+      "type": "file"
+    },
+    {
+      "path": "frontend/src/systems/data_governance/user/pages/UserGroupListPage.tsx",
+      "accessCount": 9,
+      "lastAccessed": 1775832284572,
+      "type": "file"
+    },
+    {
+      "path": "services/main-api/app/platform/rbac/routes.py",
+      "accessCount": 8,
+      "lastAccessed": 1775665611971,
+      "type": "file"
+    },
+    {
+      "path": "frontend/src/routes/_layout/admin/menus.tsx",
+      "accessCount": 7,
+      "lastAccessed": 1775702874547,
+      "type": "file"
+    },
+    {
+      "path": "qa_playwright_pages.py",
+      "accessCount": 5,
+      "lastAccessed": 1775665259996,
+      "type": "file"
+    },
+    {
+      "path": "services/main-api",
+      "accessCount": 5,
+      "lastAccessed": 1775702394207,
+      "type": "directory"
+    },
+    {
+      "path": "frontend/src/routes/_layout/admin.tsx",
+      "accessCount": 4,
+      "lastAccessed": 1775702507789,
+      "type": "file"
+    },
+    {
+      "path": "frontend/src/routes",
+      "accessCount": 4,
+      "lastAccessed": 1775751135300,
+      "type": "directory"
+    },
+    {
+      "path": "frontend/tests/qa_page_verification.py",
+      "accessCount": 4,
+      "lastAccessed": 1775805665774,
+      "type": "file"
+    },
+    {
+      "path": "qa_debug_login2.py",
+      "accessCount": 3,
+      "lastAccessed": 1775665219393,
+      "type": "file"
+    },
+    {
+      "path": "services/main-api/app",
+      "accessCount": 3,
+      "lastAccessed": 1775665378550,
+      "type": "directory"
+    },
+    {
+      "path": "frontend/src/routes/_layout/admin/index.tsx",
+      "accessCount": 3,
+      "lastAccessed": 1775667101124,
+      "type": "file"
+    },
+    {
+      "path": "services/main-api/app/alembic/versions/aed209248636_add_rbac_and_menu_tables.py",
+      "accessCount": 3,
+      "lastAccessed": 1775702407605,
+      "type": "file"
+    },
+    {
+      "path": "services/main-api/app/api/routes",
+      "accessCount": 3,
+      "lastAccessed": 1775748764033,
+      "type": "directory"
+    },
+    {
+      "path": "services/main-api/app/models.py",
+      "accessCount": 3,
+      "lastAccessed": 1775832285974,
+      "type": "file"
+    },
+    {
+      "path": "services/main-api/app/api/main.py",
+      "accessCount": 3,
+      "lastAccessed": 1775837398637,
+      "type": "file"
+    },
+    {
+      "path": "services/main-api/app/alembic/versions/20260405_add_rbac_and_menu_tables.py",
+      "accessCount": 2,
+      "lastAccessed": 1775664733086,
+      "type": "file"
+    },
+    {
+      "path": "qa_debug_user_group.py",
+      "accessCount": 2,
+      "lastAccessed": 1775665300224,
+      "type": "file"
+    },
+    {
+      "path": "services/main-api/app/platform/rbac/models.py",
+      "accessCount": 2,
+      "lastAccessed": 1775697157098,
+      "type": "file"
+    },
+    {
+      "path": "frontend/src/routes/_layout.tsx",
+      "accessCount": 2,
+      "lastAccessed": 1775702559357,
+      "type": "file"
+    },
+    {
+      "path": "services/main-api/app/platform/user/crud.py",
+      "accessCount": 2,
+      "lastAccessed": 1775832285841,
+      "type": "file"
+    },
+    {
+      "path": "services/main-api/app/platform/user/routes.py",
+      "accessCount": 2,
+      "lastAccessed": 1775832285867,
+      "type": "file"
+    },
+    {
+      "path": "services/main-api/app/platform/user/schemas.py",
+      "accessCount": 2,
+      "lastAccessed": 1775832285894,
+      "type": "file"
+    },
+    {
+      "path": "services/main-api/app/api/routes/users.py",
+      "accessCount": 2,
+      "lastAccessed": 1775832285991,
+      "type": "file"
+    },
+    {
+      "path": "services/main-api/app/platform/auth/models.py",
+      "accessCount": 2,
+      "lastAccessed": 1775832300396,
+      "type": "file"
+    },
+    {
+      "path": "docs/05-api/permission-matrix.md",
+      "accessCount": 1,
+      "lastAccessed": 1775664599045,
+      "type": "file"
+    },
+    {
+      "path": "services/main-api/app/platform/menu/routes.py",
+      "accessCount": 1,
+      "lastAccessed": 1775664599060,
+      "type": "file"
+    },
+    {
+      "path": "services/main-api/app/platform/menu/models.py",
+      "accessCount": 1,
+      "lastAccessed": 1775664599081,
+      "type": "file"
+    },
+    {
+      "path": "frontend/src/routes/_layout/data-governance/user/group.tsx",
+      "accessCount": 1,
+      "lastAccessed": 1775664610509,
+      "type": "file"
+    },
+    {
+      "path": "services/main-api/app/platform/menu/crud.py",
+      "accessCount": 1,
+      "lastAccessed": 1775664612343,
+      "type": "file"
+    },
+    {
+      "path": "frontend/src/routes/_layout/items.tsx",
+      "accessCount": 1,
+      "lastAccessed": 1775664621942,
+      "type": "file"
+    },
+    {
+      "path": "services/main-api/app/api/routes/login.py",
+      "accessCount": 1,
+      "lastAccessed": 1775664629837,
+      "type": "file"
+    },
+    {
+      "path": "frontend/src/components/Sidebar/AppSidebar.tsx",
+      "accessCount": 1,
+      "lastAccessed": 1775664656913,
+      "type": "file"
+    },
+    {
+      "path": "services/main-api/alembic.ini",
+      "accessCount": 1,
+      "lastAccessed": 1775664697406,
+      "type": "file"
+    },
+    {
+      "path": "services/main-api/app/alembic/versions/20260405_add_data_governance_tables.py",
+      "accessCount": 1,
+      "lastAccessed": 1775664721991,
+      "type": "file"
+    },
+    {
+      "path": "services/main-api/app/alembic/versions/e2412789c190_initialize_models.py",
+      "accessCount": 1,
+      "lastAccessed": 1775664722041,
+      "type": "file"
+    },
+    {
+      "path": "frontend/src/client/sdk.gen.ts",
+      "accessCount": 1,
+      "lastAccessed": 1775664821444,
+      "type": "file"
+    },
+    {
+      "path": "frontend/src/routes/_layout/admin",
+      "accessCount": 1,
+      "lastAccessed": 1775664885600,
+      "type": "directory"
+    },
+    {
+      "path": "qa_debug_login.py",
+      "accessCount": 1,
+      "lastAccessed": 1775665099227,
+      "type": "file"
+    },
+    {
+      "path": "frontend/tests/qa_page_verification.js",
+      "accessCount": 1,
+      "lastAccessed": 1775666765998,
+      "type": "file"
+    },
+    {
+      "path": "frontend/src/hooks/useAuth.ts",
+      "accessCount": 1,
+      "lastAccessed": 1775666936174,
+      "type": "file"
+    },
+    {
+      "path": "frontend/src/client/index.ts",
+      "accessCount": 1,
+      "lastAccessed": 1775667022237,
+      "type": "file"
+    },
+    {
+      "path": "frontend/src/client/core/OpenAPI.ts",
+      "accessCount": 1,
+      "lastAccessed": 1775667041220,
+      "type": "file"
+    },
+    {
+      "path": "frontend/src/routes/_layout/data-governance/ocr/tasks.tsx",
+      "accessCount": 1,
+      "lastAccessed": 1775697399499,
+      "type": "file"
+    }
+  ],
+  "userDirectives": []
+}

@@ -1,0 +1,26 @@
+{
+  "agents": [
+    {
+      "agent_id": "af6574d109166e43a",
+      "agent_type": "oh-my-claudecode:qa-tester",
+      "started_at": "2026-04-09T16:03:48.060Z",
+      "parent_mode": "none",
+      "status": "completed",
+      "completed_at": "2026-04-09T16:05:52.515Z",
+      "duration_ms": 124455
+    },
+    {
+      "agent_id": "ab1eedc5c3c60b1c7",
+      "agent_type": "Explore",
+      "started_at": "2026-04-09T16:07:31.094Z",
+      "parent_mode": "none",
+      "status": "completed",
+      "completed_at": "2026-04-09T16:09:50.619Z",
+      "duration_ms": 139525
+    }
+  ],
+  "total_spawned": 2,
+  "total_completed": 2,
+  "total_failed": 0,
+  "last_updated": "2026-04-10T16:14:39.857Z"
+}
