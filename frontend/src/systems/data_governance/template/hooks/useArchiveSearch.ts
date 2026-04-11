@@ -178,36 +178,8 @@ export function useArchiveSearch() {
     setLoadingArchives,
   ])
 
-  // 批次变化时自动加载档案
-  useEffect(() => {
-    if (selectedBatchId && uploadMode === "existing") {
-      // 直接调用，避免 useCallback 循环依赖问题
-      const load = async () => {
-        const store = useTemplateStore.getState()
-        store.setLoadingArchives(true)
-        try {
-          const rawResponse = await archiveApi.listArchives({
-            page: 1,
-            page_size: 5,
-            batch_id: selectedBatchId ? Number(selectedBatchId) : undefined,
-            archive_type: selectedArchiveType || undefined,
-            business_id: store.archiveKeyword || undefined,
-          })
-          const data = unwrapResponse(rawResponse)
-          store.setArchives(data.items.map(convertArchive))
-          store.setArchivePage(1)
-          store.setArchiveTotal(data.total)
-          store.setArchiveTotalPages(data.total_pages)
-        } catch (error) {
-          console.error("加载档案失败:", error)
-        } finally {
-          store.setLoadingArchives(false)
-        }
-      }
-      load()
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedBatchId, uploadMode, selectedArchiveType])
+  // 注意：移除自动触发逻辑，档案加载完全由用户点击"查询"按钮触发
+  // 进入编辑模式时，通过 archive_id 直接加载对应档案（见 loadTemplate 中的显式调用）
 
   return {
     loadBatches,
