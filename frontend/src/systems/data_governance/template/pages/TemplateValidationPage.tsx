@@ -1,0 +1,528 @@
+/**
+ * OCR 模板验证主页面
+ * 整合所有子组件，实现完整的模板验证流程
+ *
+ * @module systems/data_governance/template/pages/TemplateValidationPage
+ */
+
+import { useNavigate, useParams } from "@tanstack/react-router"
+import { useCallback, useEffect, useRef } from "react"
+import { Card } from "@/components/ui/card"
+import { ScrollArea } from "@/components/ui/scroll-area"
+import { usePageTitle } from "@/routes/_layout"
+import {
+  useArchiveSearch,
+  useFieldMapping,
+  useModelConfig,
+  useOCRRecognition,
+  useSystemData,
+  useTemplate,
+  useTemplateStore,
+} from ".."
+import { archiveApi } from "../api"
+import { ArchiveSelector } from "../components/ArchiveSelector"
+import { FieldConfiguration } from "../components/FieldConfiguration"
+import { ImagePreview } from "../components/ImagePreview"
+import { ModelSettings } from "../components/ModelSettings"
+import { ResultViewer } from "../components/ResultViewer"
+import { TemplateSaver } from "../components/TemplateSaver"
+import { ValidationStepBar } from "../components/ValidationStepBar"
+import { ValidationWorkbenchHeader } from "../components/ValidationWorkbenchHeader"
+import { generateUserPrompt } from "../utils/promptGenerator"
+
+export function TemplateValidationPage() {
+  const navigate = useNavigate()
+  const params = useParams({ strict: false })
+  const templateId = params.id
+  const { setTitle } = usePageTitle()
+
+  // 追踪是否首次渲染，用于 userPrompt 初始化
+  const isFirstRender = useRef(true)
+
+  const store = useTemplateStore()
+  const {
+    uploadMode,
+    archiveBatches,
+    selectedBatchId,
+    selectedArchiveType,
+    archiveKeyword,
+    archives,
+    archivePage,
+    archiveTotal,
+    archiveTotalPages,
+    selectedArchiveId,
+    uploadedFiles,
+    uploadDragOver,
+    uploadArchiveType,
+    setSelectedArchiveId,
+    setUploadMode,
+    setSelectedBatchId,
+    setSelectedArchiveType,
+    setArchiveKeyword,
+    setUploadDragOver,
+    setUploadArchiveType,
+    addUploadedFiles,
+    removeUploadedFile,
+    previewPage,
+    zoom,
+    rotation,
+    showAnnotations,
+    highlightedAnnotationId,
+    archiveFiles,
+    uploadedPreviewUrls,
+    setPreviewPage,
+    setZoom,
+    setRotation,
+    setShowAnnotations,
+    setHighlightedAnnotationId,
+    setArchiveFiles,
+    setUploadedPreviewUrls,
+    templateName,
+    templateStatus,
+    changeDescription,
+    currentTemplateId,
+    setTemplateName,
+    setTemplateStatus,
+    setChangeDescription,
+    expandedModules,
+    validationError,
+    clearValidationError,
+    result,
+  } = store
+
+  const { loadArchives, searchArchives } = useArchiveSearch()
+  const { businessFields, archiveTypes, ocrModels } = useSystemData()
+  const {
+    selectedFieldIds,
+    fieldMappings,
+    expandedFieldIds,
+    toggleField,
+    handleAddMapping,
+    handleRemoveMapping,
+    handleMoveMapping,
+    handleReorderMapping,
+    handleUpdateMapping,
+    handleToggleExpand,
+    selectedFields,
+  } = useFieldMapping()
+  const {
+    ocrModel,
+    systemPrompt,
+    userPrompt,
+    setOcrModel,
+    setSystemPrompt,
+    setUserPrompt,
+    regenerateUserPrompt,
+    promptHistory,
+    loadPromptHistory,
+  } = useModelConfig()
+  const {
+    processState,
+    progress,
+    currentStep,
+    estimatedTime,
+    executeOcr,
+    submitFeedback,
+    setSatisfactionRating,
+    setSatisfactionFeedback,
+    resumeValidation,
+  } = useOCRRecognition()
+  const {
+    saveTemplate,
+    saveAndTest,
+    loadTemplate,
+    startAutoSave,
+    stopAutoSave,
+    restoreDraftState,
+    draftStatus,
+  } = useTemplate()
+
+  const selectedArchive =
+    archives.find((archive) => archive.id === selectedArchiveId) ?? null
+  const previewTotalPages =
+    uploadMode === "upload"
+      ? Math.max(1, uploadedFiles.length)
+      : (selectedArchive?.pages ?? 1)
+  const archiveTypeLabel =
+    uploadMode === "upload"
+      ? uploadArchiveType
+      : (selectedArchiveType ?? selectedArchive?.archiveType ?? "")
+
+  useEffect(() => {
+    setTitle("OCR 模板验证")
+    // 加载提示词历史
+    loadPromptHistory()
+    return () => setTitle("")
+  }, [setTitle, loadPromptHistory])
+
+  useEffect(() => {
+    const loadBatches = async () => {
+      const { setLoadingBatches, setArchiveBatches } =
+        useTemplateStore.getState()
+      setLoadingBatches(true)
+      try {
+        const response = await archiveApi.listBatches({ page_size: 100 })
+        setArchiveBatches(
+          response.items.map((batch: { id: number; batch_name: string }) => ({
+            id: String(batch.id),
+            name: batch.batch_name,
+          })),
+        )
+      } catch (error) {
+        console.error("加载批次失败:", error)
+      } finally {
+        setLoadingBatches(false)
+      }
+    }
+
+    loadBatches()
+  }, [])
+
+  // 仅在 mount 时填充一次初始提示词（空白模板场景）
+  // 后续提示词调整必须通过"重新生成"显式操作，不会被字段变化覆盖
+  useEffect(() => {
+    if (!isFirstRender.current) return
+    isFirstRender.current = false
+
+    if (!userPrompt.trim() && !templateId) {
+      const initialFields = businessFields.filter((field) =>
+        selectedFieldIds.includes(field.id),
+      )
+      if (initialFields.length > 0) {
+        setUserPrompt(generateUserPrompt(initialFields))
+      }
+    }
+  }, [businessFields, selectedFieldIds, setUserPrompt, templateId, userPrompt])
+
+  useEffect(() => {
+    if (currentTemplateId) return
+
+    if (archiveTypeLabel) {
+      setTemplateName(`${archiveTypeLabel} OCR 模板 v1.0`)
+    }
+  }, [archiveTypeLabel, currentTemplateId, setTemplateName])
+
+  useEffect(() => {
+    if (templateId) {
+      // 加载模板后，自动触发档案查询
+      loadTemplate(templateId, () => {
+        // 检查 store 中的实际状态
+        const { uploadMode: storeUploadMode } = useTemplateStore.getState()
+        if (storeUploadMode === "existing") {
+          searchArchives()
+        }
+      })
+      return
+    }
+
+    // 新建模板时：重置所有状态 + 清除草稿（不恢复旧草稿）
+    useTemplateStore.getState().resetAll()
+    // 清除草稿，避免恢复之前的数据
+    localStorage.removeItem("template_draft")
+  }, [templateId, loadTemplate])
+
+  useEffect(() => {
+    startAutoSave()
+    return () => stopAutoSave()
+  }, [startAutoSave, stopAutoSave])
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      resumeValidation()
+    }, 500)
+    return () => clearTimeout(timer)
+  }, [resumeValidation])
+
+  useEffect(() => {
+    if (!validationError) return
+
+    const sectionEl = document.getElementById(
+      `section-${validationError.section}`,
+    )
+    if (sectionEl) {
+      sectionEl.scrollIntoView({ behavior: "smooth", block: "start" })
+    }
+
+    if (validationError.targetSelector) {
+      const selector = validationError.targetSelector
+      const target = document.querySelector<HTMLElement>(selector)
+
+      if (target) {
+        if (target.tagName === "BUTTON") {
+          target.click()
+          setTimeout(() => {
+            document.querySelector<HTMLElement>(selector)?.focus()
+          }, 100)
+        } else {
+          target.focus()
+        }
+      } else if (sectionEl) {
+        sectionEl
+          .querySelector<HTMLElement>(
+            "input, select, textarea, button:not(:disabled)",
+          )
+          ?.focus()
+      }
+    } else if (sectionEl) {
+      sectionEl
+        .querySelector<HTMLElement>(
+          "input, select, textarea, button:not(:disabled)",
+        )
+        ?.focus()
+    }
+
+    clearValidationError()
+  }, [clearValidationError, validationError])
+
+  const loadArchivePreview = useCallback(
+    async (archiveId: string) => {
+      try {
+        const files = await archiveApi.getArchiveFiles(Number(archiveId))
+        setArchiveFiles(files)
+        const previewUrls = files.map((file) =>
+          file.file_path ? `/api/v1/dg/archive/files/${file.id}/preview` : "",
+        )
+        setUploadedPreviewUrls(previewUrls.filter(Boolean))
+      } catch (error) {
+        console.error("加载档案文件失败:", error)
+        setArchiveFiles([])
+        setUploadedPreviewUrls([])
+      }
+    },
+    [setArchiveFiles, setUploadedPreviewUrls],
+  )
+
+  useEffect(() => {
+    if (selectedArchiveId && uploadMode === "existing") {
+      loadArchivePreview(selectedArchiveId)
+    }
+  }, [loadArchivePreview, selectedArchiveId, uploadMode])
+
+  useEffect(() => {
+    const urls = uploadedFiles.map((file) => URL.createObjectURL(file))
+    setUploadedPreviewUrls(urls)
+    return () => {
+      urls.forEach((url) => {
+        URL.revokeObjectURL(url)
+      })
+    }
+  }, [setUploadedPreviewUrls, uploadedFiles])
+
+  const addFiles = (files: File[]) => addUploadedFiles(files)
+  const removeFile = (index: number) => removeUploadedFile(index)
+  const handleSearch = () => searchArchives()
+  const previewAnnotations =
+    result?.fields
+      .filter((field) => field.bbox)
+      .map((field) => ({
+        id: field.name,
+        label: field.name,
+        confidence: field.confidence,
+        bbox: field.bbox!,
+      })) ?? []
+
+  const handleSelectResultField = (fieldName: string, page?: number) => {
+    setHighlightedAnnotationId(fieldName)
+    if (page && page !== previewPage) {
+      setPreviewPage(page)
+    }
+  }
+
+  // 计算当前工作流步骤（1-5）
+  const validationStep = (() => {
+    if (processState === "success") return 5
+    if (processState === "loading") return 4
+    if (selectedFieldIds.length > 0) return 3
+    if (selectedArchiveId || uploadedFiles.length > 0) return 2
+    return 1
+  })()
+
+  return (
+    <div className="flex h-full flex-col bg-slate-50 dark:bg-slate-900">
+      <ValidationWorkbenchHeader
+        templateName={templateName}
+        archiveType={archiveTypeLabel}
+        draftStatus={draftStatus}
+        processState={processState}
+        onBack={() => navigate({ to: "/data-governance/template" })}
+        onExecute={() => void executeOcr()}
+        onSave={() => void saveTemplate()}
+        onSaveAndTest={() => void saveAndTest(executeOcr)}
+      />
+
+      <ValidationStepBar currentStep={validationStep} />
+
+      {validationError ? (
+        <div className="mx-4 mt-3 flex items-center justify-between rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600 dark:border-red-800 dark:bg-red-900/20 dark:text-red-400">
+          <span>{validationError.message}</span>
+        </div>
+      ) : null}
+
+      <div className="flex flex-1 gap-3 overflow-hidden p-4">
+        <div className="w-full lg:w-1/2 overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-slate-200 order-2 lg:order-1">
+          <ScrollArea className="h-full">
+            <div className="space-y-3">
+              {expandedModules.has("archive") ? (
+                <div id="section-archive">
+                  <ArchiveSelector
+                    archiveBatches={archiveBatches}
+                    archives={archives}
+                    archiveTotal={archiveTotal}
+                    archivePage={archivePage}
+                    archiveTotalPages={archiveTotalPages}
+                    selectedArchiveId={selectedArchiveId}
+                    selectedArchiveType={selectedArchiveType}
+                    selectedBatchId={selectedBatchId}
+                    archiveKeyword={archiveKeyword}
+                    uploadMode={uploadMode}
+                    uploadArchiveType={uploadArchiveType}
+                    archiveTypes={archiveTypes}
+                    uploadedFiles={uploadedFiles}
+                    uploadDragOver={uploadDragOver}
+                    onLoadArchives={loadArchives}
+                    onResetSearch={() => {
+                      setSelectedBatchId("")
+                      setSelectedArchiveType("")
+                      setArchiveKeyword("")
+                      setSelectedArchiveId("")
+                      loadArchives(1)
+                    }}
+                    onSelectArchive={setSelectedArchiveId}
+                    onSetUploadMode={setUploadMode}
+                    onSetBatchId={setSelectedBatchId}
+                    onSetArchiveType={setSelectedArchiveType}
+                    onSetKeyword={setArchiveKeyword}
+                    onSetUploadArchiveType={setUploadArchiveType}
+                    onSetDragOver={setUploadDragOver}
+                    onAddFiles={addFiles}
+                    onRemoveFile={removeFile}
+                    onSearch={handleSearch}
+                  />
+                </div>
+              ) : null}
+
+              {expandedModules.has("field") ? (
+                <div id="section-field">
+                  <FieldConfiguration
+                    businessFields={businessFields}
+                    selectedFieldIds={selectedFieldIds}
+                    fieldMappings={fieldMappings}
+                    expandedFieldIds={expandedFieldIds}
+                    onToggleField={toggleField}
+                    onAddMapping={handleAddMapping}
+                    onRemoveMapping={handleRemoveMapping}
+                    onMoveMapping={handleMoveMapping}
+                    onReorderMapping={handleReorderMapping}
+                    onUpdateMapping={handleUpdateMapping}
+                    onToggleExpand={handleToggleExpand}
+                  />
+                </div>
+              ) : null}
+
+              {expandedModules.has("model") ? (
+                <div id="section-model">
+                  <ModelSettings
+                    ocrModel={ocrModel}
+                    systemPrompt={systemPrompt}
+                    userPrompt={userPrompt}
+                    ocrModels={ocrModels}
+                    archiveTypes={archiveTypes.map(t => ({ type_code: t, type_name: t }))}
+                    currentArchiveType={archiveTypeLabel}
+                    promptHistory={promptHistory}
+                    onSetOcrModel={setOcrModel}
+                    onSetSystemPrompt={setSystemPrompt}
+                    onSetUserPrompt={setUserPrompt}
+                    onRegenerateUserPrompt={regenerateUserPrompt}
+                  />
+                </div>
+              ) : null}
+
+              {expandedModules.has("save") ? (
+                <div id="section-save">
+                  <TemplateSaver
+                    templateName={templateName}
+                    templateStatus={templateStatus}
+                    changeDescription={changeDescription}
+                    fieldCount={selectedFields.length}
+                    archiveType={archiveTypeLabel}
+                    onSetTemplateName={setTemplateName}
+                    onSetTemplateStatus={setTemplateStatus}
+                    onSetChangeDescription={setChangeDescription}
+                  />
+                </div>
+              ) : null}
+            </div>
+          </ScrollArea>
+        </div>
+
+        <div className="flex w-full lg:w-1/2 flex-col gap-3 order-1 lg:order-2">
+          {/* 有结果数据或处理中时，ResultViewer 显示在 ImagePreview 上方 */}
+          {(result && result.fields && result.fields.length > 0) ||
+          processState === "loading" ? (
+            <>
+              <Card className="shrink-0 overflow-hidden !bg-white dark:!bg-slate-800 !border-slate-200 dark:!border-slate-700">
+                <ResultViewer
+                  processState={processState}
+                  progress={progress}
+                  currentStep={currentStep}
+                  estimatedTime={estimatedTime}
+                  result={result}
+                  highlightedAnnotationId={highlightedAnnotationId}
+                  onSelectField={handleSelectResultField}
+                  satisfactionRating={store.satisfactionRating}
+                  satisfactionFeedback={store.satisfactionFeedback}
+                  onSetSatisfactionRating={setSatisfactionRating}
+                  onSetSatisfactionFeedback={setSatisfactionFeedback}
+                  onSubmitFeedback={submitFeedback}
+                />
+              </Card>
+              <Card className="shrink-0 overflow-hidden !bg-white dark:!bg-slate-800 !border-slate-200 dark:!border-slate-700">
+                <ImagePreview
+                  imageUrls={uploadedPreviewUrls}
+                  currentPage={previewPage}
+                  totalPages={previewTotalPages}
+                  zoom={zoom}
+                  rotation={rotation}
+                  showAnnotations={showAnnotations}
+                  annotations={previewAnnotations}
+                  archiveFiles={archiveFiles}
+                  onPrevPage={() => setPreviewPage(previewPage - 1)}
+                  onNextPage={() => setPreviewPage(previewPage + 1)}
+                  onGoToPage={setPreviewPage}
+                  onZoom={setZoom}
+                  onRotate={() => setRotation((rotation + 90) % 360)}
+                  onToggleAnnotations={() => setShowAnnotations(!showAnnotations)}
+                  onAnnotationClick={(id) => handleSelectResultField(id)}
+                  highlightedAnnotationId={highlightedAnnotationId}
+                />
+              </Card>
+            </>
+          ) : (
+            <>
+              <Card className="shrink-0 overflow-hidden !bg-white dark:!bg-slate-800 !border-slate-200 dark:!border-slate-700">
+                <ImagePreview
+                  imageUrls={uploadedPreviewUrls}
+                  currentPage={previewPage}
+                  totalPages={previewTotalPages}
+                  zoom={zoom}
+                  rotation={rotation}
+                  showAnnotations={showAnnotations}
+                  annotations={previewAnnotations}
+                  archiveFiles={archiveFiles}
+                  onPrevPage={() => setPreviewPage(previewPage - 1)}
+                  onNextPage={() => setPreviewPage(previewPage + 1)}
+                  onGoToPage={setPreviewPage}
+                  onZoom={setZoom}
+                  onRotate={() => setRotation((rotation + 90) % 360)}
+                  onToggleAnnotations={() => setShowAnnotations(!showAnnotations)}
+                  onAnnotationClick={(id) => handleSelectResultField(id)}
+                  highlightedAnnotationId={highlightedAnnotationId}
+                />
+              </Card>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}

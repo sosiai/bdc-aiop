@@ -1,0 +1,7 @@
+{
+  "tool_name": "Read",
+  "tool_input_preview": "{\"file_path\":\"/Users/chris/claudecode/workspace/bdc_aiop/infra/docker-compose.yml\"}",
+  "error": "File does not exist. Note: your current working directory is /Users/chris/claudecode/workspace/bdc_aiop/infra.",
+  "timestamp": "2026-04-09T23:19:40.527Z",
+  "retry_count": 1
+}

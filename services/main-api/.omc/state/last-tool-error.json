@@ -1,0 +1,7 @@
+{
+  "tool_name": "Bash",
+  "tool_input_preview": "{\"command\":\"psql \\\"postgresql://postgres:postgres@localhost:5432/bdc_aiop\\\" -c \\\"SELECT id, username, email, is_superuser, is_active FROM bdc_user LIMIT 10;\\\" 2>&1\",\"description\":\"Query database for e...",
+  "error": "Exit code 127\n/opt/homebrew/bin/bash: 行 2: psql: 未找到命令",
+  "timestamp": "2026-04-08T16:40:39.983Z",
+  "retry_count": 1
+}

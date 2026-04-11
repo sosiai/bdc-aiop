@@ -1,0 +1,8 @@
+{
+  "vhosts": [{"name": "/"}],
+  "queues": [],
+  "exchanges": [],
+  "bindings": [],
+  "users": [],
+  "permissions": []
+}

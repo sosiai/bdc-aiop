@@ -1,0 +1,1487 @@
+"""
+OCR API CRUD Operations
+"""
+from datetime import datetime, timezone
+from typing import Any
+
+from sqlalchemy import select, func, cast, String
+from sqlalchemy.orm import selectinload
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import select as model_select
+
+from app.models import (
+    OcrReturnField,
+    OcrResult,
+    OcrSubtask,
+    OcrTask,
+    OcrTemplate,
+    OcrTemplateBase,
+    FieldConflict,
+    SubtaskStatus,
+    TaskStatus,
+    TaskType,
+    TemplateField,
+    TemplateValidation,
+    TemplateVersion,
+    VersionChangeType,
+    AlertRule,
+    AlertRecord,
+)
+
+
+def get_datetime_utc() -> datetime:
+    """返回 UTC 时间（timezone-naive，用于数据库存储）"""
+    return datetime.utcnow()
+
+
+# ===== 模板 CRUD =====
+
+
+async def create_template(
+    session: AsyncSession,
+    template_create: dict[str, Any],
+) -> OcrTemplate:
+    """创建 OCR 模板"""
+    template = OcrTemplate(**template_create)
+    session.add(template)
+    await session.flush()
+
+    # 如果提供了版本信息，创建初始版本
+    if "version" in template_create and template_create["version"]:
+        version_data = template_create["version"]
+        version = TemplateVersion(
+            template_id=template.id,
+            version="1.0.0",
+            change_type=version_data.get("change_type", VersionChangeType.MAJOR),
+            change_description=version_data.get("change_description", "初始版本"),
+            is_active=True,
+            system_prompt=version_data.get("system_prompt"),
+            user_prompt=version_data.get("user_prompt"),
+            output_schema=version_data.get("output_schema"),
+        )
+        session.add(version)
+        await session.flush()
+
+        # 创建字段映射
+        for field_data in version_data.get("fields", []):
+            field = TemplateField(
+                version_id=version.id,
+                business_field_id=field_data["business_field_id"],
+                business_field_name=field_data["business_field_name"],
+                field_type=field_data["field_type"],
+                field_priority=field_data.get("field_priority", 1),
+                archive_type_priority=field_data.get("archive_type_priority", 1),
+                description=field_data.get("description"),
+                enum_values=field_data.get("enum_values"),
+            )
+            session.add(field)
+            await session.flush()
+
+            # 创建返回字段
+            for rf_data in field_data.get("return_fields", []):
+                rf = OcrReturnField(
+                    template_field_id=field.id,
+                    label=rf_data["label"],
+                    json_key=rf_data["json_key"],
+                    priority=rf_data.get("priority", 1),
+                )
+                session.add(rf)
+
+    await session.refresh(template)
+    return template
+
+
+async def get_template(
+    session: AsyncSession,
+    template_id: int,
+) -> OcrTemplate | None:
+    """获取模板详情"""
+    result = await session.execute(
+        model_select(OcrTemplate).where(
+            OcrTemplate.id == template_id,
+            OcrTemplate.is_deleted == False,
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+async def get_templates(
+    session: AsyncSession,
+    skip: int = 0,
+    limit: int = 20,
+    archive_type: str | None = None,
+    status: str | None = None,
+    division_ids: list[int] | None = None,
+) -> tuple[list[OcrTemplate], int]:
+    """获取模板列表
+
+    Args:
+        session: 数据库会话
+        skip: 跳过记录数
+        limit: 返回记录数
+        archive_type: 按档案类型筛选
+        status: 按状态筛选
+        division_ids: 按区县ID列表筛选（数据访问隔离）
+    """
+    query = model_select(OcrTemplate).where(OcrTemplate.is_deleted == False)
+
+    # 数据访问隔离：按区县过滤
+    if division_ids is not None and len(division_ids) > 0:
+        query = query.where(OcrTemplate.division_id.in_(division_ids))
+    elif division_ids is not None and len(division_ids) == 0:
+        # 用户没有任何区县权限，返回空列表
+        return [], 0
+
+    if archive_type:
+        query = query.where(OcrTemplate.archive_type == archive_type)
+    if status:
+        query = query.where(OcrTemplate.status == status)
+
+    # 计数
+    count_result = await session.execute(
+        select(func.count()).select_from(query.subquery())
+    )
+    total = count_result.scalar() or 0
+
+    # 分页
+    query = query.offset(skip).limit(limit).order_by(OcrTemplate.created_at.desc())
+    result = await session.execute(query)
+    templates = result.scalars().all()
+
+    return list(templates), total
+
+
+async def update_template(
+    session: AsyncSession,
+    template_id: int,
+    template_update: dict[str, Any],
+) -> OcrTemplate | None:
+    """更新模板"""
+    template = await get_template(session, template_id)
+    if not template:
+        return None
+
+    # 更新基础字段
+    for key, value in template_update.items():
+        if key not in ("version", "change_description") and value is not None:
+            setattr(template, key, value)
+
+    # 如果有变更描述，创建新版本
+    if "change_description" in template_update and template_update["change_description"]:
+        change_desc = template_update["change_description"]
+
+        # 判断变更类型
+        change_type = VersionChangeType.PATCH
+        if "version" in template_update and template_update["version"]:
+            version_data = template_update["version"]
+            change_type = version_data.get("change_type", VersionChangeType.MINOR)
+
+        # 获取当前正式版本的版本字符串
+        result = await session.execute(
+            model_select(TemplateVersion).where(
+                TemplateVersion.template_id == template_id,
+                TemplateVersion.is_active == True,
+            ).order_by(TemplateVersion.created_at.desc())
+        )
+        current_version_str = result.scalars().first()
+
+        # 解析当前版本字符串，默认为 "1.0.0"
+        if current_version_str:
+            try:
+                parts = current_version_str.version.split(".")
+                major = int(parts[0])
+                minor = int(parts[1])
+                patch = int(parts[2])
+            except (AttributeError, IndexError, ValueError):
+                major, minor, patch = 1, 0, 0
+        else:
+            major, minor, patch = 1, 0, 0
+
+        # 根据变更类型更新版本号
+        if change_type == VersionChangeType.MAJOR:
+            major = template.current_version + 1
+            minor, patch = 0, 0
+        elif change_type == VersionChangeType.MINOR:
+            minor += 1
+            patch = 0
+        else:  # PATCH
+            patch += 1
+
+        new_version_str = f"{major}.{minor}.{patch}"
+        new_version_num = template.current_version + 1
+        template.current_version = new_version_num
+
+        version = TemplateVersion(
+            template_id=template.id,
+            version=new_version_str,
+            change_type=change_type,
+            change_description=change_desc,
+            is_active=False,
+            system_prompt=template_update.get("system_prompt"),
+            user_prompt=template_update.get("user_prompt"),
+            output_schema=template_update.get("output_schema"),
+        )
+        session.add(version)
+
+    template.updated_at = get_datetime_utc()
+    await session.flush()
+    await session.refresh(template)
+    return template
+
+
+async def delete_template(
+    session: AsyncSession,
+    template_id: int,
+) -> bool:
+    """删除模板（软删除）"""
+    template = await get_template(session, template_id)
+    if not template:
+        return False
+
+    template.is_deleted = True
+    template.deleted_at = get_datetime_utc()
+    await session.flush()
+    return True
+
+
+async def publish_template(
+    session: AsyncSession,
+    template_id: int,
+) -> OcrTemplate | None:
+    """发布模板"""
+    template = await get_template(session, template_id)
+    if not template:
+        return None
+
+    # 找到当前版本并激活
+    result = await session.execute(
+        model_select(TemplateVersion).where(
+            TemplateVersion.template_id == template_id,
+        ).order_by(TemplateVersion.created_at.desc())
+    )
+    current_version = result.scalars().first()
+
+    if current_version:
+        # 停用其他版本
+        result = await session.execute(
+            model_select(TemplateVersion).where(
+                TemplateVersion.template_id == template_id,
+                TemplateVersion.id != current_version.id,
+            )
+        )
+        for v in result.scalars().all():
+            v.is_active = False
+
+        current_version.is_active = True
+
+    template.status = "official"
+    template.updated_at = get_datetime_utc()
+    await session.flush()
+    await session.refresh(template)
+    return template
+
+
+# ===== 模板版本 CRUD =====
+
+
+async def get_template_versions(
+    session: AsyncSession,
+    template_id: int,
+) -> list[TemplateVersion]:
+    """获取模板的所有版本"""
+    result = await session.execute(
+        model_select(TemplateVersion)
+        .where(TemplateVersion.template_id == template_id)
+        .order_by(TemplateVersion.created_at.desc())
+    )
+    return list(result.scalars().all())
+
+
+async def get_active_template_version(
+    session: AsyncSession,
+    template_id: int,
+) -> TemplateVersion | None:
+    """获取模板的激活版本"""
+    result = await session.execute(
+        model_select(TemplateVersion)
+        .where(
+            TemplateVersion.template_id == template_id,
+            TemplateVersion.is_active == True,
+        )
+        .order_by(TemplateVersion.created_at.desc())
+    )
+    return result.scalar_one_or_none()
+
+
+async def get_latest_template_version(
+    session: AsyncSession,
+    template_id: int,
+) -> TemplateVersion | None:
+    """获取模板的最新版本（不检查激活状态）"""
+    result = await session.execute(
+        model_select(TemplateVersion)
+        .where(TemplateVersion.template_id == template_id)
+        .order_by(TemplateVersion.created_at.desc())
+    )
+    return result.scalar_one_or_none()
+
+
+async def get_template_version(
+    session: AsyncSession,
+    version_id: int,
+) -> TemplateVersion | None:
+    """根据版本ID获取模板版本"""
+    result = await session.execute(
+        model_select(TemplateVersion).where(TemplateVersion.id == version_id)
+    )
+    return result.scalar_one_or_none()
+
+
+async def get_template_version_fields(
+    session: AsyncSession,
+    version_id: int,
+) -> list[TemplateField]:
+    """获取版本的字段配置"""
+    result = await session.execute(
+        model_select(TemplateField)
+        .where(TemplateField.version_id == version_id)
+        .order_by(TemplateField.field_priority)
+    )
+    return list(result.scalars().all())
+
+
+async def rollback_template_version(
+    session: AsyncSession,
+    template_id: int,
+    version_id: int,
+) -> OcrTemplate | None:
+    """回滚模板到指定版本
+
+    将指定版本设为激活版本，并将模板的基础字段更新为该版本的数据。
+    同时停用其他版本。
+    """
+    template = await get_template(session, template_id)
+    if not template:
+        return None
+
+    # 获取要回滚到的版本
+    result = await session.execute(
+        model_select(TemplateVersion).where(
+            TemplateVersion.id == version_id,
+            TemplateVersion.template_id == template_id,
+        )
+    )
+    target_version = result.scalar_one_or_none()
+    if not target_version:
+        return None
+
+    # 停用所有版本
+    result = await session.execute(
+        model_select(TemplateVersion).where(
+            TemplateVersion.template_id == template_id,
+        )
+    )
+    for v in result.scalars().all():
+        v.is_active = False
+
+    # 激活目标版本
+    target_version.is_active = True
+
+    # 更新模板的基础字段为该版本的快照
+    template.system_prompt = target_version.system_prompt
+    template.user_prompt = target_version.user_prompt
+    template.output_schema = target_version.output_schema
+    template.updated_at = get_datetime_utc()
+
+    await session.flush()
+    await session.refresh(template)
+    return template
+
+
+# ===== 任务 CRUD =====
+
+
+async def create_ocr_task(
+    session: AsyncSession,
+    task_data: dict[str, Any],
+) -> OcrTask:
+    """创建 OCR 任务"""
+    # 生成 task_no
+    import time
+    task_no = f"OCR-{int(time.time() * 1000)}"
+    task_data["task_no"] = task_no
+
+    task = OcrTask(**task_data)
+    session.add(task)
+    await session.flush()
+    return task
+
+
+async def get_ocr_task(
+    session: AsyncSession,
+    task_id: int,
+) -> OcrTask | None:
+    """获取 OCR 任务"""
+    result = await session.execute(
+        model_select(OcrTask)
+        .where(
+            OcrTask.id == task_id,
+            OcrTask.is_deleted == False,
+        )
+        .options(selectinload(OcrTask.subtasks))
+    )
+    return result.scalar_one_or_none()
+
+
+async def get_ocr_tasks(
+    session: AsyncSession,
+    skip: int = 0,
+    limit: int = 20,
+    status: TaskStatus | None = None,
+    task_type: str | None = None,
+    division_ids: list[int] | None = None,
+) -> tuple[list[OcrTask], int]:
+    """获取 OCR 任务列表
+
+    Args:
+        session: 数据库会话
+        skip: 跳过记录数
+        limit: 返回记录数
+        status: 按状态筛选
+        task_type: 按类型筛选
+        division_ids: 按区县ID列表筛选（数据访问隔离）
+    """
+    query = model_select(OcrTask).where(OcrTask.is_deleted == False)
+
+    # 数据访问隔离：按区县过滤
+    if division_ids is not None and len(division_ids) > 0:
+        query = query.where(OcrTask.division_id.in_(division_ids))
+    elif division_ids is not None and len(division_ids) == 0:
+        # 用户没有任何区县权限，返回空列表
+        return [], 0
+
+    if status:
+        query = query.where(OcrTask.status == status)
+    if task_type:
+        query = query.where(OcrTask.task_type == task_type)
+
+    count_result = await session.execute(
+        select(func.count()).select_from(query.subquery())
+    )
+    total = count_result.scalar() or 0
+
+    query = query.offset(skip).limit(limit).order_by(OcrTask.created_at.desc())
+    result = await session.execute(query)
+    tasks = result.scalars().all()
+
+    return list(tasks), total
+
+
+async def update_ocr_task_progress(
+    session: AsyncSession,
+    task_id: int,
+) -> OcrTask | None:
+    """更新任务进度"""
+    task = await get_ocr_task(session, task_id)
+    if not task:
+        return None
+
+    # 统计子任务状态
+    result = await session.execute(
+        model_select(OcrSubtask).where(OcrSubtask.task_id == task_id)
+    )
+    subtasks = result.scalars().all()
+
+    total = len(subtasks)
+    completed = sum(1 for s in subtasks if s.status == SubtaskStatus.COMPLETED)
+    failed = sum(1 for s in subtasks if s.status == SubtaskStatus.FAILED)
+
+    task.total_count = total
+    task.completed_count = completed
+    task.failed_count = failed
+    task.progress = ((completed + failed) / total * 100) if total > 0 else 0
+
+    if task.progress >= 100:
+        task.status = TaskStatus.COMPLETED if failed == 0 else TaskStatus.FAILED
+        task.completed_at = get_datetime_utc()
+
+    await session.flush()
+    await session.refresh(task)
+    return task
+
+
+# ===== 子任务 CRUD =====
+
+
+async def create_ocr_subtask(
+    session: AsyncSession,
+    subtask_data: dict[str, Any],
+) -> OcrSubtask:
+    """创建 OCR 子任务"""
+    import time
+    # 生成 subtask_no
+    if "subtask_no" not in subtask_data or not subtask_data["subtask_no"]:
+        subtask_data["subtask_no"] = f"SUB-{int(time.time() * 1000)}"
+    # 生成 business_id
+    if "business_id" not in subtask_data or not subtask_data["business_id"]:
+        subtask_data["business_id"] = f"BIZ-{int(time.time() * 1000)}"
+    # 生成 archive_type
+    if "archive_type" not in subtask_data or not subtask_data["archive_type"]:
+        subtask_data["archive_type"] = "UNKNOWN"
+
+    subtask = OcrSubtask(**subtask_data)
+    session.add(subtask)
+    await session.flush()
+    return subtask
+
+
+async def get_subtask(
+    session: AsyncSession,
+    subtask_id: int,
+) -> OcrSubtask | None:
+    """获取子任务"""
+    result = await session.execute(
+        model_select(OcrSubtask).where(OcrSubtask.id == subtask_id)
+    )
+    return result.scalar_one_or_none()
+
+
+async def update_subtask_result(
+    session: AsyncSession,
+    subtask_id: int,
+    results: list[dict[str, Any]],
+) -> OcrSubtask | None:
+    """更新子任务结果"""
+    subtask = await get_subtask(session, subtask_id)
+    if not subtask:
+        return None
+
+    # 删除旧结果
+    old_results = await session.execute(
+        model_select(OcrResult).where(OcrResult.subtask_id == subtask_id)
+    )
+    for r in old_results.scalars().all():
+        await session.delete(r)
+
+    # 插入新结果
+    for r_data in results:
+        result = OcrResult(
+            subtask_id=subtask_id,
+            field_name=r_data["field_name"],
+            field_value=r_data.get("field_value"),
+            field_bbox=r_data.get("field_bbox"),
+            confidence=r_data.get("confidence"),
+            source_field_id=r_data.get("source_field_id"),
+        )
+        session.add(result)
+
+    subtask.status = SubtaskStatus.COMPLETED
+    subtask.completed_at = get_datetime_utc()
+    if "processing_time_ms" in results[0] if results else False:
+        subtask.processing_time_ms = results[0].get("processing_time_ms")
+
+    await session.flush()
+    await session.refresh(subtask)
+    return subtask
+
+
+async def update_subtask_from_worker_result(
+    session: AsyncSession,
+    subtask_id: int,
+    status: str,
+    result_json: dict[str, Any] | None = None,
+    error_message: str | None = None,
+    processing_time_ms: int | None = None,
+    archive_client=None,
+) -> tuple[OcrSubtask | None, OcrTask | None]:
+    """
+    从 Worker 回调更新子任务结果
+
+    Args:
+        session: 数据库会话
+        subtask_id: 子任务ID
+        status: 处理状态 SUCCESS/FAILED
+        result_json: OCR 结果 JSON
+        error_message: 错误信息
+        processing_time_ms: 处理耗时
+        archive_client: 档案客户端实例（用于创建校验任务）
+
+    Returns:
+        (subtask, task): 更新后的子任务和主任务
+    """
+    from app.core.config import settings
+
+    subtask = await get_subtask(session, subtask_id)
+    if not subtask:
+        return None, None
+
+    task = await get_ocr_task(session, subtask.task_id)
+    if not task:
+        return subtask, None
+
+    if status == "SUCCESS":
+        subtask.status = SubtaskStatus.COMPLETED
+        subtask.completed_at = get_datetime_utc()
+        subtask.error_message = None
+
+        if result_json and "fields" in result_json:
+            # 删除旧结果
+            old_results = await session.execute(
+                model_select(OcrResult).where(OcrResult.subtask_id == subtask_id)
+            )
+            for r in old_results.scalars().all():
+                await session.delete(r)
+
+            # 插入新结果
+            for field_data in result_json.get("fields", []):
+                result = OcrResult(
+                    subtask_id=subtask_id,
+                    business_id=subtask.business_id if subtask else f"BIZ-{subtask_id}",
+                    business_type="VALIDATION",  # 验证任务的业务类型
+                    division_id=subtask.division_id if subtask and hasattr(subtask, 'division_id') else 0,
+                    archive_type=subtask.archive_type if subtask and hasattr(subtask, 'archive_type') else "UNKNOWN",
+                    ocr_result_json=result_json,  # 完整的 OCR 结果 JSON
+                    field_name=field_data.get("field_name", ""),
+                    field_value=field_data.get("field_value"),
+                    field_bbox=field_data.get("field_bbox"),
+                    confidence=field_data.get("confidence"),
+                    source_field_id=field_data.get("source_field_id"),
+                )
+                session.add(result)
+    else:  # FAILED
+        subtask.status = SubtaskStatus.FAILED
+        subtask.completed_at = get_datetime_utc()
+        subtask.error_message = error_message
+
+    if processing_time_ms:
+        subtask.processing_time_ms = processing_time_ms
+
+    await session.flush()
+    await session.refresh(subtask)
+
+    # 更新主任务进度
+    await update_ocr_task_progress(session, task.id)
+    await session.refresh(task)
+
+    # 如果是验证任务，同步更新验证记录状态
+    if task.task_type == TaskType.VALIDATION:
+        validation_result = await session.execute(
+            model_select(TemplateValidation).where(
+                TemplateValidation.task_id == task.id,
+                TemplateValidation.is_deleted == False,
+            )
+        )
+        validation = validation_result.scalar_one_or_none()
+        if validation:
+            validation.status = task.status.value if hasattr(task.status, 'value') else task.status
+            validation.progress = task.progress
+            if task.status == TaskStatus.COMPLETED:
+                validation.status = "success"
+                validation.progress = 100.0
+            elif task.status == TaskStatus.FAILED:
+                validation.status = "failed"
+            elif task.progress > 0 and validation.status == "pending":
+                validation.status = "processing"
+            if result_json:
+                validation.ocr_result_json = result_json
+            await session.flush()
+
+            # 根据置信度阈值创建校验任务
+            if (
+                status == "SUCCESS"
+                and result_json and "fields" in result_json
+                and archive_client is not None
+            ):
+                confidence_threshold = settings.VERIFICATION_CONFIDENCE_THRESHOLD
+                sample_rate = settings.VERIFICATION_SAMPLE_RATE
+
+                for field_data in result_json.get("fields", []):
+                    confidence = field_data.get("confidence")
+                    if confidence is None:
+                        continue
+
+                    # 低置信度字段：直接创建校验任务
+                    if confidence < confidence_threshold:
+                        await _create_verification_task(
+                            archive_client=archive_client,
+                            validation_id=validation.id,
+                            archive_id=subtask.archive_id,
+                            field_data=field_data,
+                            verification_type="LOW_CONFIDENCE",
+                        )
+                    # 抽样校验：根据采样率决定是否创建
+                    elif confidence >= confidence_threshold and sample_rate < 1.0:
+                        import random
+                        if random.random() < sample_rate:
+                            await _create_verification_task(
+                                archive_client=archive_client,
+                                validation_id=validation.id,
+                                archive_id=subtask.archive_id,
+                                field_data=field_data,
+                                verification_type="SAMPLE",
+                            )
+
+    return subtask, task
+
+
+async def _create_verification_task(
+    archive_client,
+    validation_id: int,
+    archive_id: int,
+    field_data: dict,
+    verification_type: str = "LOW_CONFIDENCE",
+) -> None:
+    """创建校验任务到 archive-api"""
+    try:
+        task_data = {
+            "validation_id": validation_id,
+            "archive_id": archive_id,
+            "field_name": field_data.get("field_name", ""),
+            "ocr_value": field_data.get("field_value") or "",
+            "confidence": field_data.get("confidence") or 0.0,
+            "verification_type": verification_type,
+        }
+        await archive_client.create_verification_task(task_data)
+    except Exception:
+        # 校验任务创建失败不影响主流程，仅记录日志
+        pass
+
+
+async def retry_subtask(
+    session: AsyncSession,
+    subtask_id: int,
+    archive_client,  # archive_client instance
+) -> tuple[OcrSubtask | None, OcrTask | None]:
+    """
+    重试失败的子任务
+
+    Args:
+        session: 数据库会话
+        subtask_id: 子任务ID
+        archive_client: 档案客户端实例
+
+    Returns:
+        (subtask, task): 更新后的子任务和主任务
+    """
+    from app.core.interface_config_client import get_ocr_flow_config
+
+    subtask = await get_subtask(session, subtask_id)
+    if not subtask:
+        return None, None
+
+    if subtask.status != SubtaskStatus.FAILED:
+        return None, None
+
+    task = await get_ocr_task(session, subtask.task_id)
+    if not task:
+        return subtask, None
+
+    # 获取模板版本信息
+    template_version = await get_template_version(session, subtask.template_version_id)
+    if not template_version:
+        return None, None
+
+    # 获取模板信息
+    template = await get_template(session, task.template_id)
+    if not template:
+        return None, None
+
+    # 获取档案信息
+    archive = await archive_client.get_archive(subtask.archive_id)
+    if not archive:
+        return None, None
+
+    # 获取档案文件路径
+    files = await archive_client.get_archive_files(subtask.archive_id)
+    file_paths = [f["file_path"] for f in files if f.get("file_path")]
+    if not file_paths:
+        return None, None
+
+    # 获取 OCR Flow 配置（仅当 model_provider=internal 时使用）
+    ocr_flow_config = None
+    if template.model_provider.value == "internal":
+        ocr_flow_config = await get_ocr_flow_config(session)
+        if not ocr_flow_config:
+            return None, None
+
+    # 重置子任务状态
+    subtask.status = SubtaskStatus.PENDING
+    subtask.retry_count = subtask.retry_count + 1
+    subtask.error_message = None
+    subtask.started_at = None
+    subtask.completed_at = None
+
+    # 获取 division_id
+    division_id = archive.get("division_id", 0) if archive else 0
+
+    # 构建 MQ 消息体
+    payload = {
+        "task_id": str(task.id),
+        "subtask_id": str(subtask.id),
+        "division_id": division_id,
+        "archive_id": str(subtask.archive_id),
+        "archive_type": subtask.archive_type,
+        "imgno": subtask.archive_id,
+        "img_type": subtask.archive_type,
+        "file_paths": file_paths,
+        "model_provider": template.model_provider.value,
+        "concurrency": task.concurrency or 1,
+        "ollama_config": {
+            "model_name": template.model_name,
+            "system_prompt": template_version.system_prompt or "",
+            "user_prompt": template_version.user_prompt or "",
+            "timeout": 120,
+        },
+        "ocr_flow_config": ocr_flow_config,
+        "output_schema": template_version.output_schema,
+    }
+
+    # 发送 MQ 消息
+    from app.core.mq import mq_producer
+    from app.core.config import settings
+
+    queue_name = subtask.queue_name or settings.OCR_QUEUE_NORMAL
+    priority = task.priority.value if hasattr(task.priority, 'value') else task.priority
+
+    message_id = await mq_producer.publish_task(
+        queue_name=queue_name,
+        payload=payload,
+        priority=priority,
+    )
+
+    # 更新子任务的 message_id
+    subtask.message_id = message_id
+
+    await session.flush()
+    await session.refresh(subtask)
+
+    return subtask, task
+
+
+# ===== 模板验证 CRUD =====
+
+
+async def create_template_validation(
+    session: AsyncSession,
+    validation_data: dict[str, Any],
+) -> TemplateValidation:
+    """创建模板验证记录"""
+    validation = TemplateValidation(**validation_data)
+    session.add(validation)
+    await session.flush()
+    return validation
+
+
+async def get_template_validation(
+    session: AsyncSession,
+    validation_id: int,
+) -> TemplateValidation | None:
+    """获取模板验证记录"""
+    result = await session.execute(
+        model_select(TemplateValidation).where(
+            TemplateValidation.id == validation_id,
+            TemplateValidation.is_deleted == False,
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+async def update_template_validation_result(
+    session: AsyncSession,
+    validation_id: int,
+    result_json: dict[str, Any],
+    status: str = "success",
+) -> TemplateValidation | None:
+    """更新模板验证结果"""
+    validation = await get_template_validation(session, validation_id)
+    if not validation:
+        return None
+
+    validation.ocr_result_json = result_json
+    validation.status = status
+    validation.progress = 100
+    await session.flush()
+    await session.refresh(validation)
+    return validation
+
+
+async def update_validation_satisfaction(
+    session: AsyncSession,
+    validation_id: int,
+    rating: str,
+    feedback: str | None,
+    validated_by: int | None = None,
+) -> TemplateValidation | None:
+    """更新验证满意度"""
+    validation = await get_template_validation(session, validation_id)
+    if not validation:
+        return None
+
+    validation.satisfaction_rating = rating
+    validation.satisfaction_feedback = feedback
+    if validated_by is not None:
+        validation.validated_by = validated_by
+    await session.flush()
+    await session.refresh(validation)
+    return validation
+
+
+async def get_template_validations(
+    session: AsyncSession,
+    skip: int = 0,
+    limit: int = 20,
+    template_id: int | None = None,
+    status: str | None = None,
+    division_ids: list[int] | None = None,
+) -> tuple[list[TemplateValidation], int]:
+    """获取模板验证列表（支持分页和筛选）
+
+    Args:
+        session: 数据库会话
+        skip: 跳过记录数
+        limit: 返回记录数
+        template_id: 按模板ID筛选
+        status: 按状态筛选
+        division_ids: 按区县ID列表筛选（数据访问隔离）
+    """
+    query = model_select(TemplateValidation).where(TemplateValidation.is_deleted == False)
+
+    # 数据访问隔离：按区县过滤
+    if division_ids is not None and len(division_ids) > 0:
+        query = query.where(TemplateValidation.division_id.in_(division_ids))
+    elif division_ids is not None and len(division_ids) == 0:
+        # 用户没有任何区县权限，返回空列表
+        return [], 0
+
+    if template_id is not None:
+        query = query.where(TemplateValidation.template_id == template_id)
+    if status is not None:
+        query = query.where(TemplateValidation.status == status)
+
+    # 获取总数
+    count_query = select(func.count()).select_from(query.subquery())
+    count_result = await session.execute(count_query)
+    total = count_result.scalar() or 0
+
+    # 分页查询
+    query = query.offset(skip).limit(limit).order_by(TemplateValidation.created_at.desc())
+    result = await session.execute(query)
+    validations = result.scalars().all()
+
+    return list(validations), total
+
+
+async def get_validation_with_results(
+    session: AsyncSession,
+    validation_id: int,
+) -> tuple[TemplateValidation | None, list[OcrSubtask], list[OcrResult]]:
+    """获取验证详情及所有子任务结果和字段结果"""
+    validation = await get_template_validation(session, validation_id)
+    if not validation:
+        return None, [], []
+
+    # 获取关联的任务和子任务
+    task = await get_ocr_task(session, validation.task_id) if validation.task_id else None
+    if not task:
+        return validation, [], []
+
+    subtasks_result = await session.execute(
+        model_select(OcrSubtask).where(
+            OcrSubtask.task_id == task.id,
+            OcrSubtask.is_deleted == False,
+        )
+    )
+    subtasks = list(subtasks_result.scalars().all())
+
+    # 获取所有子任务的OCR结果
+    subtask_ids = [s.id for s in subtasks]
+    if subtask_ids:
+        results_result = await session.execute(
+            model_select(OcrResult).where(OcrResult.subtask_id.in_(subtask_ids))
+        )
+        results = list(results_result.scalars().all())
+    else:
+        results = []
+
+    return validation, subtasks, results
+
+
+# ===== 字段冲突 CRUD =====
+
+
+async def get_conflicts_by_validation(
+    session: AsyncSession,
+    validation_id: int,
+    subtask_ids: list[int] | None = None,
+) -> list[FieldConflict]:
+    """获取验证记录关联的字段冲突"""
+    if not subtask_ids:
+        return []
+
+    # 获取子任务的 business_id 列表
+    subtask_result = await session.execute(
+        model_select(OcrSubtask.business_id).where(
+            OcrSubtask.id.in_(subtask_ids)
+        )
+    )
+    business_ids = [r[0] for r in subtask_result.fetchall()]
+
+    if not business_ids:
+        return []
+
+    # 使用 business_id 查询冲突表（因为 bdc_field_conflict 表用的是 business_id 而不是 subtask_id）
+    query = model_select(FieldConflict).where(
+        FieldConflict.business_id.in_(business_ids)
+    )
+    result = await session.execute(query)
+    return list(result.scalars().all())
+
+
+async def resolve_conflict(
+    session: AsyncSession,
+    conflict_id: int,
+    resolved_value: str,
+    resolution: str = "manual",
+) -> FieldConflict | None:
+    """解决单个字段冲突"""
+    result = await session.execute(
+        model_select(FieldConflict).where(FieldConflict.id == conflict_id)
+    )
+    conflict = result.scalar_one_or_none()
+    if not conflict:
+        return None
+
+    conflict.selected_value = resolved_value
+    conflict.select_reason = resolution
+    await session.flush()
+    await session.refresh(conflict)
+    return conflict
+
+
+async def batch_resolve_conflicts(
+    session: AsyncSession,
+    conflict_updates: list[dict[str, Any]],
+) -> list[FieldConflict]:
+    """批量解决字段冲突"""
+    resolved = []
+    for update in conflict_updates:
+        conflict_id = update.get("conflict_id")
+        resolved_value = update.get("resolved_value")
+        resolution = update.get("resolution", "manual")
+
+        if conflict_id and resolved_value:
+            conflict = await resolve_conflict(
+                session, conflict_id, resolved_value, resolution
+            )
+            if conflict:
+                resolved.append(conflict)
+
+    return resolved
+
+
+# ===== 统计查询 =====
+
+
+async def get_statistics_overview(
+    session: AsyncSession,
+    division_ids: list[int] | None = None,
+) -> dict:
+    """
+    获取统计概览
+
+    Args:
+        session: 数据库会话
+        division_ids: 按区县ID列表筛选（数据访问隔离）
+
+    Returns:
+        统计概览字典
+    """
+    from datetime import date
+    today = date.today()
+    today_start = datetime.combine(today, datetime.min.time())
+    today_end = datetime.combine(today, datetime.max.time())
+
+    # 基础查询条件
+    def apply_division_filter(query):
+        if division_ids is not None and len(division_ids) > 0:
+            return query.where(OcrTask.division_id.in_(division_ids))
+        return query
+
+    # 1. 今日处理量（子任务维度）
+    subtask_query = model_select(OcrSubtask).where(
+        OcrSubtask.completed_at >= today_start,
+        OcrSubtask.completed_at <= today_end,
+        cast(OcrSubtask.status, String) == "COMPLETED",
+    )
+    if division_ids is not None and len(division_ids) > 0:
+        subtask_query = subtask_query.where(OcrSubtask.division_id.in_(division_ids))
+    today_result = await session.execute(select(func.count()).select_from(subtask_query.subquery()))
+    today_processed = today_result.scalar() or 0
+
+    # 2. 今日总子任务数
+    today_total_query = model_select(OcrSubtask).where(
+        OcrSubtask.created_at >= today_start,
+        OcrSubtask.created_at <= today_end,
+    )
+    if division_ids is not None and len(division_ids) > 0:
+        today_total_query = today_total_query.where(OcrSubtask.division_id.in_(division_ids))
+    today_total_result = await session.execute(select(func.count()).select_from(today_total_query.subquery()))
+    today_total = today_total_result.scalar() or 0
+
+    # 3. 今日识别成功率
+    today_success_rate = (today_processed / today_total * 100) if today_total > 0 else 0.0
+
+    # 4. 平均处理时间
+    avg_time_query = model_select(func.avg(OcrSubtask.processing_time_ms)).where(
+        OcrSubtask.processing_time_ms.isnot(None),
+        cast(OcrSubtask.status, String) == "COMPLETED",
+    )
+    if division_ids is not None and len(division_ids) > 0:
+        avg_time_query = avg_time_query.where(OcrSubtask.division_id.in_(division_ids))
+    avg_time_result = await session.execute(avg_time_query)
+    avg_time = avg_time_result.scalar() or 0.0
+
+    # 5. 任务状态统计（主任务维度）
+    task_query = model_select(OcrTask).where(OcrTask.is_deleted == False)
+    if division_ids is not None and len(division_ids) > 0:
+        task_query = task_query.where(OcrTask.division_id.in_(division_ids))
+
+    pending_query = task_query.where(cast(OcrTask.status, String) == "PENDING")
+    pending_result = await session.execute(select(func.count()).select_from(pending_query.subquery()))
+    pending_tasks = pending_result.scalar() or 0
+
+    processing_query = task_query.where(cast(OcrTask.status, String) == "PROCESSING")
+    processing_result = await session.execute(select(func.count()).select_from(processing_query.subquery()))
+    processing_tasks = processing_result.scalar() or 0
+
+    completed_query = task_query.where(cast(OcrTask.status, String) == "COMPLETED")
+    completed_result = await session.execute(select(func.count()).select_from(completed_query.subquery()))
+    completed_tasks = completed_result.scalar() or 0
+
+    failed_query = task_query.where(cast(OcrTask.status, String) == "FAILED")
+    failed_result = await session.execute(select(func.count()).select_from(failed_query.subquery()))
+    failed_tasks = failed_result.scalar() or 0
+
+    return {
+        "today_processed": today_processed,
+        "today_total": today_total,
+        "today_success_rate": round(today_success_rate, 2),
+        "avg_processing_time_ms": round(avg_time, 2) if avg_time else 0.0,
+        "pending_tasks": pending_tasks,
+        "processing_tasks": processing_tasks,
+        "completed_tasks": completed_tasks,
+        "failed_tasks": failed_tasks,
+        "queue_backlog": {"high": 0, "normal": 0, "low": 0},  # TODO: 从 RabbitMQ 获取
+    }
+
+
+async def get_task_trend(
+    session: AsyncSession,
+    days: int = 7,
+    division_ids: list[int] | None = None,
+) -> list[dict]:
+    """
+    获取任务趋势（近N天）
+
+    Args:
+        session: 数据库会话
+        days: 天数
+        division_ids: 按区县ID列表筛选（数据访问隔离）
+
+    Returns:
+        每日趋势列表
+    """
+    from datetime import date, timedelta
+
+    trend_data = []
+    today = date.today()
+
+    for i in range(days - 1, -1, -1):
+        target_date = today - timedelta(days=i)
+        day_start = datetime.combine(target_date, datetime.min.time())
+        day_end = datetime.combine(target_date, datetime.max.time())
+
+        # 新建任务数
+        created_query = select(func.count(OcrTask.id)).where(
+            OcrTask.created_at >= day_start,
+            OcrTask.created_at <= day_end,
+        )
+        if division_ids is not None and len(division_ids) > 0:
+            created_query = created_query.where(OcrTask.division_id.in_(division_ids))
+        created_result = await session.execute(created_query)
+        created_count = created_result.scalar() or 0
+
+        # 完成任务数
+        completed_query = select(func.count(OcrSubtask.id)).where(
+            OcrSubtask.completed_at >= day_start,
+            OcrSubtask.completed_at <= day_end,
+            cast(OcrSubtask.status, String) == "COMPLETED",
+        )
+        if division_ids is not None and len(division_ids) > 0:
+            completed_query = completed_query.where(OcrSubtask.division_id.in_(division_ids))
+        completed_result = await session.execute(completed_query)
+        completed_count = completed_result.scalar() or 0
+
+        # 成功任务数
+        success_query = select(func.count(OcrSubtask.id)).where(
+            OcrSubtask.completed_at >= day_start,
+            OcrSubtask.completed_at <= day_end,
+            cast(OcrSubtask.status, String) == "COMPLETED",
+        )
+        if division_ids is not None and len(division_ids) > 0:
+            success_query = success_query.where(OcrSubtask.division_id.in_(division_ids))
+        success_result = await session.execute(success_query)
+        success_count = success_result.scalar() or 0
+
+        # 失败任务数
+        failed_query = select(func.count(OcrSubtask.id)).where(
+            OcrSubtask.completed_at >= day_start,
+            OcrSubtask.completed_at <= day_end,
+            cast(OcrSubtask.status, String) == "FAILED",
+        )
+        if division_ids is not None and len(division_ids) > 0:
+            failed_query = failed_query.where(OcrSubtask.division_id.in_(division_ids))
+        failed_result = await session.execute(failed_query)
+        failed_count = failed_result.scalar() or 0
+
+        success_rate = (success_count / completed_count * 100) if completed_count > 0 else 0.0
+
+        trend_data.append({
+            "date": target_date.isoformat(),
+            "created_count": created_count,
+            "completed_count": completed_count,
+            "success_count": success_count,
+            "failed_count": failed_count,
+            "success_rate": round(success_rate, 2),
+        })
+
+    return trend_data
+
+
+async def get_archive_type_stats(
+    session: AsyncSession,
+    division_ids: list[int] | None = None,
+) -> list[dict]:
+    """
+    获取档案类型统计
+
+    Args:
+        session: 数据库会话
+        division_ids: 按区县ID列表筛选（数据访问隔离）
+
+    Returns:
+        各档案类型统计列表
+    """
+    # 获取所有档案类型的统计
+    query = select(
+        OcrSubtask.archive_type,
+        func.count(OcrSubtask.id).label("total_count"),
+    ).group_by(OcrSubtask.archive_type)
+
+    if division_ids is not None and len(division_ids) > 0:
+        query = query.where(OcrSubtask.division_id.in_(division_ids))
+
+    result = await session.execute(query)
+    rows = result.all()
+
+    stats_data = []
+    for row in rows:
+        archive_type = row.archive_type or "UNKNOWN"
+
+        # 成功数
+        success_query = select(func.count(OcrSubtask.id)).where(
+            OcrSubtask.archive_type == archive_type,
+            cast(OcrSubtask.status, String) == "COMPLETED",
+        )
+        if division_ids is not None and len(division_ids) > 0:
+            success_query = success_query.where(OcrSubtask.division_id.in_(division_ids))
+        success_result = await session.execute(success_query)
+        success_count = success_result.scalar() or 0
+
+        # 失败数
+        failed_query = select(func.count(OcrSubtask.id)).where(
+            OcrSubtask.archive_type == archive_type,
+            cast(OcrSubtask.status, String) == "FAILED",
+        )
+        if division_ids is not None and len(division_ids) > 0:
+            failed_query = failed_query.where(OcrSubtask.division_id.in_(division_ids))
+        failed_result = await session.execute(failed_query)
+        failed_count = failed_result.scalar() or 0
+
+        total_count = row.total_count
+        success_rate = (success_count / total_count * 100) if total_count > 0 else 0.0
+
+        stats_data.append({
+            "archive_type": archive_type,
+            "total_count": total_count,
+            "success_count": success_count,
+            "failed_count": failed_count,
+            "success_rate": round(success_rate, 2),
+        })
+
+    return stats_data
+
+
+# ===== 预警规则 CRUD =====
+
+
+async def create_alert_rule(
+    session: AsyncSession,
+    rule_data: dict[str, Any],
+) -> AlertRule:
+    """创建预警规则"""
+    rule = AlertRule(**rule_data)
+    session.add(rule)
+    await session.flush()
+    await session.refresh(rule)
+    return rule
+
+
+async def get_alert_rule(
+    session: AsyncSession,
+    rule_id: int,
+) -> AlertRule | None:
+    """获取预警规则详情"""
+    result = await session.execute(
+        model_select(AlertRule).where(AlertRule.id == rule_id)
+    )
+    return result.scalar_one_or_none()
+
+
+async def get_alert_rules(
+    session: AsyncSession,
+    division_id: int | None = None,
+    enabled: bool | None = None,
+) -> list[AlertRule]:
+    """获取预警规则列表"""
+    query = model_select(AlertRule)
+
+    if division_id is not None:
+        query = query.where(
+            (AlertRule.division_id == division_id) | (AlertRule.division_id.is_(None))
+        )
+
+    if enabled is not None:
+        query = query.where(AlertRule.enabled == enabled)
+
+    query = query.order_by(AlertRule.id.desc())
+    result = await session.execute(query)
+    return list(result.scalars().all())
+
+
+async def update_alert_rule(
+    session: AsyncSession,
+    rule_id: int,
+    rule_data: dict[str, Any],
+) -> AlertRule | None:
+    """更新预警规则"""
+    rule = await get_alert_rule(session, rule_id)
+    if not rule:
+        return None
+
+    for key, value in rule_data.items():
+        if value is not None:
+            setattr(rule, key, value)
+
+    session.add(rule)
+    await session.flush()
+    await session.refresh(rule)
+    return rule
+
+
+async def delete_alert_rule(
+    session: AsyncSession,
+    rule_id: int,
+) -> bool:
+    """删除预警规则"""
+    rule = await get_alert_rule(session, rule_id)
+    if not rule:
+        return False
+
+    await session.delete(rule)
+    await session.flush()
+    return True
+
+
+# ===== 预警记录 CRUD =====
+
+
+async def create_alert_record(
+    session: AsyncSession,
+    record_data: dict[str, Any],
+) -> AlertRecord:
+    """创建预警记录"""
+    record = AlertRecord(**record_data)
+    session.add(record)
+    await session.flush()
+    await session.refresh(record)
+    return record
+
+
+async def get_alert_record(
+    session: AsyncSession,
+    record_id: int,
+) -> AlertRecord | None:
+    """获取预警记录详情"""
+    result = await session.execute(
+        model_select(AlertRecord).where(AlertRecord.id == record_id)
+    )
+    return result.scalar_one_or_none()
+
+
+async def get_alert_records(
+    session: AsyncSession,
+    division_id: int | None = None,
+    is_resolved: bool | None = None,
+    alert_type: str | None = None,
+    page: int = 1,
+    page_size: int = 20,
+) -> tuple[list[AlertRecord], int]:
+    """获取预警记录列表（分页）"""
+    query = model_select(AlertRecord)
+
+    if division_id is not None:
+        query = query.where(
+            (AlertRecord.division_id == division_id) | (AlertRecord.division_id.is_(None))
+        )
+
+    if is_resolved is not None:
+        query = query.where(AlertRecord.is_resolved == is_resolved)
+
+    if alert_type:
+        query = query.where(AlertRecord.alert_type == alert_type)
+
+    # 获取总数
+    count_query = select(func.count()).select_from(query.subquery())
+    count_result = await session.execute(count_query)
+    total = count_result.scalar() or 0
+
+    # 分页
+    query = query.order_by(AlertRecord.created_at.desc())
+    query = query.offset((page - 1) * page_size).limit(page_size)
+
+    result = await session.execute(query)
+    records = list(result.scalars().all())
+
+    return records, total
+
+
+async def resolve_alert_record(
+    session: AsyncSession,
+    record_id: int,
+    resolved_by: int | None = None,
+) -> AlertRecord | None:
+    """标记预警记录为已解决"""
+    record = await get_alert_record(session, record_id)
+    if not record:
+        return None
+
+    record.is_resolved = True
+    record.resolved_at = datetime.utcnow()
+    if resolved_by:
+        record.resolved_by = resolved_by
+
+    session.add(record)
+    await session.flush()
+    await session.refresh(record)
+    return record

@@ -1,0 +1,32 @@
+[project]
+name = "ocr-api"
+version = "0.1.0"
+description = "OCR API 服务 - 任务管理、模板管理、主数据管理"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.111.0",
+    "uvicorn>=0.30.0",
+    "sqlmodel>=0.0.21",
+    "pydantic>=2.0",
+    "pydantic-settings>=2.0",
+    "aio-pika>=9.0",
+    "asyncpg>=0.29.0",
+    "python-multipart>=0.0.9",
+    "httpx>=0.25.0",
+    "bdc-aiop-shared",
+    "psycopg[binary]>=3.1",
+    "psycopg2-binary>=2.9",
+    "alembic>=1.13",
+    "greenlet>=3.3.2",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv.sources]
+bdc-aiop-shared = { path = "../../packages/shared" }
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]

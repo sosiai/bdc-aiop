@@ -1,0 +1,344 @@
+/**
+ * OCR API 客户端
+ * 调用 OCR 模板管理、任务管理、验证管理接口
+ */
+
+import axios from "axios"
+
+const OCR_API_BASE = "/api/v1/dg/ocr"
+const OCR_API_URL = import.meta.env.VITE_OCR_API_URL ?? ""
+
+const ocrApiClient = axios.create({
+  // 优先使用显式环境变量；未配置时走同源 + Vite proxy
+  baseURL: OCR_API_URL,
+  timeout: 30000,
+  headers: {
+    "Content-Type": "application/json",
+  },
+})
+
+// 请求拦截器 - 添加 auth token
+ocrApiClient.interceptors.request.use((config) => {
+  const token = localStorage.getItem("access_token")
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`
+  }
+  return config
+})
+
+// 响应拦截器 - 处理 401 未授权，自动退出登录
+ocrApiClient.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      localStorage.removeItem("access_token")
+      window.location.href = "/login"
+    }
+    return Promise.reject(error)
+  },
+)
+
+import type {
+  BatchConflictResolveRequest,
+  ConflictResolveRequest,
+  FieldConflictResponse,
+  MessageResponse,
+  OcrTaskCreate,
+  OcrTaskDetailResponse,
+  OcrTaskResponse,
+  OcrTemplateCreate,
+  OcrTemplateDetailResponse,
+  OcrTemplateResponse,
+  OcrTemplateUpdate,
+  PaginatedResponse,
+  SatisfactionRating,
+  TemplateValidationResponse,
+  ValidationCreate,
+  ValidationResultResponse,
+} from "./ocr-types"
+
+export const ocrApi = {
+  // ===== 模板管理 =====
+
+  /** 获取模板列表 */
+  async listTemplates(params?: {
+    page?: number
+    page_size?: number
+    archive_type?: string
+    status?: string
+  }): Promise<PaginatedResponse<OcrTemplateResponse>> {
+    const { data } = await ocrApiClient.get<
+      PaginatedResponse<OcrTemplateResponse>
+    >(`${OCR_API_BASE}/templates`, { params })
+    return data
+  },
+
+  /** 获取模板详情 */
+  async getTemplate(templateId: string): Promise<OcrTemplateDetailResponse> {
+    const { data } = await ocrApiClient.get<OcrTemplateDetailResponse>(
+      `${OCR_API_BASE}/templates/${templateId}`,
+    )
+    return data
+  },
+
+  /** 创建模板 */
+  async createTemplate(template: OcrTemplateCreate): Promise<MessageResponse> {
+    const { data } = await ocrApiClient.post<MessageResponse>(
+      `${OCR_API_BASE}/templates`,
+      template,
+    )
+    return data
+  },
+
+  /** 更新模板 */
+  async updateTemplate(
+    templateId: string,
+    template: OcrTemplateUpdate,
+  ): Promise<MessageResponse> {
+    const { data } = await ocrApiClient.put<MessageResponse>(
+      `${OCR_API_BASE}/templates/${templateId}`,
+      template,
+    )
+    return data
+  },
+
+  /** 删除模板 */
+  async deleteTemplate(templateId: string): Promise<MessageResponse> {
+    const { data } = await ocrApiClient.delete<MessageResponse>(
+      `${OCR_API_BASE}/templates/${templateId}`,
+    )
+    return data
+  },
+
+  /** 发布模板 */
+  async publishTemplate(templateId: string): Promise<MessageResponse> {
+    const { data } = await ocrApiClient.post<MessageResponse>(
+      `${OCR_API_BASE}/templates/${templateId}/publish`,
+    )
+    return data
+  },
+
+  /** 获取模板字段映射配置 */
+  async getTemplateFields(templateId: string): Promise<MessageResponse> {
+    const { data } = await ocrApiClient.get<MessageResponse>(
+      `${OCR_API_BASE}/templates/${templateId}/fields`,
+    )
+    return data
+  },
+
+  /** 更新模板字段映射配置 */
+  async updateTemplateFields(
+    templateId: string,
+    fields: Array<{
+      business_field_id: string
+      business_field_name: string
+      field_type: string
+      field_priority?: number
+      archive_type_priority?: number
+      description?: string | null
+      enum_values?: string[] | null
+      return_fields: Array<{
+        label: string
+        json_key: string
+        priority?: number
+      }>
+    }>,
+    changeDescription?: string,
+  ): Promise<MessageResponse> {
+    const { data } = await ocrApiClient.put<MessageResponse>(
+      `${OCR_API_BASE}/templates/${templateId}/fields`,
+      fields,
+      { params: { change_description: changeDescription } },
+    )
+    return data
+  },
+
+  /** 回滚模板到指定版本 */
+  async rollbackTemplateVersion(
+    templateId: string,
+    versionId: number,
+  ): Promise<MessageResponse> {
+    const { data } = await ocrApiClient.post<MessageResponse>(
+      `${OCR_API_BASE}/templates/${templateId}/rollback/${versionId}`,
+    )
+    return data
+  },
+
+  // ===== 任务管理 =====
+
+  /** 获取任务列表 */
+  async listTasks(params?: {
+    page?: number
+    page_size?: number
+    status?: string
+    priority?: string
+  }): Promise<PaginatedResponse<OcrTaskResponse>> {
+    const { data } = await ocrApiClient.get<PaginatedResponse<OcrTaskResponse>>(
+      `${OCR_API_BASE}/tasks`,
+      { params },
+    )
+    return data
+  },
+
+  /** 获取任务详情 */
+  async getTask(taskId: string): Promise<OcrTaskDetailResponse> {
+    const { data } = await ocrApiClient.get<OcrTaskDetailResponse>(
+      `${OCR_API_BASE}/tasks/${taskId}`,
+    )
+    return data
+  },
+
+  /** 创建OCR任务 */
+  async createTask(task: OcrTaskCreate): Promise<MessageResponse> {
+    const { data } = await ocrApiClient.post<MessageResponse>(
+      `${OCR_API_BASE}/tasks`,
+      task,
+    )
+    return data
+  },
+
+  /** 暂停任务 */
+  async pauseTask(taskId: string): Promise<MessageResponse> {
+    const { data } = await ocrApiClient.post<MessageResponse>(
+      `${OCR_API_BASE}/tasks/${taskId}/pause`,
+    )
+    return data
+  },
+
+  /** 恢复任务 */
+  async resumeTask(taskId: string): Promise<MessageResponse> {
+    const { data } = await ocrApiClient.post<MessageResponse>(
+      `${OCR_API_BASE}/tasks/${taskId}/resume`,
+    )
+    return data
+  },
+
+  /** 取消任务 */
+  async cancelTask(taskId: string): Promise<MessageResponse> {
+    const { data } = await ocrApiClient.post<MessageResponse>(
+      `${OCR_API_BASE}/tasks/${taskId}/cancel`,
+    )
+    return data
+  },
+
+  /** 重试失败的任务 */
+  async retryTask(taskId: string): Promise<MessageResponse> {
+    const { data } = await ocrApiClient.post<MessageResponse>(
+      `${OCR_API_BASE}/tasks/${taskId}/retry`,
+    )
+    return data
+  },
+
+  /** 重试失败的子任务 */
+  async retrySubtask(subtaskId: string): Promise<MessageResponse> {
+    const { data } = await ocrApiClient.post<MessageResponse>(
+      `${OCR_API_BASE}/tasks/subtasks/${subtaskId}/retry`,
+    )
+    return data
+  },
+
+  // ===== 验证管理 =====
+
+  /** 获取验证记录列表 */
+  async listValidations(params?: {
+    page?: number
+    page_size?: number
+    template_id?: string
+    status?: string
+    division_id?: string
+  }): Promise<PaginatedResponse<TemplateValidationResponse>> {
+    const { data } = await ocrApiClient.get<
+      PaginatedResponse<TemplateValidationResponse>
+    >(`${OCR_API_BASE}/validations`, { params })
+    return data
+  },
+
+  /** 获取验证详情 */
+  async getValidation(
+    validationId: string,
+  ): Promise<TemplateValidationResponse> {
+    const { data } = await ocrApiClient.get<TemplateValidationResponse>(
+      `${OCR_API_BASE}/validations/${validationId}`,
+    )
+    return data
+  },
+
+  /** 获取验证结果详情（包含任务、子任务、字段结果） */
+  async getValidationResults(
+    validationId: string,
+  ): Promise<ValidationResultResponse> {
+    const { data } = await ocrApiClient.get<ValidationResultResponse>(
+      `${OCR_API_BASE}/validations/${validationId}/results`,
+    )
+    return data
+  },
+
+  /** 提交满意度反馈 */
+  async submitFeedback(
+    validationId: string,
+    rating: SatisfactionRating,
+    feedback?: string,
+    validatedBy?: string,
+  ): Promise<MessageResponse> {
+    const { data } = await ocrApiClient.post<MessageResponse>(
+      `${OCR_API_BASE}/validations/${validationId}/feedback`,
+      {
+        satisfaction_rating: rating,
+        satisfaction_feedback: feedback,
+        validated_by: validatedBy,
+      },
+    )
+    return data
+  },
+
+  /** 创建模板验证 */
+  async createValidation(
+    validation: ValidationCreate,
+  ): Promise<MessageResponse> {
+    const { data } = await ocrApiClient.post<MessageResponse>(
+      `${OCR_API_BASE}/validations`,
+      validation,
+    )
+    return data
+  },
+
+  // ===== 冲突管理 =====
+
+  /** 获取验证记录的冲突列表 */
+  async listValidationConflicts(
+    validationId: string,
+    params?: { page?: number; page_size?: number },
+  ): Promise<PaginatedResponse<FieldConflictResponse>> {
+    const { data } = await ocrApiClient.get<
+      PaginatedResponse<FieldConflictResponse>
+    >(`${OCR_API_BASE}/validations/${validationId}/conflicts`, { params })
+    return data
+  },
+
+  /** 解决单个冲突 */
+  async resolveConflict(
+    validationId: string,
+    conflictId: string,
+    resolveData: ConflictResolveRequest,
+  ): Promise<MessageResponse> {
+    const { data } = await ocrApiClient.post<MessageResponse>(
+      `${OCR_API_BASE}/validations/${validationId}/conflicts/${conflictId}/resolve`,
+      resolveData,
+    )
+    return data
+  },
+
+  /** 批量解决冲突 */
+  async batchResolveConflicts(
+    validationId: string,
+    resolveData: BatchConflictResolveRequest,
+  ): Promise<MessageResponse> {
+    const { data } = await ocrApiClient.post<MessageResponse>(
+      `${OCR_API_BASE}/validations/${validationId}/conflicts/batch-resolve`,
+      resolveData,
+    )
+    return data
+  },
+}
+
+export default ocrApi

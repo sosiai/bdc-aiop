@@ -1,0 +1,489 @@
+"""
+OCR API Pydantic Schemas
+"""
+from datetime import datetime
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+from app.models import (
+    ModelProvider,
+    SatisfactionRating,
+    SubtaskStatus,
+    TaskStatus,
+    TaskType,
+    TemplateStatus,
+    VersionChangeType,
+)
+
+
+# ===== 模板相关 Schemas =====
+
+
+class OcrReturnFieldCreate(BaseModel):
+    """OCR返回字段创建"""
+
+    label: str = Field(max_length=100)
+    json_key: str = Field(max_length=100)
+    priority: int = Field(default=1, ge=1)
+
+
+class OcrReturnFieldResponse(BaseModel):
+    """OCR返回字段响应"""
+
+    id: int
+    label: str
+    json_key: str
+    priority: int
+
+
+class TemplateFieldCreate(BaseModel):
+    """模板字段创建"""
+
+    business_field_id: str = Field(max_length=100)
+    business_field_name: str = Field(max_length=100)
+    field_type: str = Field(max_length=50)
+    field_priority: int = Field(default=1, ge=1)
+    archive_type_priority: int = Field(default=1, ge=1)
+    description: str | None = None
+    enum_values: list[str] | None = None
+    return_fields: list[OcrReturnFieldCreate] = Field(default_factory=list)
+
+
+class TemplateFieldResponse(BaseModel):
+    """模板字段响应"""
+
+    id: int
+    business_field_id: str
+    business_field_name: str
+    field_type: str
+    field_priority: int
+    archive_type_priority: int
+    description: str | None
+    enum_values: list[str] | None
+    return_fields: list[OcrReturnFieldResponse]
+
+
+class TemplateVersionCreate(BaseModel):
+    """模板版本创建"""
+
+    change_type: VersionChangeType
+    change_description: str | None = None
+    system_prompt: str | None = None
+    user_prompt: str | None = None
+    output_schema: dict[str, Any] | None = None
+    fields: list[TemplateFieldCreate] = Field(default_factory=list)
+
+
+class TemplateVersionResponse(BaseModel):
+    """模板版本响应"""
+
+    id: int
+    version: str
+    change_type: VersionChangeType
+    change_description: str | None
+    is_active: bool
+    system_prompt: str | None
+    user_prompt: str | None
+    output_schema: dict[str, Any] | None
+    created_at: datetime
+
+
+class OcrTemplateCreate(BaseModel):
+    """OCR模板创建"""
+
+    name: str = Field(max_length=255)
+    archive_type: str = Field(max_length=100)
+    archive_id: int | None = None  # 关联的档案ID
+    description: str | None = None
+    model_name: str = Field(default="qwen2-vl", max_length=100)
+    model_provider: ModelProvider = Field(default=ModelProvider.OLLAMA)
+    system_prompt: str | None = None
+    user_prompt: str | None = None
+    output_schema: dict[str, Any] | None = None
+    division_id: int | None = None
+    version: TemplateVersionCreate | None = None
+
+
+class OcrTemplateUpdate(BaseModel):
+    """OCR模板更新"""
+
+    name: str | None = Field(default=None, max_length=255)
+    archive_type: str | None = Field(default=None, max_length=100)
+    archive_id: int | None = None  # 关联的档案ID
+    description: str | None = None
+    model_name: str | None = Field(default=None, max_length=100)
+    model_provider: ModelProvider | None = None
+    system_prompt: str | None = None
+    user_prompt: str | None = None
+    output_schema: dict[str, Any] | None = None
+    change_description: str | None = None
+
+
+class OcrTemplateResponse(BaseModel):
+    """OCR模板响应"""
+
+    id: int
+    name: str
+    archive_type: str
+    archive_id: int | None  # 关联的档案ID
+    description: str | None
+    model_name: str
+    model_provider: ModelProvider
+    status: TemplateStatus
+    current_version: int
+    division_id: int | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class OcrTemplateDetailResponse(OcrTemplateResponse):
+    """OCR模板详情响应"""
+
+    system_prompt: str | None
+    user_prompt: str | None
+    output_schema: dict[str, Any] | None
+    versions: list[TemplateVersionResponse]
+
+
+# ===== 任务相关 Schemas =====
+
+
+class OcrTaskCreate(BaseModel):
+    """OCR任务创建"""
+
+    task_type: TaskType = TaskType.BATCH
+    priority: str = Field(default="NORMAL", pattern="^(HIGH|NORMAL|LOW)$")
+    template_id: int
+    batch_id: int | None = None
+    archive_ids: list[int] | None = None  # 指定档案ID列表，为空则处理整个批次
+    description: str | None = None
+    division_id: int | None = None
+    concurrency: int = Field(default=5, ge=1, le=50, description="任务并发数，限制同时处理的子任务数")
+
+
+class OcrTaskResponse(BaseModel):
+    """OCR任务响应"""
+
+    id: int
+    task_no: str | None
+    task_type: TaskType
+    priority: str
+    status: TaskStatus
+    template_id: int | None
+    batch_id: int | None
+    total_count: int
+    completed_count: int
+    failed_count: int
+    progress: float
+    description: str | None
+    division_id: int | None
+    created_by: int | None
+    concurrency: int = 5
+    created_at: datetime
+    started_at: datetime | None
+    completed_at: datetime | None
+
+
+class OcrSubtaskResponse(BaseModel):
+    """OCR子任务响应"""
+
+    id: int
+    task_id: int
+    subtask_no: str | None
+    business_id: str | None
+    archive_id: int | None
+    archive_type: str | None
+    template_version_id: int | None
+    status: SubtaskStatus
+    retry_count: int
+    error_message: str | None
+    queue_name: str | None
+    message_id: str | None
+    processing_time_ms: int | None
+    created_at: datetime
+    started_at: datetime | None
+    completed_at: datetime | None
+
+
+class OcrResultResponse(BaseModel):
+    """OCR结果响应"""
+
+    id: int
+    field_name: str
+    field_value: str | None
+    confidence: float | None
+    source_field_id: str | None
+
+
+class SubtaskResultRequest(BaseModel):
+    """Worker 回调子任务结果"""
+
+    status: str = Field(..., description="处理状态 SUCCESS/FAILED")
+    result_json: dict[str, Any] | None = Field(default=None, description="OCR 结果 JSON")
+    error_message: str | None = Field(default=None, description="错误信息")
+    processing_time_ms: int | None = Field(default=None, description="处理耗时(ms)")
+
+
+class SubtaskResultResponse(BaseModel):
+    """子任务结果响应"""
+
+    success: bool
+    message: str
+    task_status: str | None = None
+    task_progress: float | None = None
+
+
+class OcrTaskDetailResponse(OcrTaskResponse):
+    """OCR任务详情响应"""
+
+    subtasks: list[OcrSubtaskResponse] = []
+
+
+# ===== 验证相关 Schemas =====
+
+
+class TemplateValidationCreate(BaseModel):
+    """模板验证创建"""
+
+    template_id: int
+    archive_id: int | None = None
+    uploaded_files: list[bytes] | None = None  # 上传的文件内容
+    division_id: int | None = None
+
+
+class TemplateValidationResponse(BaseModel):
+    """模板验证响应"""
+
+    id: int
+    template_id: int
+    archive_id: int | None
+    task_id: int | None
+    status: str
+    progress: float
+    division_id: int | None
+    ocr_result_json: dict[str, Any] | None
+    satisfaction_rating: SatisfactionRating | None
+    satisfaction_feedback: str | None
+    validated_by: int | None
+    created_at: datetime
+    updated_at: datetime | None
+
+
+class SatisfactionFeedbackCreate(BaseModel):
+    """满意度反馈创建"""
+
+    satisfaction_rating: SatisfactionRating
+    satisfaction_feedback: str | None = Field(default=None, max_length=1000)
+    validated_by: int | None = Field(default=None)
+
+
+class ValidationResultResponse(BaseModel):
+    """验证结果详情响应"""
+
+    validation: TemplateValidationResponse
+    task: "OcrTaskDetailResponse"
+    subtask_results: list["OcrSubtaskResponse"]
+    field_results: list["OcrResultResponse"]
+
+
+# ===== 通用响应 =====
+
+
+class MessageResponse(BaseModel):
+    """通用消息响应"""
+
+    success: bool = True
+    message: str
+    data: dict | None = None
+
+
+class PaginatedResponse(BaseModel):
+    """分页响应"""
+
+    success: bool = True
+    data: list
+    total: int
+    page: int
+    page_size: int
+    total_pages: int
+
+
+# ===== 冲突相关 Schemas =====
+
+
+class FieldConflictResponse(BaseModel):
+    """字段冲突响应"""
+
+    id: int
+    subtask_id: int
+    field_name: str
+    conflict_values: list[dict[str, Any]] | None
+    resolved_value: str | None
+    resolution: str | None  # manual/auto
+    created_at: datetime
+    updated_at: datetime | None
+
+
+class ConflictResolveRequest(BaseModel):
+    """冲突解决请求"""
+
+    resolved_value: str
+    resolution: str = Field(default="manual", pattern="^(manual|auto)$")
+
+
+class BatchConflictResolveRequest(BaseModel):
+    """批量冲突解决请求"""
+
+    conflicts: list[ConflictResolveRequest]
+
+
+# ===== 统计相关 Schemas =====
+
+
+class QueueBacklogItem(BaseModel):
+    """队列积压情况"""
+
+    high: int = 0  # 高优先级队列
+    normal: int = 0  # 普通优先级队列
+    low: int = 0  # 低优先级队列
+
+
+class StatisticsOverviewResponse(BaseModel):
+    """统计概览响应"""
+
+    today_processed: int = 0  # 今日处理量
+    today_total: int = 0  # 今日总任务数
+    today_success_rate: float = 0.0  # 今日识别成功率
+    avg_processing_time_ms: float = 0.0  # 平均处理时间(ms)
+    pending_tasks: int = 0  # 待处理任务数
+    processing_tasks: int = 0  # 处理中任务数
+    completed_tasks: int = 0  # 已完成任务数
+    failed_tasks: int = 0  # 失败任务数
+    queue_backlog: QueueBacklogItem = Field(default_factory=QueueBacklogItem)  # 队列积压
+
+
+class TaskTrendItem(BaseModel):
+    """每日任务趋势"""
+
+    date: str  # 日期 (YYYY-MM-DD)
+    created_count: int  # 新建任务数
+    completed_count: int  # 完成任务数
+    success_count: int  # 成功任务数
+    failed_count: int  # 失败任务数
+    success_rate: float  # 成功率
+
+
+class TaskTrendResponse(BaseModel):
+    """任务趋势响应"""
+
+    success: bool = True
+    data: list[TaskTrendItem]
+
+
+class ArchiveTypeStatsItem(BaseModel):
+    """档案类型统计"""
+
+    archive_type: str  # 档案类型
+    total_count: int  # 总处理数
+    success_count: int  # 成功数
+    failed_count: int  # 失败数
+    success_rate: float  # 成功率
+
+
+class ArchiveTypeStatsResponse(BaseModel):
+    """档案类型统计响应"""
+
+    success: bool = True
+    data: list[ArchiveTypeStatsItem]
+
+
+# ===== 预警规则 Schemas =====
+
+
+class AlertRuleBase(BaseModel):
+    """预警规则基础字段"""
+
+    rule_name: str = Field(max_length=100, description="规则名称")
+    alert_type: str = Field(max_length=50, description="预警类型: SUCCESS_RATE/QUEUE_BACKLOG/PROCESSING_TIME")
+    threshold_value: float = Field(description="阈值")
+    threshold_period_minutes: int = Field(default=5, description="统计周期(分钟)")
+    enabled: bool = Field(default=True, description="是否启用")
+    division_id: int | None = Field(default=None, description="区县ID，NULL表示全局")
+    notify_emails: str | None = Field(default=None, max_length=500, description="通知邮箱列表")
+    description: str | None = Field(default=None, max_length=500, description="规则描述")
+
+
+class AlertRuleCreate(AlertRuleBase):
+    """创建预警规则请求"""
+
+    pass
+
+
+class AlertRuleUpdate(BaseModel):
+    """更新预警规则请求"""
+
+    rule_name: str | None = Field(default=None, max_length=100)
+    alert_type: str | None = Field(default=None, max_length=50)
+    threshold_value: float | None = None
+    threshold_period_minutes: int | None = None
+    enabled: bool | None = None
+    division_id: int | None = None
+    notify_emails: str | None = Field(default=None, max_length=500)
+    description: str | None = Field(default=None, max_length=500)
+
+
+class AlertRuleResponse(BaseModel):
+    """预警规则响应"""
+
+    id: int
+    rule_name: str
+    alert_type: str
+    threshold_value: float
+    threshold_period_minutes: int
+    enabled: bool
+    division_id: int | None
+    notify_emails: str | None
+    description: str | None
+    created_at: datetime
+    updated_at: datetime | None
+
+    model_config = {"from_attributes": True}
+
+
+class AlertRuleListResponse(BaseModel):
+    """预警规则列表响应"""
+
+    success: bool = True
+    data: list[AlertRuleResponse]
+    total: int
+
+
+class AlertRecordResponse(BaseModel):
+    """预警记录响应"""
+
+    id: int
+    rule_id: int | None
+    alert_type: str
+    trigger_value: float
+    threshold_value: float
+    message: str
+    is_resolved: bool
+    resolved_at: datetime | None
+    resolved_by: int | None
+    division_id: int | None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class AlertRecordListResponse(BaseModel):
+    """预警记录列表响应"""
+
+    success: bool = True
+    data: list[AlertRecordResponse]
+    total: int
+    page: int
+    page_size: int
+
+

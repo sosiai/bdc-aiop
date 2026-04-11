@@ -1,0 +1,5 @@
+# 院内部署配置
+# TODO: 配置院内 Worker + Ollama 服务
+version: "3.8"
+services:
+  # TODO: Add intranet services

@@ -1,0 +1,105 @@
+/**
+ * 全局区县状态管理
+ * 提供跨页面共享的区县选择状态
+ *
+ * @module hooks/useDistrictStore
+ */
+
+import { toast } from "sonner"
+import { create } from "zustand"
+import { devtools } from "zustand/middleware"
+import {
+  type DivisionTreeResponse,
+  Rbac权限模块Service,
+  type UserDivisionResponse,
+} from "@/client"
+
+interface Division {
+  id: number
+  name: string
+}
+
+interface DistrictState {
+  divisions: Division[]
+  userDivisionIds: number[]
+  selectedDivisionId: number | null
+  loading: boolean
+}
+
+interface DistrictActions {
+  setDivisions: (divisions: Division[]) => void
+  setUserDivisionIds: (ids: number[]) => void
+  setSelectedDivisionId: (id: number | null) => void
+  setLoading: (loading: boolean) => void
+  loadDivisions: (userId?: string) => Promise<void>
+}
+
+type DistrictStore = DistrictState & DistrictActions
+
+export const useDistrictStore = create<DistrictStore>()(
+  devtools(
+    (set) => ({
+      divisions: [],
+      userDivisionIds: [],
+      selectedDivisionId: null,
+      loading: false,
+
+      setDivisions: (divisions) => set({ divisions }),
+      setUserDivisionIds: (ids) => set({ userDivisionIds: ids }),
+      setSelectedDivisionId: (id) => set({ selectedDivisionId: id }),
+      setLoading: (loading) => set({ loading }),
+
+      loadDivisions: async (userId?: string) => {
+        set({ loading: true })
+        try {
+          // 1. 获取区县树（扁平化）
+          const tree: DivisionTreeResponse[] =
+            await Rbac权限模块Service.getDivisionTree()
+          const flatDivisions = flattenDivisionTree(tree)
+          set({ divisions: flatDivisions })
+
+          // 2. 获取当前用户关联的区县
+          if (userId) {
+            try {
+              const userDivisions: UserDivisionResponse[] =
+                await Rbac权限模块Service.getUserDivisions({
+                  userId: Number(userId),
+                })
+              const ids = userDivisions.map((d) => d.division_id)
+              set({ userDivisionIds: ids })
+              // 默认选中用户第一个关联区县；无关联则保持 null（全部）
+              set({ selectedDivisionId: ids.length > 0 ? ids[0] : null })
+            } catch {
+              set({ userDivisionIds: [], selectedDivisionId: null })
+            }
+          }
+        } catch (error) {
+          console.error("加载区县失败:", error)
+          toast.error("加载区县失败")
+        } finally {
+          set({ loading: false })
+        }
+      },
+    }),
+    { name: "district-store" },
+  ),
+)
+
+/** 扁平化区县树 */
+function flattenDivisionTree(nodes: DivisionTreeResponse[]): Division[] {
+  const result: Division[] = []
+  for (const node of nodes) {
+    result.push({ id: node.id, name: node.division_name })
+    if (node.children) {
+      for (const child of node.children) {
+        result.push({ id: child.id, name: child.division_name })
+        if (child.children) {
+          for (const grandchild of child.children) {
+            result.push({ id: grandchild.id, name: grandchild.division_name })
+          }
+        }
+      }
+    }
+  }
+  return result
+}

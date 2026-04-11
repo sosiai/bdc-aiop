@@ -1,0 +1,150 @@
+/**
+ * 模型配置 Hook
+ * 管理 OCR 模型选择和提示词配置
+ *
+ * @module systems/data_governance/template/hooks/useModelConfig
+ */
+
+import { useCallback } from "react"
+import { useTemplateStore } from "../stores/templateStore"
+import {
+  generateSystemPrompt,
+  generateUserPrompt,
+} from "../utils/promptGenerator"
+
+/** 可用 OCR 模型 */
+export const OCR_MODELS = [
+  {
+    id: "internal",
+    name: "内部模型",
+    provider: "internal" as const,
+    description: "高速稳定，适合标准档案类型",
+  },
+  {
+    id: "ollama",
+    name: "本地多模态模型",
+    provider: "ollama" as const,
+    description: "支持本地部署，成本低，适合大批量处理",
+  },
+  {
+    id: "custom",
+    name: "自定义模型",
+    provider: "custom" as const,
+    description: "接入第三方模型，灵活配置",
+  },
+]
+
+/** 最大提示词长度 */
+export const MAX_PROMPT_LENGTH = 5000
+
+/**
+ * 模型配置 Hook
+ *
+ * @example
+ * ```tsx
+ * function ModelSection() {
+ *   const {
+ *     ocrModel,
+ *     systemPrompt,
+ *     userPrompt,
+ *     setOcrModel,
+ *     setSystemPrompt,
+ *     setUserPrompt,
+ *     userPromptLength,
+ *     isOverLimit,
+ *   } = useModelConfig()
+ *
+ *   return <ModelSettings {...} />
+ * }
+ * ```
+ */
+export function useModelConfig() {
+  const store = useTemplateStore()
+
+  const {
+    ocrModel,
+    systemPrompt,
+    userPrompt,
+    selectedFieldIds,
+    businessFields,
+    setOcrModel,
+    setSystemPrompt,
+    setUserPrompt,
+    promptHistory,
+    loadPromptHistory,
+  } = store
+
+  /** 当前选中的字段 - 使用 store 中的 businessFields */
+  const selectedFields = businessFields.filter((f) =>
+    selectedFieldIds.includes(f.id),
+  )
+
+  /** 用户提示词字数 */
+  const userPromptLength = userPrompt.length
+
+  /** 是否超过字数限制 */
+  const isOverLimit = userPromptLength > MAX_PROMPT_LENGTH
+
+  /** 设置 OCR 模型 */
+  const handleSetOcrModel = useCallback(
+    (model: string) => {
+      setOcrModel(model)
+    },
+    [setOcrModel],
+  )
+
+  /** 设置系统提示词 */
+  const handleSetSystemPrompt = useCallback(
+    (prompt: string) => {
+      setSystemPrompt(prompt)
+    },
+    [setSystemPrompt],
+  )
+
+  /** 设置用户提示词 */
+  const handleSetUserPrompt = useCallback(
+    (prompt: string) => {
+      // 超过限制时截断
+      if (prompt.length > MAX_PROMPT_LENGTH) {
+        prompt = prompt.slice(0, MAX_PROMPT_LENGTH)
+      }
+      setUserPrompt(prompt)
+    },
+    [setUserPrompt],
+  )
+
+  /** 根据字段配置重新生成用户提示词 */
+  const regenerateUserPrompt = useCallback(() => {
+    const newPrompt = generateUserPrompt(selectedFields)
+    setUserPrompt(newPrompt)
+  }, [selectedFields, setUserPrompt])
+
+  /** 重置为默认系统提示词 */
+  const resetSystemPrompt = useCallback(() => {
+    const defaultPrompt = generateSystemPrompt()
+    setSystemPrompt(defaultPrompt)
+  }, [setSystemPrompt])
+
+  /** 模型列表 */
+  const modelOptions = OCR_MODELS
+
+  return {
+    // State
+    ocrModel,
+    systemPrompt,
+    userPrompt,
+    userPromptLength,
+    isOverLimit,
+    selectedFields,
+    modelOptions,
+    maxPromptLength: MAX_PROMPT_LENGTH,
+    promptHistory,
+    // Actions
+    setOcrModel: handleSetOcrModel,
+    setSystemPrompt: handleSetSystemPrompt,
+    setUserPrompt: handleSetUserPrompt,
+    regenerateUserPrompt,
+    resetSystemPrompt,
+    loadPromptHistory,
+  }
+}

@@ -1,0 +1,624 @@
+"""
+OCR 任务管理 API 路由
+"""
+from datetime import datetime
+
+from fastapi import APIRouter, HTTPException, status
+
+from app import crud
+from app.api.deps import DBSession, CurrentUserInfo
+from app.core.archive_client import archive_client
+from app.core.config import settings
+from app.core.mq import mq_producer
+from app.core.interface_config_client import get_ocr_flow_config
+from app.models import (
+    OcrTask,
+    SubtaskStatus,
+    TaskStatus,
+    TaskType,
+)
+from app.schemas import (
+    MessageResponse,
+    OcrTaskCreate,
+    OcrTaskDetailResponse,
+    OcrTaskResponse,
+    OcrSubtaskResponse,
+    PaginatedResponse,
+    SubtaskResultRequest,
+    SubtaskResultResponse,
+)
+
+router = APIRouter(prefix="/dg/ocr/tasks", tags=["OCR Tasks"])
+
+
+def _task_to_response(task: OcrTask) -> OcrTaskResponse:
+    """转换任务模型到响应"""
+    return OcrTaskResponse(
+        id=task.id,
+        task_no=task.task_no,
+        task_type=task.task_type,
+        priority=task.priority,
+        status=task.status,
+        template_id=task.template_id,
+        batch_id=task.batch_id,
+        total_count=task.total_count,
+        completed_count=task.completed_count,
+        failed_count=task.failed_count,
+        progress=task.progress,
+        description=task.description,
+        division_id=task.division_id,
+        created_by=task.created_by,
+        concurrency=task.concurrency,
+        created_at=task.created_at,
+        started_at=task.started_at,
+        completed_at=task.completed_at,
+    )
+
+
+@router.post("", response_model=MessageResponse, status_code=status.HTTP_201_CREATED)
+async def create_task(
+    session: DBSession,
+    task_data: OcrTaskCreate,
+) -> MessageResponse:
+    """
+    创建 OCR 批量任务
+
+    - **task_type**: 任务类型 (validation/batch)
+    - **priority**: 优先级 (HIGH/NORMAL/LOW)
+    - **template_id**: 模板ID
+    - **batch_id**: 批次ID (可选)
+    - **archive_ids**: 指定档案ID列表 (可选，为空则处理整个批次)
+    - **description**: 任务描述
+    """
+    # 验证模板存在
+    template = await crud.get_template(session, task_data.template_id)
+    if not template:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="模板不存在",
+        )
+
+    # 获取最新版本（优先使用激活版本，否则使用最新版本）
+    current_version = await crud.get_active_template_version(session, task_data.template_id)
+    if not current_version:
+        current_version = await crud.get_latest_template_version(session, task_data.template_id)
+    if not current_version:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="模板没有可用版本",
+        )
+
+    # 获取档案列表
+    archive_ids = task_data.archive_ids or []
+
+    # 如果没有指定 archive_ids，但指定了 batch_id，从 archive-api 获取
+    if not archive_ids and task_data.batch_id:
+        archives = await archive_client.get_archives_by_batch(
+            batch_id=task_data.batch_id,
+            division_id=template.division_id,
+        )
+        archive_ids = [a["id"] for a in archives if a.get("has_file")]
+
+    if not archive_ids:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="没有可处理的档案，请指定 archive_ids 或有效的 batch_id",
+        )
+
+    # 验证档案存在并获取文件路径
+    archive_files: dict[int, list[str]] = {}  # archive_id -> [file_path, ...]
+    for archive_id in archive_ids:
+        archive = await archive_client.get_archive(archive_id)
+        if not archive:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"档案 {archive_id} 不存在",
+            )
+        if not archive.get("has_file"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"档案 {archive_id} 没有关联文件",
+            )
+
+        # 获取文件路径
+        files = await archive_client.get_archive_files(archive_id)
+        file_paths = [f["file_path"] for f in files if f.get("file_path")]
+        if not file_paths:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"档案 {archive_id} 没有可用的文件路径",
+            )
+        archive_files[archive_id] = file_paths
+
+    # 创建任务
+    task_dict = {
+        "task_type": task_data.task_type,
+        "priority": task_data.priority,
+        "template_id": task_data.template_id,
+        "batch_id": task_data.batch_id,
+        "description": task_data.description,
+        "division_id": task_data.division_id,
+        "status": TaskStatus.PENDING,
+        "total_count": len(archive_ids),
+        "concurrency": task_data.concurrency,
+    }
+    task = await crud.create_ocr_task(session, task_dict)
+
+    # 确定队列
+    queue_name = {
+        "HIGH": settings.OCR_QUEUE_HIGH,
+        "NORMAL": settings.OCR_QUEUE_NORMAL,
+        "LOW": settings.OCR_QUEUE_LOW,
+    }.get(task_data.priority, settings.OCR_QUEUE_NORMAL)
+
+    # 为每个档案创建子任务并发送 MQ 消息
+    for archive_id in archive_ids:
+        subtask_dict = {
+            "task_id": task.id,
+            "archive_id": archive_id,
+            "template_version_id": current_version.id,
+            "status": SubtaskStatus.PENDING,
+            "queue_name": queue_name,
+            "subtask_no": f"SUB-{task.id}-{archive_id}",
+            "business_id": f"BIZ-{archive_id}",
+            "archive_type": template.archive_type,
+        }
+        subtask = await crud.create_ocr_subtask(session, subtask_dict)
+
+        # 获取该档案的文件路径
+        file_paths = archive_files.get(archive_id, [])
+
+        # 获取档案信息
+        archive = await archive_client.get_archive(archive_id)
+        division_id = archive.get("division_id", 0) if archive else 0
+
+        # 获取 OCR Flow 配置（仅当 model_provider=internal 时使用）
+        ocr_flow_config = None
+        if template.model_provider.value == "internal":
+            ocr_flow_config = await get_ocr_flow_config(session)
+            if not ocr_flow_config:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"未找到 OCR Flow 接口配置，请检查 bdc_interface_config 表",
+                )
+
+        # 构建 MQ 消息体 - 根据 model_provider 选择配置
+        payload = {
+            "task_id": str(task.id),
+            "subtask_id": str(subtask.id),
+            "division_id": division_id,
+            "archive_id": str(archive_id),
+            "archive_type": template.archive_type,
+            "imgno": archive_id,  # 图像编号
+            "img_type": template.archive_type,  # OCR 图像类型
+            "file_paths": file_paths,  # MinIO 文件路径列表
+            "model_provider": template.model_provider.value,  # ollama / internal / custom
+            "concurrency": task_data.concurrency,  # 并发数限制
+            # Ollama 配置（model_provider=ollama 时使用）
+            "ollama_config": {
+                "model_name": template.model_name,
+                "system_prompt": current_version.system_prompt or "",
+                "user_prompt": current_version.user_prompt or "",
+                "timeout": 120,
+            },
+            # OCR Flow 配置（model_provider=internal 时使用，从 interface_config 获取）
+            "ocr_flow_config": ocr_flow_config,
+            "output_schema": current_version.output_schema,
+        }
+
+        # 发送 MQ 消息
+        message_id = await mq_producer.publish_task(
+            queue_name=queue_name,
+            payload=payload,
+            priority=task_data.priority,
+        )
+
+        # 更新子任务 message_id
+        subtask.message_id = message_id
+
+    # 更新任务开始时间
+    task.started_at = datetime.utcnow()
+
+    return MessageResponse(
+        success=True,
+        message="任务创建成功",
+        data={
+            "task_id": str(task.id),
+            "total_count": len(archive_ids),
+            "queue": queue_name,
+        },
+    )
+
+
+@router.get("", response_model=PaginatedResponse)
+async def list_tasks(
+    session: DBSession,
+    user_info: CurrentUserInfo,
+    page: int = 1,
+    page_size: int = 20,
+    status: TaskStatus | None = None,
+    task_type: str | None = None,
+) -> PaginatedResponse:
+    """
+    获取 OCR 任务列表
+
+    - **page**: 页码
+    - **page_size**: 每页数量
+    - **status**: 按状态筛选
+    - **task_type**: 按类型筛选
+    - **x_division_ids**: 用户可访问的区县ID列表（通过请求头传递）
+    """
+    skip = (page - 1) * page_size
+    division_ids = user_info.get("division_ids")
+
+    tasks, total = await crud.get_ocr_tasks(
+        session,
+        skip=skip,
+        limit=page_size,
+        status=status,
+        task_type=task_type,
+        division_ids=division_ids,
+    )
+
+    return PaginatedResponse(
+        success=True,
+        data=[_task_to_response(t).model_dump() for t in tasks],
+        total=total,
+        page=page,
+        page_size=page_size,
+        total_pages=(total + page_size - 1) // page_size if total > 0 else 0,
+    )
+
+
+@router.get("/{task_id}", response_model=OcrTaskDetailResponse)
+async def get_task(
+    session: DBSession,
+    user_info: CurrentUserInfo,
+    task_id: int,
+) -> OcrTaskDetailResponse:
+    """
+    获取任务详情
+
+    - **task_id**: 任务ID
+    - **x_division_ids**: 用户可访问的区县ID列表（通过请求头传递）
+    """
+    task = await crud.get_ocr_task(session, task_id)
+    if not task:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="任务不存在",
+        )
+
+    # 数据访问隔离检查
+    division_ids = user_info.get("division_ids")
+    if division_ids is not None and len(division_ids) > 0:
+        if task.division_id not in division_ids:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="任务不存在",
+            )
+
+    return OcrTaskDetailResponse(
+        id=task.id,
+        task_no=task.task_no,
+        task_type=task.task_type,
+        priority=task.priority,
+        status=task.status,
+        template_id=task.template_id,
+        batch_id=task.batch_id,
+        total_count=task.total_count,
+        completed_count=task.completed_count,
+        failed_count=task.failed_count,
+        progress=task.progress,
+        description=task.description,
+        division_id=task.division_id,
+        created_by=task.created_by,
+        concurrency=task.concurrency,
+        created_at=task.created_at,
+        started_at=task.started_at,
+        completed_at=task.completed_at,
+        subtasks=[
+            OcrSubtaskResponse(
+                id=s.id,
+                task_id=s.task_id,
+                subtask_no=s.subtask_no,
+                business_id=s.business_id,
+                archive_id=s.archive_id,
+                archive_type=s.archive_type,
+                template_version_id=s.template_version_id,
+                status=s.status,
+                retry_count=s.retry_count,
+                error_message=s.error_message,
+                queue_name=s.queue_name,
+                message_id=s.message_id,
+                processing_time_ms=s.processing_time_ms,
+                created_at=s.created_at,
+                started_at=s.started_at,
+                completed_at=s.completed_at,
+            )
+            for s in task.subtasks
+        ],
+    )
+
+
+@router.post("/{task_id}/pause", response_model=MessageResponse)
+async def pause_task(
+    session: DBSession,
+    task_id: int,
+) -> MessageResponse:
+    """
+    暂停任务
+
+    - **task_id**: 任务ID
+    """
+    task = await crud.get_ocr_task(session, task_id)
+    if not task:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="任务不存在",
+        )
+
+    if task.status not in (TaskStatus.PENDING, TaskStatus.PROCESSING):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="当前状态不允许暂停",
+        )
+
+    # 收集所有 PENDING 状态的子任务的 message_id
+    pending_subtasks = [s for s in task.subtasks if s.status == SubtaskStatus.PENDING]
+    message_ids = [s.message_id for s in pending_subtasks if s.message_id]
+
+    # 按队列分组，同一个队列的消息一起移除
+    queue_to_msg_ids: dict[str, list[str]] = {}
+    for subtask in pending_subtasks:
+        if subtask.message_id:
+            q = subtask.queue_name or settings.OCR_QUEUE_NORMAL
+            queue_to_msg_ids.setdefault(q, []).append(subtask.message_id)
+
+    # 从各队列中移除消息
+    for queue_name, msg_ids in queue_to_msg_ids.items():
+        await mq_producer.find_and_remove_messages(queue_name, msg_ids)
+
+    # 更新子任务状态为 PAUSED
+    for subtask in pending_subtasks:
+        subtask.status = SubtaskStatus.PAUSED
+
+    task.status = TaskStatus.PAUSED
+
+    return MessageResponse(
+        success=True,
+        message="任务已暂停",
+    )
+
+
+@router.post("/{task_id}/resume", response_model=MessageResponse)
+async def resume_task(
+    session: DBSession,
+    task_id: int,
+) -> MessageResponse:
+    """
+    恢复任务
+
+    - **task_id**: 任务ID
+    """
+    task = await crud.get_ocr_task(session, task_id)
+    if not task:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="任务不存在",
+        )
+
+    if task.status != TaskStatus.PAUSED:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="当前状态不允许恢复",
+        )
+
+    # 重新发布所有 PAUSED 状态的子任务到 MQ
+    paused_subtasks = [s for s in task.subtasks if s.status == SubtaskStatus.PAUSED]
+
+    for subtask in paused_subtasks:
+        # 获取模板信息（从 task.template_id），参考 create_task 重新构建 payload
+        template = await crud.get_template(session, task.template_id)
+        if not template:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"模板 {task.template_id} 不存在",
+            )
+
+        current_version = await crud.get_active_template_version(session, task.template_id)
+        if not current_version:
+            current_version = await crud.get_latest_template_version(session, task.template_id)
+        if not current_version:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="模板没有可用版本",
+            )
+
+        archive = await archive_client.get_archive(subtask.archive_id)
+        if not archive:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"档案 {subtask.archive_id} 不存在",
+            )
+
+        files = await archive_client.get_archive_files(subtask.archive_id)
+        file_paths = [f["file_path"] for f in files if f.get("file_path")]
+        if not file_paths:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"档案 {subtask.archive_id} 没有可用的文件路径",
+            )
+
+        ocr_flow_config = None
+        if template.model_provider.value == "internal":
+            ocr_flow_config = await get_ocr_flow_config(session)
+            if not ocr_flow_config:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="未找到 OCR Flow 接口配置",
+                )
+
+        division_id = archive.get("division_id", 0) if archive else 0
+
+        payload = {
+            "task_id": str(task.id),
+            "subtask_id": str(subtask.id),
+            "division_id": division_id,
+            "archive_id": str(subtask.archive_id),
+            "archive_type": subtask.archive_type,
+            "imgno": subtask.archive_id,
+            "img_type": subtask.archive_type,
+            "file_paths": file_paths,
+            "model_provider": template.model_provider.value,
+            "concurrency": task.concurrency or 1,
+            "ollama_config": {
+                "model_name": template.model_name,
+                "system_prompt": current_version.system_prompt or "",
+                "user_prompt": current_version.user_prompt or "",
+                "timeout": 120,
+            },
+            "ocr_flow_config": ocr_flow_config,
+            "output_schema": current_version.output_schema,
+        }
+
+        queue_name = subtask.queue_name or settings.OCR_QUEUE_NORMAL
+        priority = task.priority.value if hasattr(task.priority, "value") else task.priority
+
+        new_message_id = await mq_producer.publish_task(
+            queue_name=queue_name,
+            payload=payload,
+            priority=priority,
+        )
+
+        subtask.message_id = new_message_id
+        subtask.status = SubtaskStatus.PENDING
+
+    task.status = TaskStatus.PROCESSING
+
+    return MessageResponse(
+        success=True,
+        message="任务已恢复",
+    )
+
+
+@router.post("/{task_id}/cancel", response_model=MessageResponse)
+async def cancel_task(
+    session: DBSession,
+    task_id: int,
+) -> MessageResponse:
+    """
+    取消任务
+
+    - **task_id**: 任务ID
+    """
+    task = await crud.get_ocr_task(session, task_id)
+    if not task:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="任务不存在",
+        )
+
+    if task.status in (TaskStatus.COMPLETED, TaskStatus.CANCELLED):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="当前状态不允许取消",
+        )
+
+    # 收集所有非终态的子任务的 message_id
+    active_subtasks = [
+        s for s in task.subtasks
+        if s.status not in (SubtaskStatus.COMPLETED, SubtaskStatus.FAILED, SubtaskStatus.CANCELLED)
+    ]
+
+    # 按队列分组，从队列移除消息
+    queue_to_msg_ids: dict[str, list[str]] = {}
+    for subtask in active_subtasks:
+        if subtask.message_id:
+            q = subtask.queue_name or settings.OCR_QUEUE_NORMAL
+            queue_to_msg_ids.setdefault(q, []).append(subtask.message_id)
+
+    for queue_name, msg_ids in queue_to_msg_ids.items():
+        await mq_producer.find_and_remove_messages(queue_name, msg_ids)
+
+    # 将所有子任务状态设为 CANCELLED
+    for subtask in active_subtasks:
+        subtask.status = SubtaskStatus.CANCELLED
+
+    task.status = TaskStatus.CANCELLED
+
+    return MessageResponse(
+        success=True,
+        message="任务已取消",
+    )
+
+
+@router.post("/subtasks/{subtask_id}/result", response_model=SubtaskResultResponse)
+async def update_subtask_result(
+    session: DBSession,
+    subtask_id: int,
+    result_data: SubtaskResultRequest,
+) -> SubtaskResultResponse:
+    """
+    Worker 回调更新子任务结果
+
+    - **subtask_id**: 子任务ID
+    - **status**: 处理状态 SUCCESS/FAILED
+    - **result_json**: OCR 结果 JSON
+    - **error_message**: 错误信息
+    - **processing_time_ms**: 处理耗时
+    """
+    subtask, task = await crud.update_subtask_from_worker_result(
+        session=session,
+        subtask_id=subtask_id,
+        status=result_data.status,
+        result_json=result_data.result_json,
+        error_message=result_data.error_message,
+        processing_time_ms=result_data.processing_time_ms,
+        archive_client=archive_client,
+    )
+
+    if not subtask:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="子任务不存在",
+        )
+
+    return SubtaskResultResponse(
+        success=True,
+        message="结果已更新",
+        task_status=task.status.value if task else None,
+        task_progress=float(task.progress) if task else None,
+    )
+
+
+@router.post("/subtasks/{subtask_id}/retry", response_model=MessageResponse)
+async def retry_subtask(
+    session: DBSession,
+    subtask_id: int,
+) -> MessageResponse:
+    """
+    重试失败的子任务
+
+    - **subtask_id**: 子任务ID
+    """
+    subtask, task = await crud.retry_subtask(
+        session=session,
+        subtask_id=subtask_id,
+        archive_client=archive_client,
+    )
+
+    if not subtask:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="子任务不存在或无法重试",
+        )
+
+    return MessageResponse(
+        success=True,
+        message="子任务已重新加入队列",
+        data={
+            "subtask_id": str(subtask.id),
+            "retry_count": subtask.retry_count,
+        },
+    )
