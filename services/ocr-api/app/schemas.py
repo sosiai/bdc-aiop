@@ -109,6 +109,7 @@ class OcrTemplateUpdate(BaseModel):
     """OCR模板更新"""
 
     name: str | None = Field(default=None, max_length=255)
+    archive_type: str | None = Field(default=None, max_length=100)
     archive_id: int | None = None  # 关联的档案ID
     description: str | None = None
     model_name: str | None = Field(default=None, max_length=100)

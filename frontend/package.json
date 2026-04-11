@@ -8,7 +8,10 @@
     "build": "tsc -p tsconfig.build.json && vite build",
     "lint": "biome check --write --unsafe --no-errors-on-unmatched --files-ignore-unknown=true ./",
     "preview": "vite preview",
+    "fetch-openapi": "node scripts/fetch-openapi.js",
+    "merge-openapi": "node scripts/merge-openapi.js",
     "generate-client": "openapi-ts",
+    "generate": "node scripts/fetch-openapi.js && node scripts/merge-openapi.js && openapi-ts",
     "test": "bunx playwright test",
     "test:ui": "bunx playwright test --ui"
   },

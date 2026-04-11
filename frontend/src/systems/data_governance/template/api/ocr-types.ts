@@ -1,6 +1,10 @@
 /**
  * OCR API 类型定义
  * 对应 services/ocr-api/app/schemas.py
+ *
+ * ⚠️ 注意：OcrTemplateUpdate 等核心类型应与后端 schemas.py 保持同步
+ * 如需从 OpenAPI spec 重新生成，请运行:
+ *   pnpm fetch-openapi && pnpm merge-openapi && pnpm generate-client
  */
 
 export type TemplateStatus = "draft" | "official" | "deprecated"
@@ -86,8 +90,12 @@ export interface OcrReturnFieldCreate {
   priority?: number
 }
 
+/**
+ * OCR模板更新 - 注意：archive_type 字段必须与后端 OcrTemplateUpdate schema 保持同步
+ */
 export interface OcrTemplateUpdate {
   name?: string
+  archive_type?: string
   archive_id?: number
   description?: string
   model_name?: string

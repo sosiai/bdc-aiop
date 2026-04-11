@@ -1,0 +1,4774 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "BDC-AIOP Main API",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/v1/dg/ocr/templates": {
+      "post": {
+        "tags": [
+          "OCR Templates"
+        ],
+        "summary": "Create Template",
+        "description": "创建 OCR 模板\n\n- **name**: 模板名称\n- **archive_type**: 档案类型 (买卖合同/产权证/登记申请书等)\n- **model_name**: 模型名称 (默认 qwen2-vl)\n- **system_prompt**: 系统提示词\n- **user_prompt**: 用户提示词\n- **output_schema**: 输出 JSON Schema\n- **version**: 初始版本配置",
+        "operationId": "create_template_api_v1_dg_ocr_templates_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OcrTemplateCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "OCR Templates"
+        ],
+        "summary": "List Templates",
+        "description": "获取 OCR 模板列表\n\n- **page**: 页码 (默认 1)\n- **page_size**: 每页数量 (默认 20)\n- **archive_type**: 按档案类型筛选\n- **status**: 按状态筛选 (draft/official/deprecated)\n- **x_division_ids**: 用户可访问的区县ID列表（通过请求头传递）",
+        "operationId": "list_templates_api_v1_dg_ocr_templates_get",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "title": "Page Size"
+            }
+          },
+          {
+            "name": "archive_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Archive Type"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "x-user-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "用户ID",
+              "title": "X-User-Id"
+            },
+            "description": "用户ID"
+          },
+          {
+            "name": "x-division-ids",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "用户可访问的区县ID列表，逗号分隔",
+              "title": "X-Division-Ids"
+            },
+            "description": "用户可访问的区县ID列表，逗号分隔"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dg/ocr/templates/{template_id}": {
+      "get": {
+        "tags": [
+          "OCR Templates"
+        ],
+        "summary": "Get Template",
+        "description": "获取模板详情\n\n- **template_id**: 模板ID",
+        "operationId": "get_template_api_v1_dg_ocr_templates__template_id__get",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Template Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OcrTemplateDetailResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "OCR Templates"
+        ],
+        "summary": "Update Template",
+        "description": "更新 OCR 模板\n\n- **template_id**: 模板ID\n- **change_description**: 变更说明 (必填，将创建新版本)",
+        "operationId": "update_template_api_v1_dg_ocr_templates__template_id__put",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Template Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OcrTemplateUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "OCR Templates"
+        ],
+        "summary": "Delete Template",
+        "description": "删除 OCR 模板 (软删除)\n\n- **template_id**: 模板ID",
+        "operationId": "delete_template_api_v1_dg_ocr_templates__template_id__delete",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Template Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dg/ocr/templates/{template_id}/publish": {
+      "post": {
+        "tags": [
+          "OCR Templates"
+        ],
+        "summary": "Publish Template",
+        "description": "发布模板 (将草稿转为正式)\n\n- **template_id**: 模板ID",
+        "operationId": "publish_template_api_v1_dg_ocr_templates__template_id__publish_post",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Template Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dg/ocr/templates/{template_id}/fields": {
+      "get": {
+        "tags": [
+          "OCR Templates"
+        ],
+        "summary": "Get Template Fields",
+        "description": "获取模板的字段映射配置\n\n- **template_id**: 模板ID",
+        "operationId": "get_template_fields_api_v1_dg_ocr_templates__template_id__fields_get",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Template Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "OCR Templates"
+        ],
+        "summary": "Update Template Fields",
+        "description": "更新模板的字段映射配置\n\n- **template_id**: 模板ID\n- **fields_data**: 字段配置列表\n- **change_description**: 变更说明",
+        "operationId": "update_template_fields_api_v1_dg_ocr_templates__template_id__fields_put",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Template Id"
+            }
+          },
+          {
+            "name": "change_description",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "更新字段配置",
+              "title": "Change Description"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TemplateFieldCreate"
+                },
+                "title": "Fields Data"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dg/ocr/templates/{template_id}/rollback/{version_id}": {
+      "post": {
+        "tags": [
+          "OCR Templates"
+        ],
+        "summary": "Rollback Template Version",
+        "description": "回滚模板到指定版本\n\n- **template_id**: 模板ID\n- **version_id**: 要回滚到的版本ID",
+        "operationId": "rollback_template_version_api_v1_dg_ocr_templates__template_id__rollback__version_id__post",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Template Id"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dg/ocr/tasks": {
+      "post": {
+        "tags": [
+          "OCR Tasks"
+        ],
+        "summary": "Create Task",
+        "description": "创建 OCR 批量任务\n\n- **task_type**: 任务类型 (validation/batch)\n- **priority**: 优先级 (HIGH/NORMAL/LOW)\n- **template_id**: 模板ID\n- **batch_id**: 批次ID (可选)\n- **archive_ids**: 指定档案ID列表 (可选，为空则处理整个批次)\n- **description**: 任务描述",
+        "operationId": "create_task_api_v1_dg_ocr_tasks_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OcrTaskCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "OCR Tasks"
+        ],
+        "summary": "List Tasks",
+        "description": "获取 OCR 任务列表\n\n- **page**: 页码\n- **page_size**: 每页数量\n- **status**: 按状态筛选\n- **task_type**: 按类型筛选\n- **x_division_ids**: 用户可访问的区县ID列表（通过请求头传递）",
+        "operationId": "list_tasks_api_v1_dg_ocr_tasks_get",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "title": "Page Size"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TaskStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "task_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Task Type"
+            }
+          },
+          {
+            "name": "x-user-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "用户ID",
+              "title": "X-User-Id"
+            },
+            "description": "用户ID"
+          },
+          {
+            "name": "x-division-ids",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "用户可访问的区县ID列表，逗号分隔",
+              "title": "X-Division-Ids"
+            },
+            "description": "用户可访问的区县ID列表，逗号分隔"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dg/ocr/tasks/{task_id}": {
+      "get": {
+        "tags": [
+          "OCR Tasks"
+        ],
+        "summary": "Get Task",
+        "description": "获取任务详情\n\n- **task_id**: 任务ID\n- **x_division_ids**: 用户可访问的区县ID列表（通过请求头传递）",
+        "operationId": "get_task_api_v1_dg_ocr_tasks__task_id__get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "x-user-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "用户ID",
+              "title": "X-User-Id"
+            },
+            "description": "用户ID"
+          },
+          {
+            "name": "x-division-ids",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "用户可访问的区县ID列表，逗号分隔",
+              "title": "X-Division-Ids"
+            },
+            "description": "用户可访问的区县ID列表，逗号分隔"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OcrTaskDetailResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dg/ocr/tasks/{task_id}/pause": {
+      "post": {
+        "tags": [
+          "OCR Tasks"
+        ],
+        "summary": "Pause Task",
+        "description": "暂停任务\n\n- **task_id**: 任务ID",
+        "operationId": "pause_task_api_v1_dg_ocr_tasks__task_id__pause_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dg/ocr/tasks/{task_id}/resume": {
+      "post": {
+        "tags": [
+          "OCR Tasks"
+        ],
+        "summary": "Resume Task",
+        "description": "恢复任务\n\n- **task_id**: 任务ID",
+        "operationId": "resume_task_api_v1_dg_ocr_tasks__task_id__resume_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dg/ocr/tasks/{task_id}/cancel": {
+      "post": {
+        "tags": [
+          "OCR Tasks"
+        ],
+        "summary": "Cancel Task",
+        "description": "取消任务\n\n- **task_id**: 任务ID",
+        "operationId": "cancel_task_api_v1_dg_ocr_tasks__task_id__cancel_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dg/ocr/tasks/subtasks/{subtask_id}/result": {
+      "post": {
+        "tags": [
+          "OCR Tasks"
+        ],
+        "summary": "Update Subtask Result",
+        "description": "Worker 回调更新子任务结果\n\n- **subtask_id**: 子任务ID\n- **status**: 处理状态 SUCCESS/FAILED\n- **result_json**: OCR 结果 JSON\n- **error_message**: 错误信息\n- **processing_time_ms**: 处理耗时",
+        "operationId": "update_subtask_result_api_v1_dg_ocr_tasks_subtasks__subtask_id__result_post",
+        "parameters": [
+          {
+            "name": "subtask_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Subtask Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubtaskResultRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubtaskResultResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dg/ocr/tasks/subtasks/{subtask_id}/retry": {
+      "post": {
+        "tags": [
+          "OCR Tasks"
+        ],
+        "summary": "Retry Subtask",
+        "description": "重试失败的子任务\n\n- **subtask_id**: 子任务ID",
+        "operationId": "retry_subtask_api_v1_dg_ocr_tasks_subtasks__subtask_id__retry_post",
+        "parameters": [
+          {
+            "name": "subtask_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Subtask Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dg/ocr/validations": {
+      "get": {
+        "tags": [
+          "Template Validations"
+        ],
+        "summary": "List Validations",
+        "description": "获取模板验证列表\n\n- **page**: 页码 (默认 1)\n- **page_size**: 每页数量 (默认 20)\n- **template_id**: 按模板ID筛选\n- **status**: 按状态筛选 (pending/processing/success/failed)\n- **x_division_ids**: 用户可访问的区县ID列表（通过请求头传递）",
+        "operationId": "list_validations_api_v1_dg_ocr_validations_get",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "title": "Page Size"
+            }
+          },
+          {
+            "name": "template_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Template Id"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "x-user-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "用户ID",
+              "title": "X-User-Id"
+            },
+            "description": "用户ID"
+          },
+          {
+            "name": "x-division-ids",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "用户可访问的区县ID列表，逗号分隔",
+              "title": "X-Division-Ids"
+            },
+            "description": "用户可访问的区县ID列表，逗号分隔"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Template Validations"
+        ],
+        "summary": "Create Validation",
+        "description": "创建模板验证\n\n- **template_id**: 模板ID\n- **archive_id**: 档案ID (可选，如果不提供则使用上传的文件)\n- **uploaded_files**: 上传的文件内容 (可选)",
+        "operationId": "create_validation_api_v1_dg_ocr_validations_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateValidationCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dg/ocr/validations/{validation_id}": {
+      "get": {
+        "tags": [
+          "Template Validations"
+        ],
+        "summary": "Get Validation",
+        "description": "获取验证状态和结果\n\n- **validation_id**: 验证记录ID",
+        "operationId": "get_validation_api_v1_dg_ocr_validations__validation_id__get",
+        "parameters": [
+          {
+            "name": "validation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Validation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateValidationResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dg/ocr/validations/{validation_id}/results": {
+      "get": {
+        "tags": [
+          "Template Validations"
+        ],
+        "summary": "Get Validation Results",
+        "description": "获取验证结果详情\n\n- **validation_id**: 验证记录ID\n返回验证记录、关联任务、子任务状态及字段识别结果",
+        "operationId": "get_validation_results_api_v1_dg_ocr_validations__validation_id__results_get",
+        "parameters": [
+          {
+            "name": "validation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Validation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationResultResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dg/ocr/validations/{validation_id}/feedback": {
+      "post": {
+        "tags": [
+          "Template Validations"
+        ],
+        "summary": "Submit Feedback",
+        "description": "提交满意度反馈\n\n- **validation_id**: 验证记录ID\n- **satisfaction_rating**: 满意度 (satisfied/neutral/unsatisfied)\n- **satisfaction_feedback**: 反馈意见",
+        "operationId": "submit_feedback_api_v1_dg_ocr_validations__validation_id__feedback_post",
+        "parameters": [
+          {
+            "name": "validation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Validation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SatisfactionFeedbackCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dg/ocr/validations/{validation_id}/conflicts": {
+      "get": {
+        "tags": [
+          "Template Validations"
+        ],
+        "summary": "List Validation Conflicts",
+        "description": "获取验证记录的字段冲突列表\n\n- **validation_id**: 验证记录ID\n- **page**: 页码 (默认 1)\n- **page_size**: 每页数量 (默认 20)",
+        "operationId": "list_validation_conflicts_api_v1_dg_ocr_validations__validation_id__conflicts_get",
+        "parameters": [
+          {
+            "name": "validation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Validation Id"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dg/ocr/validations/{validation_id}/conflicts/{conflict_id}/resolve": {
+      "post": {
+        "tags": [
+          "Template Validations"
+        ],
+        "summary": "Resolve Validation Conflict",
+        "description": "解决单个字段冲突\n\n- **validation_id**: 验证记录ID\n- **conflict_id**: 冲突ID\n- **resolved_value**: 解决后的值\n- **resolution**: 解决方式 (manual/auto)",
+        "operationId": "resolve_validation_conflict_api_v1_dg_ocr_validations__validation_id__conflicts__conflict_id__resolve_post",
+        "parameters": [
+          {
+            "name": "validation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Validation Id"
+            }
+          },
+          {
+            "name": "conflict_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Conflict Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConflictResolveRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dg/ocr/validations/{validation_id}/conflicts/batch-resolve": {
+      "post": {
+        "tags": [
+          "Template Validations"
+        ],
+        "summary": "Batch Resolve Validation Conflicts",
+        "description": "批量解决字段冲突\n\n- **validation_id**: 验证记录ID\n- **conflicts**: 冲突解决列表，每项包含 conflict_id, resolved_value, resolution",
+        "operationId": "batch_resolve_validation_conflicts_api_v1_dg_ocr_validations__validation_id__conflicts_batch_resolve_post",
+        "parameters": [
+          {
+            "name": "validation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Validation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchConflictResolveRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dg/statistics/overview": {
+      "get": {
+        "tags": [
+          "Statistics"
+        ],
+        "summary": "Get Overview",
+        "description": "获取统计概览\n\n返回核心指标：\n- 今日处理量\n- 今日识别成功率\n- 平均处理时间\n- 任务状态统计\n- 队列积压情况",
+        "operationId": "get_overview_api_v1_dg_statistics_overview_get",
+        "parameters": [
+          {
+            "name": "x-user-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "用户ID",
+              "title": "X-User-Id"
+            },
+            "description": "用户ID"
+          },
+          {
+            "name": "x-division-ids",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "用户可访问的区县ID列表，逗号分隔",
+              "title": "X-Division-Ids"
+            },
+            "description": "用户可访问的区县ID列表，逗号分隔"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatisticsOverviewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dg/statistics/trend": {
+      "get": {
+        "tags": [
+          "Statistics"
+        ],
+        "summary": "Get Trend",
+        "description": "获取任务趋势\n\n- **days**: 查询天数，默认7天",
+        "operationId": "get_trend_api_v1_dg_statistics_trend_get",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 7,
+              "title": "Days"
+            }
+          },
+          {
+            "name": "x-user-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "用户ID",
+              "title": "X-User-Id"
+            },
+            "description": "用户ID"
+          },
+          {
+            "name": "x-division-ids",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "用户可访问的区县ID列表，逗号分隔",
+              "title": "X-Division-Ids"
+            },
+            "description": "用户可访问的区县ID列表，逗号分隔"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskTrendResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dg/statistics/archive-types": {
+      "get": {
+        "tags": [
+          "Statistics"
+        ],
+        "summary": "Get Archive Type Stats",
+        "description": "获取档案类型统计\n\n返回各档案类型的处理量统计和成功率",
+        "operationId": "get_archive_type_stats_api_v1_dg_statistics_archive_types_get",
+        "parameters": [
+          {
+            "name": "x-user-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "用户ID",
+              "title": "X-User-Id"
+            },
+            "description": "用户ID"
+          },
+          {
+            "name": "x-division-ids",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "用户可访问的区县ID列表，逗号分隔",
+              "title": "X-Division-Ids"
+            },
+            "description": "用户可访问的区县ID列表，逗号分隔"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveTypeStatsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dg/alerts/rules": {
+      "get": {
+        "tags": [
+          "预警管理"
+        ],
+        "summary": "List Alert Rules",
+        "description": "获取预警规则列表",
+        "operationId": "list_alert_rules_api_v1_dg_alerts_rules_get",
+        "parameters": [
+          {
+            "name": "division_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "区县ID",
+              "title": "Division Id"
+            },
+            "description": "区县ID"
+          },
+          {
+            "name": "enabled",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "是否启用",
+              "title": "Enabled"
+            },
+            "description": "是否启用"
+          },
+          {
+            "name": "x-user-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "用户ID",
+              "title": "X-User-Id"
+            },
+            "description": "用户ID"
+          },
+          {
+            "name": "x-division-ids",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "用户可访问的区县ID列表，逗号分隔",
+              "title": "X-Division-Ids"
+            },
+            "description": "用户可访问的区县ID列表，逗号分隔"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRuleListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "预警管理"
+        ],
+        "summary": "Create Alert Rule Endpoint",
+        "description": "创建预警规则",
+        "operationId": "create_alert_rule_endpoint_api_v1_dg_alerts_rules_post",
+        "parameters": [
+          {
+            "name": "x-user-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "用户ID",
+              "title": "X-User-Id"
+            },
+            "description": "用户ID"
+          },
+          {
+            "name": "x-division-ids",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "用户可访问的区县ID列表，逗号分隔",
+              "title": "X-Division-Ids"
+            },
+            "description": "用户可访问的区县ID列表，逗号分隔"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertRuleCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRuleResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dg/alerts/rules/{rule_id}": {
+      "get": {
+        "tags": [
+          "预警管理"
+        ],
+        "summary": "Get Alert Rule Detail",
+        "description": "获取预警规则详情",
+        "operationId": "get_alert_rule_detail_api_v1_dg_alerts_rules__rule_id__get",
+        "parameters": [
+          {
+            "name": "rule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Rule Id"
+            }
+          },
+          {
+            "name": "x-user-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "用户ID",
+              "title": "X-User-Id"
+            },
+            "description": "用户ID"
+          },
+          {
+            "name": "x-division-ids",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "用户可访问的区县ID列表，逗号分隔",
+              "title": "X-Division-Ids"
+            },
+            "description": "用户可访问的区县ID列表，逗号分隔"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRuleResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "预警管理"
+        ],
+        "summary": "Update Alert Rule Endpoint",
+        "description": "更新预警规则",
+        "operationId": "update_alert_rule_endpoint_api_v1_dg_alerts_rules__rule_id__put",
+        "parameters": [
+          {
+            "name": "rule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Rule Id"
+            }
+          },
+          {
+            "name": "x-user-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "用户ID",
+              "title": "X-User-Id"
+            },
+            "description": "用户ID"
+          },
+          {
+            "name": "x-division-ids",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "用户可访问的区县ID列表，逗号分隔",
+              "title": "X-Division-Ids"
+            },
+            "description": "用户可访问的区县ID列表，逗号分隔"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertRuleUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRuleResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "预警管理"
+        ],
+        "summary": "Delete Alert Rule Endpoint",
+        "description": "删除预警规则",
+        "operationId": "delete_alert_rule_endpoint_api_v1_dg_alerts_rules__rule_id__delete",
+        "parameters": [
+          {
+            "name": "rule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Rule Id"
+            }
+          },
+          {
+            "name": "x-user-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "用户ID",
+              "title": "X-User-Id"
+            },
+            "description": "用户ID"
+          },
+          {
+            "name": "x-division-ids",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "用户可访问的区县ID列表，逗号分隔",
+              "title": "X-Division-Ids"
+            },
+            "description": "用户可访问的区县ID列表，逗号分隔"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dg/alerts/records": {
+      "get": {
+        "tags": [
+          "预警管理"
+        ],
+        "summary": "List Alert Records",
+        "description": "获取预警记录列表",
+        "operationId": "list_alert_records_api_v1_dg_alerts_records_get",
+        "parameters": [
+          {
+            "name": "division_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "区县ID",
+              "title": "Division Id"
+            },
+            "description": "区县ID"
+          },
+          {
+            "name": "is_resolved",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "是否已解决",
+              "title": "Is Resolved"
+            },
+            "description": "是否已解决"
+          },
+          {
+            "name": "alert_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "预警类型",
+              "title": "Alert Type"
+            },
+            "description": "预警类型"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "页码",
+              "default": 1,
+              "title": "Page"
+            },
+            "description": "页码"
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "每页数量",
+              "default": 20,
+              "title": "Page Size"
+            },
+            "description": "每页数量"
+          },
+          {
+            "name": "x-user-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "用户ID",
+              "title": "X-User-Id"
+            },
+            "description": "用户ID"
+          },
+          {
+            "name": "x-division-ids",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "用户可访问的区县ID列表，逗号分隔",
+              "title": "X-Division-Ids"
+            },
+            "description": "用户可访问的区县ID列表，逗号分隔"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRecordListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dg/alerts/records/{record_id}": {
+      "get": {
+        "tags": [
+          "预警管理"
+        ],
+        "summary": "Get Alert Record Detail",
+        "description": "获取预警记录详情",
+        "operationId": "get_alert_record_detail_api_v1_dg_alerts_records__record_id__get",
+        "parameters": [
+          {
+            "name": "record_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Record Id"
+            }
+          },
+          {
+            "name": "x-user-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "用户ID",
+              "title": "X-User-Id"
+            },
+            "description": "用户ID"
+          },
+          {
+            "name": "x-division-ids",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "用户可访问的区县ID列表，逗号分隔",
+              "title": "X-Division-Ids"
+            },
+            "description": "用户可访问的区县ID列表，逗号分隔"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRecordResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dg/alerts/records/{record_id}/resolve": {
+      "post": {
+        "tags": [
+          "预警管理"
+        ],
+        "summary": "Resolve Alert Record Endpoint",
+        "description": "标记预警记录为已解决",
+        "operationId": "resolve_alert_record_endpoint_api_v1_dg_alerts_records__record_id__resolve_post",
+        "parameters": [
+          {
+            "name": "record_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Record Id"
+            }
+          },
+          {
+            "name": "x-user-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "用户ID",
+              "title": "X-User-Id"
+            },
+            "description": "用户ID"
+          },
+          {
+            "name": "x-division-ids",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "用户可访问的区县ID列表，逗号分隔",
+              "title": "X-Division-Ids"
+            },
+            "description": "用户可访问的区县ID列表，逗号分隔"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRecordResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dg/alerts/rules/{rule_id}/test-notify": {
+      "post": {
+        "tags": [
+          "预警管理"
+        ],
+        "summary": "Test Alert Notification",
+        "description": "发送测试预警通知",
+        "operationId": "test_alert_notification_api_v1_dg_alerts_rules__rule_id__test_notify_post",
+        "parameters": [
+          {
+            "name": "rule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Rule Id"
+            }
+          },
+          {
+            "name": "x-user-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "用户ID",
+              "title": "X-User-Id"
+            },
+            "description": "用户ID"
+          },
+          {
+            "name": "x-division-ids",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "用户可访问的区县ID列表，逗号分隔",
+              "title": "X-Division-Ids"
+            },
+            "description": "用户可访问的区县ID列表，逗号分隔"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "summary": "Health Check",
+        "description": "健康检查",
+        "operationId": "health_check_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AlertRecordListResponse": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AlertRecordResponse"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "AlertRecordListResponse",
+        "description": "预警记录列表响应"
+      },
+      "AlertRecordResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "rule_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Id"
+          },
+          "alert_type": {
+            "type": "string",
+            "title": "Alert Type"
+          },
+          "trigger_value": {
+            "type": "number",
+            "title": "Trigger Value"
+          },
+          "threshold_value": {
+            "type": "number",
+            "title": "Threshold Value"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "is_resolved": {
+            "type": "boolean",
+            "title": "Is Resolved"
+          },
+          "resolved_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved At"
+          },
+          "resolved_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved By"
+          },
+          "division_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Division Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "rule_id",
+          "alert_type",
+          "trigger_value",
+          "threshold_value",
+          "message",
+          "is_resolved",
+          "resolved_at",
+          "resolved_by",
+          "division_id",
+          "created_at"
+        ],
+        "title": "AlertRecordResponse",
+        "description": "预警记录响应"
+      },
+      "AlertRuleCreate": {
+        "properties": {
+          "rule_name": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Rule Name",
+            "description": "规则名称"
+          },
+          "alert_type": {
+            "type": "string",
+            "maxLength": 50,
+            "title": "Alert Type",
+            "description": "预警类型: SUCCESS_RATE/QUEUE_BACKLOG/PROCESSING_TIME"
+          },
+          "threshold_value": {
+            "type": "number",
+            "title": "Threshold Value",
+            "description": "阈值"
+          },
+          "threshold_period_minutes": {
+            "type": "integer",
+            "title": "Threshold Period Minutes",
+            "description": "统计周期(分钟)",
+            "default": 5
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "是否启用",
+            "default": true
+          },
+          "division_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Division Id",
+            "description": "区县ID，NULL表示全局"
+          },
+          "notify_emails": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notify Emails",
+            "description": "通知邮箱列表"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description",
+            "description": "规则描述"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rule_name",
+          "alert_type",
+          "threshold_value"
+        ],
+        "title": "AlertRuleCreate",
+        "description": "创建预警规则请求"
+      },
+      "AlertRuleListResponse": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AlertRuleResponse"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "total"
+        ],
+        "title": "AlertRuleListResponse",
+        "description": "预警规则列表响应"
+      },
+      "AlertRuleResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "rule_name": {
+            "type": "string",
+            "title": "Rule Name"
+          },
+          "alert_type": {
+            "type": "string",
+            "title": "Alert Type"
+          },
+          "threshold_value": {
+            "type": "number",
+            "title": "Threshold Value"
+          },
+          "threshold_period_minutes": {
+            "type": "integer",
+            "title": "Threshold Period Minutes"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "division_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Division Id"
+          },
+          "notify_emails": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notify Emails"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "rule_name",
+          "alert_type",
+          "threshold_value",
+          "threshold_period_minutes",
+          "enabled",
+          "division_id",
+          "notify_emails",
+          "description",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "AlertRuleResponse",
+        "description": "预警规则响应"
+      },
+      "AlertRuleUpdate": {
+        "properties": {
+          "rule_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Name"
+          },
+          "alert_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alert Type"
+          },
+          "threshold_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold Value"
+          },
+          "threshold_period_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold Period Minutes"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "division_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Division Id"
+          },
+          "notify_emails": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notify Emails"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          }
+        },
+        "type": "object",
+        "title": "AlertRuleUpdate",
+        "description": "更新预警规则请求"
+      },
+      "ArchiveTypeStatsItem": {
+        "properties": {
+          "archive_type": {
+            "type": "string",
+            "title": "Archive Type"
+          },
+          "total_count": {
+            "type": "integer",
+            "title": "Total Count"
+          },
+          "success_count": {
+            "type": "integer",
+            "title": "Success Count"
+          },
+          "failed_count": {
+            "type": "integer",
+            "title": "Failed Count"
+          },
+          "success_rate": {
+            "type": "number",
+            "title": "Success Rate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "archive_type",
+          "total_count",
+          "success_count",
+          "failed_count",
+          "success_rate"
+        ],
+        "title": "ArchiveTypeStatsItem",
+        "description": "档案类型统计"
+      },
+      "ArchiveTypeStatsResponse": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ArchiveTypeStatsItem"
+            },
+            "type": "array",
+            "title": "Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "title": "ArchiveTypeStatsResponse",
+        "description": "档案类型统计响应"
+      },
+      "BatchConflictResolveRequest": {
+        "properties": {
+          "conflicts": {
+            "items": {
+              "$ref": "#/components/schemas/ConflictResolveRequest"
+            },
+            "type": "array",
+            "title": "Conflicts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "conflicts"
+        ],
+        "title": "BatchConflictResolveRequest",
+        "description": "批量冲突解决请求"
+      },
+      "ConflictResolveRequest": {
+        "properties": {
+          "resolved_value": {
+            "type": "string",
+            "title": "Resolved Value"
+          },
+          "resolution": {
+            "type": "string",
+            "pattern": "^(manual|auto)$",
+            "title": "Resolution",
+            "default": "manual"
+          }
+        },
+        "type": "object",
+        "required": [
+          "resolved_value"
+        ],
+        "title": "ConflictResolveRequest",
+        "description": "冲突解决请求"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "MessageResponse": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "title": "MessageResponse",
+        "description": "通用消息响应"
+      },
+      "ModelProvider": {
+        "type": "string",
+        "enum": [
+          "internal",
+          "ollama",
+          "custom",
+          "paddleocr",
+          "http",
+          "aliyun"
+        ],
+        "title": "ModelProvider",
+        "description": "OCR 模型提供者类型"
+      },
+      "OcrResultResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "field_name": {
+            "type": "string",
+            "title": "Field Name"
+          },
+          "field_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field Value"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "source_field_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Field Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "field_name",
+          "field_value",
+          "confidence",
+          "source_field_id"
+        ],
+        "title": "OcrResultResponse",
+        "description": "OCR结果响应"
+      },
+      "OcrReturnFieldCreate": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Label"
+          },
+          "json_key": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Json Key"
+          },
+          "priority": {
+            "type": "integer",
+            "minimum": 1,
+            "title": "Priority",
+            "default": 1
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "json_key"
+        ],
+        "title": "OcrReturnFieldCreate",
+        "description": "OCR返回字段创建"
+      },
+      "OcrSubtaskResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "task_id": {
+            "type": "integer",
+            "title": "Task Id"
+          },
+          "subtask_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtask No"
+          },
+          "business_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Id"
+          },
+          "archive_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archive Id"
+          },
+          "archive_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archive Type"
+          },
+          "template_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Version Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SubtaskStatus"
+          },
+          "retry_count": {
+            "type": "integer",
+            "title": "Retry Count"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "queue_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Name"
+          },
+          "message_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Id"
+          },
+          "processing_time_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processing Time Ms"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "task_id",
+          "subtask_no",
+          "business_id",
+          "archive_id",
+          "archive_type",
+          "template_version_id",
+          "status",
+          "retry_count",
+          "error_message",
+          "queue_name",
+          "message_id",
+          "processing_time_ms",
+          "created_at",
+          "started_at",
+          "completed_at"
+        ],
+        "title": "OcrSubtaskResponse",
+        "description": "OCR子任务响应"
+      },
+      "OcrTaskCreate": {
+        "properties": {
+          "task_type": {
+            "$ref": "#/components/schemas/TaskType",
+            "default": "batch"
+          },
+          "priority": {
+            "type": "string",
+            "pattern": "^(HIGH|NORMAL|LOW)$",
+            "title": "Priority",
+            "default": "NORMAL"
+          },
+          "template_id": {
+            "type": "integer",
+            "title": "Template Id"
+          },
+          "batch_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
+          },
+          "archive_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archive Ids"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "division_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Division Id"
+          },
+          "concurrency": {
+            "type": "integer",
+            "maximum": 50,
+            "minimum": 1,
+            "title": "Concurrency",
+            "description": "任务并发数，限制同时处理的子任务数",
+            "default": 5
+          }
+        },
+        "type": "object",
+        "required": [
+          "template_id"
+        ],
+        "title": "OcrTaskCreate",
+        "description": "OCR任务创建"
+      },
+      "OcrTaskDetailResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "task_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task No"
+          },
+          "task_type": {
+            "$ref": "#/components/schemas/TaskType"
+          },
+          "priority": {
+            "type": "string",
+            "title": "Priority"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TaskStatus"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          },
+          "batch_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
+          },
+          "total_count": {
+            "type": "integer",
+            "title": "Total Count"
+          },
+          "completed_count": {
+            "type": "integer",
+            "title": "Completed Count"
+          },
+          "failed_count": {
+            "type": "integer",
+            "title": "Failed Count"
+          },
+          "progress": {
+            "type": "number",
+            "title": "Progress"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "division_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Division Id"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "concurrency": {
+            "type": "integer",
+            "title": "Concurrency",
+            "default": 5
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "subtasks": {
+            "items": {
+              "$ref": "#/components/schemas/OcrSubtaskResponse"
+            },
+            "type": "array",
+            "title": "Subtasks",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "task_no",
+          "task_type",
+          "priority",
+          "status",
+          "template_id",
+          "batch_id",
+          "total_count",
+          "completed_count",
+          "failed_count",
+          "progress",
+          "description",
+          "division_id",
+          "created_by",
+          "created_at",
+          "started_at",
+          "completed_at"
+        ],
+        "title": "OcrTaskDetailResponse",
+        "description": "OCR任务详情响应"
+      },
+      "OcrTemplateCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 255,
+            "title": "Name"
+          },
+          "archive_type": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Archive Type"
+          },
+          "archive_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archive Id"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "model_name": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Model Name",
+            "default": "qwen2-vl"
+          },
+          "model_provider": {
+            "$ref": "#/components/schemas/ModelProvider",
+            "default": "ollama"
+          },
+          "system_prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System Prompt"
+          },
+          "user_prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Prompt"
+          },
+          "output_schema": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Schema"
+          },
+          "division_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Division Id"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TemplateVersionCreate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "archive_type"
+        ],
+        "title": "OcrTemplateCreate",
+        "description": "OCR模板创建"
+      },
+      "OcrTemplateDetailResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "archive_type": {
+            "type": "string",
+            "title": "Archive Type"
+          },
+          "archive_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archive Id"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "model_name": {
+            "type": "string",
+            "title": "Model Name"
+          },
+          "model_provider": {
+            "$ref": "#/components/schemas/ModelProvider"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TemplateStatus"
+          },
+          "current_version": {
+            "type": "integer",
+            "title": "Current Version"
+          },
+          "division_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Division Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "system_prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System Prompt"
+          },
+          "user_prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Prompt"
+          },
+          "output_schema": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Schema"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/TemplateVersionResponse"
+            },
+            "type": "array",
+            "title": "Versions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "archive_type",
+          "archive_id",
+          "description",
+          "model_name",
+          "model_provider",
+          "status",
+          "current_version",
+          "division_id",
+          "created_at",
+          "updated_at",
+          "system_prompt",
+          "user_prompt",
+          "output_schema",
+          "versions"
+        ],
+        "title": "OcrTemplateDetailResponse",
+        "description": "OCR模板详情响应"
+      },
+      "OcrTemplateUpdate": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "archive_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archive Type"
+          },
+          "archive_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archive Id"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "model_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Name"
+          },
+          "model_provider": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelProvider"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "system_prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System Prompt"
+          },
+          "user_prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Prompt"
+          },
+          "output_schema": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Schema"
+          },
+          "change_description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Description"
+          }
+        },
+        "type": "object",
+        "title": "OcrTemplateUpdate",
+        "description": "OCR模板更新"
+      },
+      "PaginatedResponse": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "data": {
+            "items": {},
+            "type": "array",
+            "title": "Data"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          },
+          "total_pages": {
+            "type": "integer",
+            "title": "Total Pages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "total",
+          "page",
+          "page_size",
+          "total_pages"
+        ],
+        "title": "PaginatedResponse",
+        "description": "分页响应"
+      },
+      "QueueBacklogItem": {
+        "properties": {
+          "high": {
+            "type": "integer",
+            "title": "High",
+            "default": 0
+          },
+          "normal": {
+            "type": "integer",
+            "title": "Normal",
+            "default": 0
+          },
+          "low": {
+            "type": "integer",
+            "title": "Low",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "QueueBacklogItem",
+        "description": "队列积压情况"
+      },
+      "SatisfactionFeedbackCreate": {
+        "properties": {
+          "satisfaction_rating": {
+            "$ref": "#/components/schemas/SatisfactionRating"
+          },
+          "satisfaction_feedback": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Satisfaction Feedback"
+          },
+          "validated_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validated By"
+          }
+        },
+        "type": "object",
+        "required": [
+          "satisfaction_rating"
+        ],
+        "title": "SatisfactionFeedbackCreate",
+        "description": "满意度反馈创建"
+      },
+      "SatisfactionRating": {
+        "type": "string",
+        "enum": [
+          "satisfied",
+          "neutral",
+          "unsatisfied"
+        ],
+        "title": "SatisfactionRating"
+      },
+      "StatisticsOverviewResponse": {
+        "properties": {
+          "today_processed": {
+            "type": "integer",
+            "title": "Today Processed",
+            "default": 0
+          },
+          "today_total": {
+            "type": "integer",
+            "title": "Today Total",
+            "default": 0
+          },
+          "today_success_rate": {
+            "type": "number",
+            "title": "Today Success Rate",
+            "default": 0
+          },
+          "avg_processing_time_ms": {
+            "type": "number",
+            "title": "Avg Processing Time Ms",
+            "default": 0
+          },
+          "pending_tasks": {
+            "type": "integer",
+            "title": "Pending Tasks",
+            "default": 0
+          },
+          "processing_tasks": {
+            "type": "integer",
+            "title": "Processing Tasks",
+            "default": 0
+          },
+          "completed_tasks": {
+            "type": "integer",
+            "title": "Completed Tasks",
+            "default": 0
+          },
+          "failed_tasks": {
+            "type": "integer",
+            "title": "Failed Tasks",
+            "default": 0
+          },
+          "queue_backlog": {
+            "$ref": "#/components/schemas/QueueBacklogItem"
+          }
+        },
+        "type": "object",
+        "title": "StatisticsOverviewResponse",
+        "description": "统计概览响应"
+      },
+      "SubtaskResultRequest": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "处理状态 SUCCESS/FAILED"
+          },
+          "result_json": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Json",
+            "description": "OCR 结果 JSON"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message",
+            "description": "错误信息"
+          },
+          "processing_time_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processing Time Ms",
+            "description": "处理耗时(ms)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "SubtaskResultRequest",
+        "description": "Worker 回调子任务结果"
+      },
+      "SubtaskResultResponse": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "task_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Status"
+          },
+          "task_progress": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Progress"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "SubtaskResultResponse",
+        "description": "子任务结果响应"
+      },
+      "SubtaskStatus": {
+        "type": "string",
+        "enum": [
+          "PENDING",
+          "PROCESSING",
+          "COMPLETED",
+          "FAILED",
+          "CANCELLED"
+        ],
+        "title": "SubtaskStatus"
+      },
+      "TaskStatus": {
+        "type": "string",
+        "enum": [
+          "PENDING",
+          "PROCESSING",
+          "COMPLETED",
+          "FAILED",
+          "PAUSED",
+          "CANCELLED"
+        ],
+        "title": "TaskStatus"
+      },
+      "TaskTrendItem": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "title": "Date"
+          },
+          "created_count": {
+            "type": "integer",
+            "title": "Created Count"
+          },
+          "completed_count": {
+            "type": "integer",
+            "title": "Completed Count"
+          },
+          "success_count": {
+            "type": "integer",
+            "title": "Success Count"
+          },
+          "failed_count": {
+            "type": "integer",
+            "title": "Failed Count"
+          },
+          "success_rate": {
+            "type": "number",
+            "title": "Success Rate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "created_count",
+          "completed_count",
+          "success_count",
+          "failed_count",
+          "success_rate"
+        ],
+        "title": "TaskTrendItem",
+        "description": "每日任务趋势"
+      },
+      "TaskTrendResponse": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/TaskTrendItem"
+            },
+            "type": "array",
+            "title": "Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "title": "TaskTrendResponse",
+        "description": "任务趋势响应"
+      },
+      "TaskType": {
+        "type": "string",
+        "enum": [
+          "validation",
+          "batch"
+        ],
+        "title": "TaskType"
+      },
+      "TemplateFieldCreate": {
+        "properties": {
+          "business_field_id": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Business Field Id"
+          },
+          "business_field_name": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Business Field Name"
+          },
+          "field_type": {
+            "type": "string",
+            "maxLength": 50,
+            "title": "Field Type"
+          },
+          "field_priority": {
+            "type": "integer",
+            "minimum": 1,
+            "title": "Field Priority",
+            "default": 1
+          },
+          "archive_type_priority": {
+            "type": "integer",
+            "minimum": 1,
+            "title": "Archive Type Priority",
+            "default": 1
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "enum_values": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enum Values"
+          },
+          "return_fields": {
+            "items": {
+              "$ref": "#/components/schemas/OcrReturnFieldCreate"
+            },
+            "type": "array",
+            "title": "Return Fields"
+          }
+        },
+        "type": "object",
+        "required": [
+          "business_field_id",
+          "business_field_name",
+          "field_type"
+        ],
+        "title": "TemplateFieldCreate",
+        "description": "模板字段创建"
+      },
+      "TemplateStatus": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "official",
+          "deprecated"
+        ],
+        "title": "TemplateStatus"
+      },
+      "TemplateValidationCreate": {
+        "properties": {
+          "template_id": {
+            "type": "integer",
+            "title": "Template Id"
+          },
+          "archive_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archive Id"
+          },
+          "uploaded_files": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "contentMediaType": "application/octet-stream"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uploaded Files"
+          },
+          "division_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Division Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "template_id"
+        ],
+        "title": "TemplateValidationCreate",
+        "description": "模板验证创建"
+      },
+      "TemplateValidationResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "template_id": {
+            "type": "integer",
+            "title": "Template Id"
+          },
+          "archive_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archive Id"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "progress": {
+            "type": "number",
+            "title": "Progress"
+          },
+          "division_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Division Id"
+          },
+          "ocr_result_json": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ocr Result Json"
+          },
+          "satisfaction_rating": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SatisfactionRating"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "satisfaction_feedback": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Satisfaction Feedback"
+          },
+          "validated_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validated By"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "template_id",
+          "archive_id",
+          "task_id",
+          "status",
+          "progress",
+          "division_id",
+          "ocr_result_json",
+          "satisfaction_rating",
+          "satisfaction_feedback",
+          "validated_by",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "TemplateValidationResponse",
+        "description": "模板验证响应"
+      },
+      "TemplateVersionCreate": {
+        "properties": {
+          "change_type": {
+            "$ref": "#/components/schemas/VersionChangeType"
+          },
+          "change_description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Description"
+          },
+          "system_prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System Prompt"
+          },
+          "user_prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Prompt"
+          },
+          "output_schema": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Schema"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/TemplateFieldCreate"
+            },
+            "type": "array",
+            "title": "Fields"
+          }
+        },
+        "type": "object",
+        "required": [
+          "change_type"
+        ],
+        "title": "TemplateVersionCreate",
+        "description": "模板版本创建"
+      },
+      "TemplateVersionResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "change_type": {
+            "$ref": "#/components/schemas/VersionChangeType"
+          },
+          "change_description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Description"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "system_prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System Prompt"
+          },
+          "user_prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Prompt"
+          },
+          "output_schema": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Schema"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "change_type",
+          "change_description",
+          "is_active",
+          "system_prompt",
+          "user_prompt",
+          "output_schema",
+          "created_at"
+        ],
+        "title": "TemplateVersionResponse",
+        "description": "模板版本响应"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "ValidationResultResponse": {
+        "properties": {
+          "validation": {
+            "$ref": "#/components/schemas/TemplateValidationResponse"
+          },
+          "task": {
+            "$ref": "#/components/schemas/OcrTaskDetailResponse"
+          },
+          "subtask_results": {
+            "items": {
+              "$ref": "#/components/schemas/OcrSubtaskResponse"
+            },
+            "type": "array",
+            "title": "Subtask Results"
+          },
+          "field_results": {
+            "items": {
+              "$ref": "#/components/schemas/OcrResultResponse"
+            },
+            "type": "array",
+            "title": "Field Results"
+          }
+        },
+        "type": "object",
+        "required": [
+          "validation",
+          "task",
+          "subtask_results",
+          "field_results"
+        ],
+        "title": "ValidationResultResponse",
+        "description": "验证结果详情响应"
+      },
+      "VersionChangeType": {
+        "type": "string",
+        "enum": [
+          "major",
+          "minor",
+          "patch"
+        ],
+        "title": "VersionChangeType"
+      }
+    }
+  }
+}
