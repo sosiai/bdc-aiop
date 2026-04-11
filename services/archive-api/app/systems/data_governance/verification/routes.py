@@ -27,10 +27,10 @@ async def create_task(
 
 @router.get("/tasks", response_model=schemas.VerificationQueueResponse)
 async def list_tasks(
+    session: SessionDep,
     page: int = 1,
     page_size: int = 20,
     status: Optional[str] = None,
-    session: SessionDep,
 ):
     """获取验证任务队列"""
     skip = (page - 1) * page_size
