@@ -411,17 +411,31 @@ export function useTemplate() {
                 useTemplateStore.getState().setSelectedArchiveType(archiveTypeName)
                 // 设置 selectedArchiveId 供后续保存使用
                 useTemplateStore.getState().setSelectedArchiveId(String(template.archive_id))
-                // 加载档案文件预览
+
+                // 将对应档案加入列表（这样在档案选择区可以直接显示已选档案）
                 try {
-                  const archiveFiles = await archiveApi.getArchiveFiles(
-                    template.archive_id,
-                  )
+                  const archiveDetail = await archiveApi.getArchive(template.archive_id)
+                  const store = useTemplateStore.getState()
+                  // 设置业务号到搜索框，让用户能看到当前选择的是哪个业务
+                  store.setArchiveKeyword(archiveDetail.business_id)
+                  store.setArchives([{
+                    id: String(archiveDetail.id),
+                    businessId: archiveDetail.business_id,
+                    archiveType: archiveDetail.archive_type,
+                    pages: archiveDetail.page_count ?? 0,
+                    dataSourceId: String(archiveDetail.division_id),
+                  }])
+                  store.setArchiveTotal(1)
+                  store.setArchiveTotalPages(1)
+                  store.setArchivePage(1)
+                  // 加载档案文件预览
+                  const archiveFiles = await archiveApi.getArchiveFiles(template.archive_id)
                   const previewUrls = archiveFiles.map(
                     (f) => `/api/v1/dg/archive/files/${f.id}/preview`,
                   )
-                  useTemplateStore.getState().setUploadedPreviewUrls(previewUrls)
+                  store.setUploadedPreviewUrls(previewUrls)
                 } catch (e) {
-                  console.warn("加载档案预览失败:", e)
+                  console.warn("加载档案信息失败:", e)
                 }
               } else {
                 // 没有绑定档案时，也需要设置档案类型用于显示
