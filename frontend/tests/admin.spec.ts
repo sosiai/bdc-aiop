@@ -6,15 +6,12 @@ import { logInUser } from "./utils/user"
 
 test("Admin page is accessible and shows correct title", async ({ page }) => {
   await page.goto("/admin")
-  await expect(page.getByRole("heading", { name: "Users" })).toBeVisible()
-  await expect(
-    page.getByText("Manage user accounts and permissions"),
-  ).toBeVisible()
+  await expect(page.getByRole("heading", { name: "用户管理" })).toBeVisible()
 })
 
 test("Add User button is visible", async ({ page }) => {
   await page.goto("/admin")
-  await expect(page.getByRole("button", { name: "Add User" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "添加用户" })).toBeVisible()
 })
 
 test.describe("Admin user management", () => {
@@ -25,7 +22,7 @@ test.describe("Admin user management", () => {
     const password = randomPassword()
     const fullName = "Test User Admin"
 
-    await page.getByRole("button", { name: "Add User" }).click()
+    await page.getByRole("button", { name: "添加用户" }).click()
 
     await page.getByPlaceholder("Email").fill(email)
     await page.getByPlaceholder("Full name").fill(fullName)
@@ -48,7 +45,7 @@ test.describe("Admin user management", () => {
     const email = randomEmail()
     const password = randomPassword()
 
-    await page.getByRole("button", { name: "Add User" }).click()
+    await page.getByRole("button", { name: "添加用户" }).click()
 
     await page.getByPlaceholder("Email").fill(email)
     await page.getByPlaceholder("Password").first().fill(password)
@@ -74,7 +71,7 @@ test.describe("Admin user management", () => {
     const originalName = "Original Name"
     const updatedName = "Updated Name"
 
-    await page.getByRole("button", { name: "Add User" }).click()
+    await page.getByRole("button", { name: "添加用户" }).click()
     await page.getByPlaceholder("Email").fill(email)
     await page.getByPlaceholder("Full name").fill(originalName)
     await page.getByPlaceholder("Password").first().fill(password)
@@ -102,7 +99,7 @@ test.describe("Admin user management", () => {
     const email = randomEmail()
     const password = randomPassword()
 
-    await page.getByRole("button", { name: "Add User" }).click()
+    await page.getByRole("button", { name: "添加用户" }).click()
     await page.getByPlaceholder("Email").fill(email)
     await page.getByPlaceholder("Password").first().fill(password)
     await page.getByPlaceholder("Password").last().fill(password)
@@ -131,7 +128,7 @@ test.describe("Admin user management", () => {
   test("Cancel user creation", async ({ page }) => {
     await page.goto("/admin")
 
-    await page.getByRole("button", { name: "Add User" }).click()
+    await page.getByRole("button", { name: "添加用户" }).click()
     await page.getByPlaceholder("Email").fill("test@example.com")
 
     await page.getByRole("button", { name: "Cancel" }).click()
@@ -142,7 +139,7 @@ test.describe("Admin user management", () => {
   test("Email is required and must be valid", async ({ page }) => {
     await page.goto("/admin")
 
-    await page.getByRole("button", { name: "Add User" }).click()
+    await page.getByRole("button", { name: "添加用户" }).click()
 
     await page.getByPlaceholder("Email").fill("invalid-email")
     await page.getByPlaceholder("Email").blur()
@@ -153,7 +150,7 @@ test.describe("Admin user management", () => {
   test("Password must be at least 8 characters", async ({ page }) => {
     await page.goto("/admin")
 
-    await page.getByRole("button", { name: "Add User" }).click()
+    await page.getByRole("button", { name: "添加用户" }).click()
 
     await page.getByPlaceholder("Email").fill(randomEmail())
     await page.getByPlaceholder("Password").first().fill("short")
@@ -168,7 +165,7 @@ test.describe("Admin user management", () => {
   test("Passwords must match", async ({ page }) => {
     await page.goto("/admin")
 
-    await page.getByRole("button", { name: "Add User" }).click()
+    await page.getByRole("button", { name: "添加用户" }).click()
 
     await page.getByPlaceholder("Email").fill(randomEmail())
     await page.getByPlaceholder("Password").first().fill(randomPassword())
@@ -191,7 +188,7 @@ test.describe("Admin page access control", () => {
 
     await page.goto("/admin")
 
-    await expect(page.getByRole("heading", { name: "Users" })).not.toBeVisible()
+    await expect(page.getByRole("heading", { name: "用户管理" })).not.toBeVisible()
     await expect(page).not.toHaveURL(/\/admin/)
   })
 
@@ -200,6 +197,6 @@ test.describe("Admin page access control", () => {
 
     await page.goto("/admin")
 
-    await expect(page.getByRole("heading", { name: "Users" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "用户管理" })).toBeVisible()
   })
 })
