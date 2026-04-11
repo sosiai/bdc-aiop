@@ -75,6 +75,42 @@ class ArchiveApiClient:
                 )
         return []
 
+    async def create_verification_task(self, task_data: dict) -> Optional[dict]:
+        """
+        创建校验任务
+
+        Args:
+            task_data: 校验任务数据，包含:
+                - validation_id: 关联的验证任务ID
+                - archive_id: 档案ID
+                - field_name: 字段名称
+                - ocr_value: OCR识别值
+                - confidence: 置信度
+                - verification_type: 校验类型 (LOW_CONFIDENCE/SAMPLE/FULL)
+
+        Returns:
+            创建的任务信息，失败返回 None
+        """
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            try:
+                resp = await client.post(
+                    f"{self.base_url}{self.api_prefix}/dg/verification/tasks",
+                    json=task_data,
+                )
+                if resp.status_code == 200:
+                    data = resp.json()
+                    return data.get("data") or data
+                elif resp.status_code == 404:
+                    return None
+                else:
+                    resp.raise_for_status()
+            except httpx.HTTPError as e:
+                raise HTTPException(
+                    status_code=503,
+                    detail=f"Archive API 调用失败: {str(e)}",
+                )
+        return None
+
     async def get_archives_by_batch(
         self,
         batch_id: int,

@@ -52,7 +52,6 @@ import {
   type DataSourceResponse,
   systemApi,
 } from "@/systems/data_governance/template/api/system-client"
-import { useSystemData } from "@/systems/data_governance/template/hooks/useSystemData"
 
 const EXAMPLE_SQL = `SELECT
     bh_id as business_id,
@@ -99,7 +98,6 @@ const initialDataSourceForm: DataSourceFormData = {
 interface CreateBatchFormValues {
   batch_name: string
   division_id: number
-  archive_type: string
   data_source_id?: number
   sql_content?: string
   query_conditions?: string
@@ -269,8 +267,6 @@ export function ArchiveBatchListPage() {
     }
   }
 
-  // 档案类型（从 API 获取）
-  const { archiveTypes } = useSystemData()
 
   // 加载数据源列表
   const loadDataSources = useCallback(async () => {
@@ -396,14 +392,12 @@ export function ArchiveBatchListPage() {
 
   // 筛选条件
   const [statusFilter, setStatusFilter] = useState<string>("")
-  const [archiveTypeFilter, setArchiveTypeFilter] = useState<string>("")
 
   // 新建批次表单
   const form = useForm<CreateBatchFormValues>({
     defaultValues: {
       batch_name: "",
       division_id: 1, // 默认区县
-      archive_type: "",
       data_source_id: undefined,
       sql_content: "",
       query_conditions: "",
@@ -420,7 +414,6 @@ export function ArchiveBatchListPage() {
       await archiveApi.createBatch({
         batch_name: values.batch_name,
         division_id: values.division_id,
-        archive_type: values.archive_type || undefined,
         data_source_id: values.data_source_id,
         sql_content: values.sql_content,
         query_conditions: queryConditions,
@@ -446,7 +439,6 @@ export function ArchiveBatchListPage() {
           page: pageNum,
           page_size: pageSize,
           status: statusFilter || undefined,
-          archive_type: archiveTypeFilter || undefined,
         })
         setBatches(response.items)
         setTotal(response.total)
@@ -458,7 +450,7 @@ export function ArchiveBatchListPage() {
         setLoading(false)
       }
     },
-    [pageSize, statusFilter, archiveTypeFilter],
+    [pageSize, statusFilter],
   )
 
   useEffect(() => {
@@ -524,34 +516,13 @@ export function ArchiveBatchListPage() {
           </SelectContent>
         </Select>
       </div>
-
-      <div className="w-[180px]">
-        <Select
-          value={archiveTypeFilter || "all"}
-          onValueChange={(value) => {
-            setArchiveTypeFilter(value === "all" ? "" : value)
-          }}
-        >
-          <SelectTrigger>
-            <SelectValue placeholder="档案类型" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">全部类型</SelectItem>
-            {archiveTypes.map((type) => (
-              <SelectItem key={type} value={type}>
-                {type}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
     </div>
   )
 
   return (
     <DataListPage
       title="档案批次"
-      description="管理档案批次、监控处理进度，并快速筛选不同状态和档案类型的处理队列。"
+      description="从数据源导入业务数据，作为档案预处理的原始业务信息。"
       actions={actions}
       filters={filters}
     >
@@ -576,9 +547,6 @@ export function ArchiveBatchListPage() {
                     </TableHead>
                     <TableHead className="p-3 text-xs font-bold">
                       批次名称
-                    </TableHead>
-                    <TableHead className="p-3 text-xs font-bold">
-                      档案类型
                     </TableHead>
                     <TableHead className="p-3 text-xs font-bold">
                       处理进度
@@ -614,9 +582,6 @@ export function ArchiveBatchListPage() {
                         </TableCell>
                         <TableCell className="p-3 text-sm">
                           {batch.batch_name}
-                        </TableCell>
-                        <TableCell className="p-3 text-xs text-muted-foreground">
-                          {batch.archive_type || "-"}
                         </TableCell>
                         <TableCell className="p-3">
                           <div className="flex items-center gap-2">
@@ -786,34 +751,6 @@ export function ArchiveBatchListPage() {
                     <p className="text-xs text-muted-foreground mt-1">
                       支持 &#123;&#123;division_id&#125;&#125; 作为区县变量占位符
                     </p>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="archive_type"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>档案类型</FormLabel>
-                    <FormControl>
-                      <Select
-                        value={field.value}
-                        onValueChange={field.onChange}
-                      >
-                        <SelectTrigger>
-                          <SelectValue placeholder="请选择档案类型（可选）" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {archiveTypes.map((type) => (
-                            <SelectItem key={type} value={type}>
-                              {type}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -1135,12 +1072,6 @@ export function ArchiveBatchListPage() {
                     数据来源
                   </label>
                   <p className="text-sm">{detailBatch.source_type}</p>
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-muted-foreground">
-                    档案类型
-                  </label>
-                  <p className="text-sm">{detailBatch.archive_type || "-"}</p>
                 </div>
                 <div>
                   <label className="text-sm font-medium text-muted-foreground">

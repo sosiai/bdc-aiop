@@ -135,7 +135,12 @@ export function useSystemData() {
     setOcrModelsError(null)
     try {
       const models = await systemApi.listOcrModels({ is_active: true })
-      setOcrModels(models.map(convertOcrModel))
+      const convertedModels = models.map(convertOcrModel)
+      setOcrModels(convertedModels)
+
+      // 同步到 store
+      const store = useTemplateStore.getState()
+      store.setOcrModels(convertedModels)
     } catch (error) {
       console.error("加载 OCR 模型失败:", error)
       setOcrModelsError("加载 OCR 模型失败")

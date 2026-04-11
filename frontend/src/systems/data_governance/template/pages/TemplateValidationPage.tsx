@@ -146,7 +146,7 @@ export function TemplateValidationPage() {
   const archiveTypeLabel =
     uploadMode === "upload"
       ? uploadArchiveType
-      : (selectedArchive?.archiveType ?? "")
+      : (selectedArchiveType ?? selectedArchive?.archiveType ?? "")
 
   useEffect(() => {
     setTitle("OCR 模板验证")
@@ -204,7 +204,14 @@ export function TemplateValidationPage() {
 
   useEffect(() => {
     if (templateId) {
-      loadTemplate(templateId)
+      // 加载模板后，自动触发档案查询
+      loadTemplate(templateId, () => {
+        // 检查 store 中的实际状态
+        const { uploadMode: storeUploadMode } = useTemplateStore.getState()
+        if (storeUploadMode === "existing") {
+          searchArchives()
+        }
+      })
       return
     }
 

@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.db import get_db_session
+from app.core.archive_client import archive_client
 from app import crud
 from app.models import SubtaskStatus
 
@@ -119,6 +120,7 @@ class ResultConsumer:
                 result_json=ocr_result_json,
                 error_message=error_message,
                 processing_time_ms=processing_time_ms,
+                archive_client=archive_client,
             )
 
             if subtask:

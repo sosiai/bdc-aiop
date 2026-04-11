@@ -575,6 +575,7 @@ async def update_subtask_result(
         result_json=result_data.result_json,
         error_message=result_data.error_message,
         processing_time_ms=result_data.processing_time_ms,
+        archive_client=archive_client,
     )
 
     if not subtask:

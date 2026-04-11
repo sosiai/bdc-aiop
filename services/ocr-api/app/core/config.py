@@ -88,5 +88,9 @@ class Settings(BaseSettings):
     # Main API (for cross-service communication like email)
     MAIN_API_URL: str = "http://localhost:8000"
 
+    # 校验配置
+    VERIFICATION_CONFIDENCE_THRESHOLD: float = 0.85
+    VERIFICATION_SAMPLE_RATE: float = 0.1
+
 
 settings = Settings()

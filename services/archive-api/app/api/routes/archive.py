@@ -414,6 +414,8 @@ async def preprocess_archive(
 
     对档案的所有文件执行预处理（PDF转图片/图片压缩）。
     """
+    from app.core.preprocessor import PreprocessorService, PreprocessType
+
     archive = archive_crud.get_archive(session=session, archive_id=archive_id)
     if not archive:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="档案不存在")
@@ -427,32 +429,97 @@ async def preprocess_archive(
             is_preprocessed=False,
         )
 
-    # 更新文件状态为预处理中
+    # 初始化预处理器
+    preprocessor = PreprocessorService(
+        storage_manager=storage_manager,
+        default_dpi=request.dpi,
+        default_quality=request.quality,
+    )
+
+    processed_count = 0
+    failed_files = []
+
+    # 更新档案状态为处理中
+    archive_crud.update_archive(
+        session=session,
+        archive=archive,
+        archive_in={"file_status": ArchiveFileStatus.PROCESSING}
+    )
+
     for file in files:
-        archive_crud.update_archive_file(
-            session=session,
-            file_record=file,
-            file_in={
+        # 跳过已预处理的文件（除非强制重处理）
+        if file.is_preprocessed and not request.force:
+            continue
+
+        try:
+            # 1. 下载原始文件
+            original_data = storage_manager.download_file(file.file_path)
+
+            # 2. 预处理
+            new_path, metadata = preprocessor.preprocess_file(
+                file_data=original_data,
+                filename=file.file_name,
+                preprocess_type=request.preprocess_type,
+                dpi=request.dpi,
+                quality=request.quality,
+            )
+
+            # 3. 更新文件记录
+            update_data: dict = {
                 "is_preprocessed": True,
                 "preprocess_params": {
                     "preprocess_type": request.preprocess_type,
                     "dpi": request.dpi,
-                }
+                    "quality": request.quality,
+                    **metadata,
+                },
             }
-        )
+
+            # 如果返回了新的存储路径，更新 file_path
+            if "stored_path" in metadata:
+                update_data["file_path"] = metadata["stored_path"]
+            elif "stored_paths" in metadata and metadata["stored_paths"]:
+                update_data["file_path"] = metadata["stored_paths"][0]
+
+            # 更新尺寸信息
+            if "processed_width" in metadata:
+                update_data["width"] = metadata["processed_width"]
+            if "processed_height" in metadata:
+                update_data["height"] = metadata["processed_height"]
+
+            archive_crud.update_archive_file(
+                session=session,
+                file_record=file,
+                file_in=update_data,
+            )
+            processed_count += 1
+
+        except Exception as e:
+            failed_files.append({"file_id": file.id, "error": str(e)})
+            # 记录失败原因
+            archive_crud.update_archive_file(
+                session=session,
+                file_record=file,
+                file_in={"preprocess_fail_reason": str(e)},
+            )
 
     # 更新档案状态
+    final_status = ArchiveFileStatus.COMPLETED if not failed_files else ArchiveFileStatus.FAILED
     archive_crud.update_archive(
         session=session,
         archive=archive,
-        archive_in={"file_status": "COMPLETED"}
+        archive_in={"file_status": final_status}
     )
 
+    message = f"已完成 {processed_count} 个文件的预处理"
+    if failed_files:
+        message += f"，{len(failed_files)} 个失败"
+
     return ArchivePreprocessResponse(
-        success=True,
-        message=f"已完成 {len(files)} 个文件的预处理",
+        success=len(failed_files) == 0,
+        message=message,
         file_id=files[0].id if files else None,
-        is_preprocessed=True,
+        is_preprocessed=processed_count > 0,
     )
 
 
@@ -466,40 +533,106 @@ async def batch_preprocess_archives(
 
     对选定的多个档案执行预处理操作。
     """
+    from app.core.preprocessor import PreprocessorService
+
     processed_count = 0
+    failed_count = 0
     failed_archive_ids = []
+
+    # 初始化预处理器
+    preprocessor = PreprocessorService(
+        storage_manager=storage_manager,
+        default_dpi=request.dpi,
+        default_quality=request.quality,
+    )
 
     for archive_id in request.archive_ids:
         try:
             archive = archive_crud.get_archive(session=session, archive_id=archive_id)
             if not archive:
                 failed_archive_ids.append(archive_id)
+                failed_count += 1
                 continue
 
             files = archive_crud.get_archive_files(session=session, archive_id=archive_id)
 
+            # 更新档案状态为处理中
+            archive_crud.update_archive(
+                session=session,
+                archive=archive,
+                archive_in={"file_status": ArchiveFileStatus.PROCESSING}
+            )
+
+            archive_failed = False
             for file in files:
-                archive_crud.update_archive_file(
-                    session=session,
-                    file=file,
-                    file_in={
+                # 跳过已预处理的文件（除非强制重处理）
+                if file.is_preprocessed and not request.force:
+                    continue
+
+                try:
+                    # 1. 下载原始文件
+                    original_data = storage_manager.download_file(file.file_path)
+
+                    # 2. 预处理
+                    new_path, metadata = preprocessor.preprocess_file(
+                        file_data=original_data,
+                        filename=file.file_name,
+                        preprocess_type=request.preprocess_type,
+                        dpi=request.dpi,
+                        quality=request.quality,
+                    )
+
+                    # 3. 更新文件记录
+                    update_data: dict = {
                         "is_preprocessed": True,
                         "preprocess_params": {
                             "preprocess_type": request.preprocess_type,
                             "dpi": request.dpi,
-                        }
+                            "quality": request.quality,
+                            **metadata,
+                        },
                     }
-                )
-                processed_count += 1
+
+                    if "stored_path" in metadata:
+                        update_data["file_path"] = metadata["stored_path"]
+                    elif "stored_paths" in metadata and metadata["stored_paths"]:
+                        update_data["file_path"] = metadata["stored_paths"][0]
+
+                    if "processed_width" in metadata:
+                        update_data["width"] = metadata["processed_width"]
+                    if "processed_height" in metadata:
+                        update_data["height"] = metadata["processed_height"]
+
+                    archive_crud.update_archive_file(
+                        session=session,
+                        file_record=file,
+                        file_in=update_data,
+                    )
+                    processed_count += 1
+
+                except Exception as e:
+                    archive_crud.update_archive_file(
+                        session=session,
+                        file_record=file,
+                        file_in={"preprocess_fail_reason": str(e)},
+                    )
+                    archive_failed = True
 
             # 更新档案状态
+            final_status = ArchiveFileStatus.COMPLETED if not archive_failed else ArchiveFileStatus.FAILED
             archive_crud.update_archive(
                 session=session,
                 archive=archive,
-                archive_in={"file_status": "COMPLETED"}
+                archive_in={"file_status": final_status}
             )
-        except Exception:
+
+            if archive_failed:
+                failed_archive_ids.append(archive_id)
+                failed_count += 1
+
+        except Exception as e:
             failed_archive_ids.append(archive_id)
+            failed_count += 1
 
     return BatchPreprocessResponse(
         success=len(failed_archive_ids) == 0,

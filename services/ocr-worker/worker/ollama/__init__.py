@@ -114,32 +114,71 @@ class OllamaOCRClient:
                 content = content[:-3]
             content = content.strip()
 
-            ocr_result = json.loads(content)
+            # 尝试解析为 JSON
+            try:
+                ocr_result = json.loads(content)
 
-            # glm-ocr 返回的是简单键值对格式 {"字段名": "值"}
-            # 需要转换为 fields 格式
-            if "fields" not in ocr_result:
+                # glm-ocr 返回的是简单键值对格式 {"字段名": "值"}
+                # 需要转换为 fields 格式
+                if "fields" not in ocr_result:
+                    fields = []
+                    for key, value in ocr_result.items():
+                        if isinstance(value, str):
+                            fields.append({
+                                "field_name": key,
+                                "field_value": value,
+                                "confidence": None,
+                            })
+                    return {
+                        "fields": fields,
+                        "raw_json": ocr_result,
+                        "bboxes": [],
+                    }
+
+                return {
+                    "fields": ocr_result.get("fields", []),
+                    "raw_json": ocr_result,
+                    "bboxes": ocr_result.get("bboxes", []),
+                }
+            except json.JSONDecodeError:
+                # glm-ocr 返回纯文本，解析 user_prompt 提取目标字段
+                target_fields = self._parse_fields_from_prompt(
+                    response.get("prompt", {}).split("system", 1)[-1] if "prompt" in response else ""
+                )
+
+                # 文本作为整体返回
                 fields = []
-                for key, value in ocr_result.items():
-                    if isinstance(value, str):
+                if target_fields:
+                    # 尝试从文本中匹配目标字段
+                    for target in target_fields:
                         fields.append({
-                            "field_name": key,
-                            "field_value": value,
+                            "field_name": target,
+                            "field_value": content,
                             "confidence": None,
                         })
+                else:
+                    fields.append({
+                        "field_name": "text",
+                        "field_value": content,
+                        "confidence": None,
+                    })
+
                 return {
                     "fields": fields,
-                    "raw_json": ocr_result,
+                    "raw_json": {"text": content},
                     "bboxes": [],
                 }
-
-            return {
-                "fields": ocr_result.get("fields", []),
-                "raw_json": ocr_result,
-                "bboxes": ocr_result.get("bboxes", []),
-            }
-        except json.JSONDecodeError as e:
+        except Exception as e:
             raise OCRError(f"解析 OCR 结果失败: {str(e)}")
+
+    def _parse_fields_from_prompt(self, prompt: str) -> list[str]:
+        """从 prompt 解析目标字段名"""
+        import re
+        fields = []
+        # 匹配 "- 字段名：说明" 格式
+        pattern = r'- (\S+)：'
+        matches = re.findall(pattern, prompt)
+        return matches
 
 
 class InternalOCRClient:

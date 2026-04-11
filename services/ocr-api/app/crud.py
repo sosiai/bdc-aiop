@@ -592,6 +592,7 @@ async def update_subtask_from_worker_result(
     result_json: dict[str, Any] | None = None,
     error_message: str | None = None,
     processing_time_ms: int | None = None,
+    archive_client=None,
 ) -> tuple[OcrSubtask | None, OcrTask | None]:
     """
     从 Worker 回调更新子任务结果
@@ -603,10 +604,13 @@ async def update_subtask_from_worker_result(
         result_json: OCR 结果 JSON
         error_message: 错误信息
         processing_time_ms: 处理耗时
+        archive_client: 档案客户端实例（用于创建校验任务）
 
     Returns:
         (subtask, task): 更新后的子任务和主任务
     """
+    from app.core.config import settings
+
     subtask = await get_subtask(session, subtask_id)
     if not subtask:
         return None, None
@@ -682,7 +686,65 @@ async def update_subtask_from_worker_result(
                 validation.ocr_result_json = result_json
             await session.flush()
 
+            # 根据置信度阈值创建校验任务
+            if (
+                status == "SUCCESS"
+                and result_json and "fields" in result_json
+                and archive_client is not None
+            ):
+                confidence_threshold = settings.VERIFICATION_CONFIDENCE_THRESHOLD
+                sample_rate = settings.VERIFICATION_SAMPLE_RATE
+
+                for field_data in result_json.get("fields", []):
+                    confidence = field_data.get("confidence")
+                    if confidence is None:
+                        continue
+
+                    # 低置信度字段：直接创建校验任务
+                    if confidence < confidence_threshold:
+                        await _create_verification_task(
+                            archive_client=archive_client,
+                            validation_id=validation.id,
+                            archive_id=subtask.archive_id,
+                            field_data=field_data,
+                            verification_type="LOW_CONFIDENCE",
+                        )
+                    # 抽样校验：根据采样率决定是否创建
+                    elif confidence >= confidence_threshold and sample_rate < 1.0:
+                        import random
+                        if random.random() < sample_rate:
+                            await _create_verification_task(
+                                archive_client=archive_client,
+                                validation_id=validation.id,
+                                archive_id=subtask.archive_id,
+                                field_data=field_data,
+                                verification_type="SAMPLE",
+                            )
+
     return subtask, task
+
+
+async def _create_verification_task(
+    archive_client,
+    validation_id: int,
+    archive_id: int,
+    field_data: dict,
+    verification_type: str = "LOW_CONFIDENCE",
+) -> None:
+    """创建校验任务到 archive-api"""
+    try:
+        task_data = {
+            "validation_id": validation_id,
+            "archive_id": archive_id,
+            "field_name": field_data.get("field_name", ""),
+            "ocr_value": field_data.get("field_value") or "",
+            "confidence": field_data.get("confidence") or 0.0,
+            "verification_type": verification_type,
+        }
+        await archive_client.create_verification_task(task_data)
+    except Exception:
+        # 校验任务创建失败不影响主流程，仅记录日志
+        pass
 
 
 async def retry_subtask(

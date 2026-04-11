@@ -8,7 +8,7 @@ import json
 import secrets
 from typing import Literal
 
-from pydantic import PostgresDsn, model_validator
+from pydantic import Field, PostgresDsn, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -72,6 +72,13 @@ class Settings(BaseSettings):
 
     # JWT Secret (用于内部服务通信验证)
     INTERNAL_SECRET_KEY: str = secrets.token_urlsafe(32)
+
+    # 预处理配置
+    PREPROCESS_DPI: int = Field(default=150, description="默认预处理 DPI")
+    PREPROCESS_QUALITY: int = Field(default=85, description="默认图片压缩质量")
+    PREPROCESS_MAX_WIDTH: int = Field(default=2048, description="图片最大宽度")
+    PREPROCESS_MAX_HEIGHT: int = Field(default=2048, description="图片最大高度")
+    PREPROCESS_OUTPUT_FORMAT: str = Field(default="JPEG", description="输出格式")
 
 
 settings = Settings()

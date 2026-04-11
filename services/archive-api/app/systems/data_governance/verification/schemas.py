@@ -14,6 +14,7 @@ class VerificationTaskResponse(BaseModel):
     field_name: str
     ocr_value: str
     confidence: float
+    verification_type: str = "LOW_CONFIDENCE"
     verified_value: Optional[str] = None
     status: str
     verified_by: Optional[int] = None
@@ -31,6 +32,10 @@ class VerificationTaskCreate(BaseModel):
     field_name: str = Field(max_length=100, description="字段名称")
     ocr_value: str = Field(description="OCR识别值")
     confidence: float = Field(description="置信度", ge=0.0, le=1.0)
+    verification_type: str = Field(
+        default="LOW_CONFIDENCE",
+        description="校验类型: LOW_CONFIDENCE/SAMPLE/FULL"
+    )
 
 
 class VerificationTaskUpdate(BaseModel):

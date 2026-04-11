@@ -259,20 +259,24 @@ class BatchTriggerResponse(BaseModel):
 class ArchivePreprocessRequest(BaseModel):
     """档案预处理请求"""
     preprocess_type: str = Field(
-        default="pdf_to_image",
+        default="all",
         description="预处理类型：pdf_to_image/image_compress/all"
     )
-    dpi: Optional[int] = Field(default=150, description="输出 DPI")
+    dpi: Optional[int] = Field(default=None, description="输出 DPI")
+    quality: Optional[int] = Field(default=None, description="压缩质量 (1-100)")
+    force: bool = Field(default=False, description="是否强制重处理已预处理的文件")
 
 
 class BatchPreprocessRequest(BaseModel):
     """批量预处理请求"""
     archive_ids: list[int] = Field(description="要预处理的档案ID列表")
     preprocess_type: str = Field(
-        default="pdf_to_image",
+        default="all",
         description="预处理类型：pdf_to_image/image_compress/all"
     )
-    dpi: Optional[int] = Field(default=150, description="输出 DPI")
+    dpi: Optional[int] = Field(default=None, description="输出 DPI")
+    quality: Optional[int] = Field(default=None, description="压缩质量 (1-100)")
+    force: bool = Field(default=False, description="是否强制重处理已预处理的文件")
 
 
 class ArchivePreprocessResponse(BaseModel):

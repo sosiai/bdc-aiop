@@ -86,6 +86,7 @@ export function useTemplate() {
     setUserPrompt,
     setFieldMappings,
     setSelectedFieldIds,
+    setExpandedFieldIds,
     setUploadMode,
     setUploadArchiveType,
     setSelectedArchiveId,
@@ -173,6 +174,9 @@ export function useTemplate() {
       // 选择已有档案模式：用 selectedArchiveType（用户选择的档案类别）
       const archiveTypeName =
         uploadMode === "upload" ? uploadArchiveType : selectedArchiveType
+
+      // 获取 archive_id：上传模式用 uploadedArchiveId，选择已有档案模式用 selectedArchiveId
+      const archiveId = uploadMode === "upload" ? uploadedArchiveId : (selectedArchiveId ? Number(selectedArchiveId) : undefined)
 
       if (!archiveTypeName) {
         setValidationError({ section: "save", message: "请选择或输入档案类型" })
@@ -299,7 +303,7 @@ export function useTemplate() {
         await ocrApi.updateTemplate(state.currentTemplateId, {
           name: templateName,
           archive_type: archiveType,
-          archive_id: uploadedArchiveId ?? undefined,
+          archive_id: archiveId,
           change_description: state.changeDescription,
           system_prompt: systemPrompt,
           user_prompt: userPrompt,
@@ -310,7 +314,7 @@ export function useTemplate() {
         const response = await ocrApi.createTemplate({
           name: templateName,
           archive_type: archiveType,
-          archive_id: uploadedArchiveId ?? undefined,
+          archive_id: archiveId,
           description: state.changeDescription,
           model_name: ocrModel,
           system_prompt: systemPrompt,
@@ -348,7 +352,7 @@ export function useTemplate() {
 
   /** 加载模板进行编辑 */
   const loadTemplate = useCallback(
-    async (templateId: string) => {
+    async (templateId: string, onArchiveTypeSet?: () => void) => {
       try {
         const template = await ocrApi.getTemplate(templateId)
 
@@ -356,41 +360,85 @@ export function useTemplate() {
           setCurrentTemplateId(templateId)
           setTemplateName(template.name ?? "")
           setTemplateStatus((template.status ?? "draft") as TemplateStatus)
-          setOcrModel(template.model_name ?? "本地多模态模型")
           setSystemPrompt(template.system_prompt ?? "")
           setUserPrompt(template.user_prompt ?? "")
 
-          // 设置档案类型（默认使用上传模式）
-          if (template.archive_type) {
-            // 从 store 获取 code -> name 的反向映射
-            const {
-              archiveTypeCodeToName,
-              setUploadMode,
-              setUploadedArchiveId,
-            } = useTemplateStore.getState()
-            // template.archive_type 存储的是 code，需要转换为 name 才能在下拉框显示
-            const archiveTypeName =
-              archiveTypeCodeToName[template.archive_type] ??
-              template.archive_type
-            setUploadArchiveType(archiveTypeName)
-
-            // 如果有绑定的档案 ID，恢复上传模式和档案 ID
-            if (template.archive_id) {
-              setUploadMode("upload")
-              setUploadedArchiveId(template.archive_id)
-              // 加载档案文件预览
-              try {
-                const archiveFiles = await archiveApi.getArchiveFiles(
-                  template.archive_id,
-                )
-                const previewUrls = archiveFiles.map(
-                  (f) => `/api/v1/dg/archive/files/${f.id}/preview`,
-                )
-                useTemplateStore.getState().setUploadedPreviewUrls(previewUrls)
-              } catch (e) {
-                console.warn("加载档案预览失败:", e)
+          // 设置 OCR 模型（等待 ocrModels 加载完成后再匹配）
+          const setOcrModelWhenReady = async () => {
+            const { ocrModels } = useTemplateStore.getState()
+            if (ocrModels.length === 0) {
+              // ocrModels 还没加载，等待后重试（最多等待 10 秒）
+              setTimeout(() => { void setOcrModelWhenReady() }, 100)
+              return
+            }
+            let matchedModel = template.model_name ?? ""
+            if (matchedModel) {
+              // 如果模型名称不精确匹配，尝试前缀匹配
+              if (!ocrModels.some(m => m.name === matchedModel)) {
+                const baseName = matchedModel.split(':')[0] // 去掉 ":latest" 等后缀
+                const found = ocrModels.find(m => m.name === baseName || m.name.startsWith(baseName))
+                if (found) {
+                  matchedModel = found.name
+                }
               }
             }
+            setOcrModel(matchedModel || "本地多模态模型")
+          }
+          void setOcrModelWhenReady()
+
+          // 设置档案类型（默认使用上传模式）
+          if (template.archive_type) {
+            // 等待 archiveTypeCodeToName 加载完成后再设置
+            const setArchiveTypeWhenReady = async () => {
+              const { archiveTypeCodeToName, setUploadMode, setUploadedArchiveId } =
+                useTemplateStore.getState()
+              if (Object.keys(archiveTypeCodeToName).length === 0) {
+                // archiveTypeCodeToName 还没加载，等待后重试（最多等待 10 秒）
+                setTimeout(() => { void setArchiveTypeWhenReady() }, 100)
+                return
+              }
+              // template.archive_type 存储的是 code，需要转换为 name 才能在下拉框显示
+              const archiveTypeName =
+                archiveTypeCodeToName[template.archive_type] ??
+                template.archive_type
+
+              // 如果有绑定的档案 ID，恢复选择已有档案模式和档案 ID
+              if (template.archive_id) {
+                // 使用"选择已有档案"模式，因为档案是从已有档案中选择的
+                setUploadMode("existing")
+                setUploadArchiveType(archiveTypeName)
+                // 设置 selectedArchiveType 用于显示档案类型下拉框
+                useTemplateStore.getState().setSelectedArchiveType(archiveTypeName)
+                // 设置 selectedArchiveId 供后续保存使用
+                useTemplateStore.getState().setSelectedArchiveId(String(template.archive_id))
+                // 加载档案文件预览
+                try {
+                  const archiveFiles = await archiveApi.getArchiveFiles(
+                    template.archive_id,
+                  )
+                  const previewUrls = archiveFiles.map(
+                    (f) => `/api/v1/dg/archive/files/${f.id}/preview`,
+                  )
+                  useTemplateStore.getState().setUploadedPreviewUrls(previewUrls)
+                } catch (e) {
+                  console.warn("加载档案预览失败:", e)
+                }
+              } else {
+                // 没有绑定档案时，也需要设置档案类型用于显示
+                // 设置为选择已有档案模式，并设置档案类型筛选
+                setUploadMode("existing")
+                // 设置档案类型筛选（用于搜索已有档案）
+                const store = useTemplateStore.getState()
+                store.setSelectedArchiveType(archiveTypeName)
+                // 同时设置上传模式的档案类型（用于切换到上传模式时显示）
+                setUploadArchiveType(archiveTypeName)
+                // 清除之前选择的档案
+                store.setSelectedArchiveId("")
+              }
+              // 档案类型设置完成，触发查询
+              onArchiveTypeSet?.()
+            }
+            void setArchiveTypeWhenReady()
           }
 
           // 从 output_schema 提取字段配置
@@ -434,8 +482,9 @@ export function useTemplate() {
                 ]
               })
               setFieldMappings(newMappings)
-              // 设置选中的字段ID
+              // 设置选中的字段ID并展开
               setSelectedFieldIds(fieldIds)
+              setExpandedFieldIds(new Set(fieldIds))
             }
 
             // 检查当前 businessFields 是否已加载
@@ -486,6 +535,7 @@ export function useTemplate() {
       setUploadArchiveType,
       setFieldMappings,
       setSelectedFieldIds,
+      setExpandedFieldIds,
     ],
   )
 
