@@ -550,6 +550,7 @@ export function useTemplate() {
               })
               setFieldMappings(newMappings)
               setSelectedFieldIds(fieldIds)
+              setExpandedFieldIds(new Set(fieldIds))
             }
           }
         }
