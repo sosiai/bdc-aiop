@@ -412,28 +412,47 @@ export function useTemplate() {
                 // 设置 selectedArchiveId 供后续保存使用
                 useTemplateStore.getState().setSelectedArchiveId(String(template.archive_id))
 
-                // 将对应档案加入列表（这样在档案选择区可以直接显示已选档案）
+                // 通过业务号搜索加载档案（利用现有的搜索流程）
                 try {
+                  // 先获取档案详情，获取实际的 business_id
                   const archiveDetail = await archiveApi.getArchive(template.archive_id)
                   const store = useTemplateStore.getState()
-                  // 设置业务号到搜索框，让用户能看到当前选择的是哪个业务
+                  // 设置业务号到搜索框
                   store.setArchiveKeyword(archiveDetail.business_id)
-                  store.setArchives([{
-                    id: String(archiveDetail.id),
-                    businessId: archiveDetail.business_id,
-                    archiveType: archiveDetail.archive_type,
-                    pages: archiveDetail.page_count ?? 0,
-                    dataSourceId: String(archiveDetail.division_id),
-                  }])
-                  store.setArchiveTotal(1)
-                  store.setArchiveTotalPages(1)
-                  store.setArchivePage(1)
-                  // 加载档案文件预览
-                  const archiveFiles = await archiveApi.getArchiveFiles(template.archive_id)
-                  const previewUrls = archiveFiles.map(
-                    (f) => `/api/v1/dg/archive/files/${f.id}/preview`,
-                  )
-                  store.setUploadedPreviewUrls(previewUrls)
+                  // 设置档案类型筛选
+                  store.setSelectedArchiveType(archiveTypeName)
+                  // 然后调用搜索 API（直接内联 unwrap 逻辑）
+                  const rawResponse = await archiveApi.listArchives({
+                    page: 1,
+                    page_size: 5,
+                    archive_type: archiveTypeName || undefined,
+                    business_id: archiveDetail.business_id,
+                  })
+                  // 兼容包装格式 {success, data} 和直接数据格式
+                  const listResponse = rawResponse && typeof rawResponse === "object" && "success" in rawResponse
+                    ? (rawResponse.success && rawResponse.data ? rawResponse.data : null)
+                    : rawResponse
+                  // 检查是否有匹配的档案
+                  if (listResponse && listResponse.items && listResponse.items.length > 0) {
+                    const matchedArchive = listResponse.items[0]
+                    store.setArchives([{
+                      id: String(matchedArchive.id),
+                      businessId: matchedArchive.business_id,
+                      archiveType: matchedArchive.archive_type,
+                      pages: matchedArchive.page_count ?? 0,
+                      dataSourceId: String(matchedArchive.division_id),
+                    }])
+                    store.setArchiveTotal(listResponse.total ?? 1)
+                    store.setArchiveTotalPages(listResponse.total_pages ?? 1)
+                    store.setArchivePage(1)
+                    store.setSelectedArchiveId(String(matchedArchive.id))
+                    // 加载档案文件预览
+                    const archiveFiles = await archiveApi.getArchiveFiles(matchedArchive.id)
+                    const previewUrls = archiveFiles.map(
+                      (f) => `/api/v1/dg/archive/files/${f.id}/preview`,
+                    )
+                    store.setUploadedPreviewUrls(previewUrls)
+                  }
                 } catch (e) {
                   console.warn("加载档案信息失败:", e)
                 }
