@@ -126,6 +126,7 @@ export function TemplateValidationPage() {
     setSatisfactionRating,
     setSatisfactionFeedback,
     resumeValidation,
+    loadLatestValidation,
   } = useOCRRecognition()
   const {
     saveTemplate,
@@ -204,7 +205,7 @@ export function TemplateValidationPage() {
 
   useEffect(() => {
     if (templateId) {
-      // 加载模板后，自动触发档案查询
+      // 加载模板后，自动触发档案查询和最新验证结果
       loadTemplate(templateId, () => {
         // 检查 store 中的实际状态
         const { uploadMode: storeUploadMode } = useTemplateStore.getState()
@@ -212,6 +213,8 @@ export function TemplateValidationPage() {
           searchArchives()
         }
       })
+      // 加载该模板的最新验证结果（用于展示历史识别结果）
+      loadLatestValidation(templateId)
       return
     }
 
@@ -219,7 +222,7 @@ export function TemplateValidationPage() {
     useTemplateStore.getState().resetAll()
     // 清除草稿，避免恢复之前的数据
     localStorage.removeItem("template_draft")
-  }, [templateId, loadTemplate])
+  }, [templateId, loadTemplate, loadLatestValidation])
 
   useEffect(() => {
     startAutoSave()

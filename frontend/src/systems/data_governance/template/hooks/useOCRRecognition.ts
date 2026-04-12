@@ -619,6 +619,53 @@ export function useOCRRecognition() {
     setSatisfactionFeedback,
   ])
 
+  /** 加载模板的最新验证结果（从列表页进入编辑模式时调用） */
+  const loadLatestValidation = useCallback(
+    async (templateId: string): Promise<boolean> => {
+      try {
+        // 获取该模板的最新验证记录
+        const response = await ocrApi.listValidations({
+          template_id: templateId,
+          page: 1,
+          page_size: 1,
+        })
+        const validations = response.data || []
+        if (validations.length === 0) {
+          return false
+        }
+        // 取最新的一条
+        const latest = validations[0]
+        if (latest.status === "success" && latest.ocr_result_json) {
+          setProgress(100)
+          setProcessState("success")
+          setCurrentStep("识别完成")
+          setValidationId(String(latest.id))
+          setTask({
+            id: String(latest.task_id ?? 0),
+            status: "SUCCESS",
+            queueName: "ocr.normal",
+            progress: 100,
+          })
+          const parsedResult = parseOcrResult(latest.ocr_result_json)
+          if (parsedResult) {
+            setResult(parsedResult)
+          }
+          return true
+        } else if (latest.status === "failed") {
+          setProcessState("error")
+          setCurrentStep("上次验证失败")
+          setValidationId(String(latest.id))
+          return true
+        }
+        return false
+      } catch (error) {
+        console.error("加载最新验证结果失败:", error)
+        return false
+      }
+    },
+    [setProgress, setProcessState, setCurrentStep, setValidationId, setTask, setResult],
+  )
+
   /** 恢复验证状态（刷新页面后调用） */
   const resumeValidation = useCallback(async (): Promise<boolean> => {
     const savedState = getValidationState()
@@ -768,5 +815,7 @@ export function useOCRRecognition() {
     setSatisfactionFeedback: store.setSatisfactionFeedback,
     // 恢复验证
     resumeValidation,
+    // 加载最新验证结果
+    loadLatestValidation,
   }
 }
