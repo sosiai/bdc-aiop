@@ -2,10 +2,11 @@
  * OCR 任务创建页面
  */
 import { useNavigate } from "@tanstack/react-router"
-import { ArrowLeft } from "lucide-react"
+import { ArrowLeft, Info } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -23,7 +24,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { ocrApi } from "@/systems/data_governance/template/api"
+import { archiveApi, ocrApi } from "@/systems/data_governance/template/api"
 import type {
   OcrTaskCreate,
   OcrTemplateResponse,
@@ -54,6 +55,7 @@ export function TaskCreatePage() {
   const [templates, setTemplates] = useState<OcrTemplateResponse[]>([])
   const [loading, setLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [previewInfo, setPreviewInfo] = useState<{ batchName?: string; archiveCount?: number } | null>(null)
 
   // Form state
   const [taskType, setTaskType] = useState<"batch" | "validation">("batch")
@@ -85,6 +87,27 @@ export function TaskCreatePage() {
     }
     loadTemplates()
   }, [])
+
+  // Load batch preview info when batchId changes
+  useEffect(() => {
+    const loadBatchPreview = async () => {
+      if (taskType === "batch" && batchId && parseInt(batchId) > 0) {
+        try {
+          const batch = await archiveApi.getBatch(parseInt(batchId))
+          setPreviewInfo({
+            batchName: batch.batch_name || `批次 #${batchId}`,
+            archiveCount: batch.total_count || 0,
+          })
+        } catch {
+          setPreviewInfo({ batchName: `批次 #${batchId}`, archiveCount: 0 })
+        }
+      } else {
+        setPreviewInfo(null)
+      }
+    }
+    const debounce = setTimeout(loadBatchPreview, 500)
+    return () => clearTimeout(debounce)
+  }, [taskType, batchId])
 
   const handleSubmit = useCallback(
     async (e: React.FormEvent) => {
@@ -241,6 +264,20 @@ export function TaskCreatePage() {
                     <p className="text-sm text-muted-foreground">
                       输入要处理的档案批次ID，系统将处理该批次下所有有文件的档案
                     </p>
+                    {/* 批次预览信息 */}
+                    {previewInfo && (
+                      <div className="flex items-center gap-2 p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-200 dark:border-blue-800">
+                        <Info className="h-4 w-4 text-blue-500 flex-shrink-0" />
+                        <div className="flex-1">
+                          <div className="text-sm font-medium text-blue-700 dark:text-blue-300">
+                            {previewInfo.batchName}
+                          </div>
+                          <div className="text-xs text-blue-600 dark:text-blue-400">
+                            预计处理 <Badge variant="secondary" className="text-xs">{previewInfo.archiveCount}</Badge> 个档案文件
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 

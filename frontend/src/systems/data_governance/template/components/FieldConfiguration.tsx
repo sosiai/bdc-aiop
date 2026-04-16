@@ -15,6 +15,7 @@ import {
   Plus,
   Sparkles,
   Trash2,
+  RotateCw,
 } from "lucide-react"
 import { useMemo, useState } from "react"
 
@@ -31,7 +32,6 @@ import {
 } from "@/components/ui/popover"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import type { BusinessField, OcrReturnField } from "../types"
-import { toPinyin } from "../utils/pinyin"
 import { SchemaPreviewSheet } from "./SchemaPreviewSheet"
 
 export interface FieldConfigurationProps {
@@ -67,6 +67,11 @@ export interface FieldConfigurationProps {
     mappingId: string,
     patch: Partial<OcrReturnField>,
   ) => void
+  /** 重新生成 JSON Key 回调 */
+  onRegenerateJsonKey?: (
+    fieldId: string,
+    mappingId: string,
+  ) => void
   /** 展开/折叠字段回调 */
   onToggleExpand: (fieldId: string) => void
 }
@@ -85,6 +90,7 @@ export function FieldConfiguration({
   onMoveMapping,
   onReorderMapping,
   onUpdateMapping,
+  onRegenerateJsonKey,
   onToggleExpand,
 }: FieldConfigurationProps) {
   const [searchKeyword, setSearchKeyword] = useState("")
@@ -417,30 +423,43 @@ export function FieldConfiguration({
                               </Label>
                               <Input
                                 value={mapping.label}
-                                onChange={(e) => {
-                                  const newLabel = e.target.value
-                                  const newJsonKey = toPinyin(newLabel)
+                                onChange={(e) =>
                                   onUpdateMapping(fieldId, mapping.id, {
-                                    label: newLabel,
-                                    jsonKey: newJsonKey,
+                                    label: e.target.value,
                                   })
-                                }}
+                                }
                                 className="text-xs h-6"
                               />
                             </div>
                             <div>
                               <Label className="text-[10px] text-slate-500">
-                                提取关键字描述
+                                JSON Key
                               </Label>
-                              <Input
-                                value={mapping.description ?? ""}
-                                onChange={(e) =>
-                                  onUpdateMapping(fieldId, mapping.id, {
-                                    description: e.target.value,
-                                  })
-                                }
-                                className="text-xs h-6"
-                              />
+                              <div className="flex items-center gap-1">
+                                <Input
+                                  value={mapping.jsonKey}
+                                  onChange={(e) =>
+                                    onUpdateMapping(fieldId, mapping.id, {
+                                      jsonKey: e.target.value,
+                                    })
+                                  }
+                                  className="text-xs h-6 flex-1"
+                                />
+                                {onRegenerateJsonKey && (
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-6 w-6 p-0"
+                                    onClick={() =>
+                                      onRegenerateJsonKey(fieldId, mapping.id)
+                                    }
+                                    title="重新生成 JSON Key"
+                                  >
+                                    <RotateCw className="h-3 w-3" />
+                                  </Button>
+                                )}
+                              </div>
                             </div>
                           </div>
                           <div className="flex flex-col gap-0.5 self-end pt-4">

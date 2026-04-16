@@ -417,3 +417,58 @@ async def update_template_fields(
         message="字段配置已更新",
         data={"version_id": new_version.id, "version": new_version_str},
     )
+
+
+@router.get("/{template_id}/history", response_model=MessageResponse)
+async def get_template_history(
+    session: DBSession,
+    template_id: int,
+    page: int = 1,
+    page_size: int = 50,
+) -> MessageResponse:
+    """
+    获取模板的变更历史记录
+
+    - **template_id**: 模板ID
+    - **page**: 页码 (默认 1)
+    - **page_size**: 每页数量 (默认 50)
+    """
+    from app.schemas import OcrTemplateHistoryResponse
+
+    # 检查模板是否存在
+    template = await crud.get_template(session, template_id)
+    if not template:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="模板不存在",
+        )
+
+    skip = (page - 1) * page_size
+    histories, total = await crud.get_template_history(
+        session,
+        template_id=template_id,
+        skip=skip,
+        limit=page_size,
+    )
+
+    return MessageResponse(
+        success=True,
+        message="获取成功",
+        data={
+            "history": [
+                OcrTemplateHistoryResponse(
+                    id=h.id,
+                    template_id=h.template_id,
+                    action=h.action.value if hasattr(h.action, 'value') else h.action,
+                    operator_id=h.operator_id,
+                    detail=h.detail,
+                    version=h.version,
+                    created_at=h.created_at,
+                ).model_dump()
+                for h in histories
+            ],
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+        },
+    )

@@ -3,7 +3,7 @@ API 路由主文件
 """
 from fastapi import APIRouter
 
-from app.api.routes import alert_rules, statistics, templates, tasks, validations
+from app.api.routes import alert_rules, prompt_templates, statistics, templates, tasks, validations
 
 api_router = APIRouter()
 
@@ -21,3 +21,6 @@ api_router.include_router(statistics.router)
 
 # 预警规则路由
 api_router.include_router(alert_rules.router)
+
+# 提示词模板路由
+api_router.include_router(prompt_templates.router)

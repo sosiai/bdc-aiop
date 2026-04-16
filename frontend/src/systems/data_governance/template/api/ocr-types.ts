@@ -117,7 +117,7 @@ export type SubtaskStatus =
   | "processing"
   | "completed"
   | "failed"
-  | "skipped"
+  | "cancelled"
 export type TaskType = "validation" | "batch"
 export type SatisfactionRating = "satisfied" | "neutral" | "unsatisfied"
 
@@ -250,4 +250,47 @@ export interface PaginatedResponse<T> {
   page: number
   page_size: number
   total_pages: number
+}
+
+// ===== 提示词模板类型 =====
+
+export type PromptTemplateCategory = "system" | "user"
+
+export interface PromptTemplateResponse {
+  id: number
+  name: string
+  description?: string
+  system_prompt: string
+  user_prompt?: string
+  category: PromptTemplateCategory
+  is_default: boolean
+  division_id?: number
+  created_by?: number
+  created_at: string
+  updated_at?: string
+}
+
+export interface PromptTemplateCreate {
+  name: string
+  description?: string
+  system_prompt: string
+  user_prompt?: string
+  category?: PromptTemplateCategory
+  is_default?: boolean
+  division_id?: number
+}
+
+export interface PromptTemplateUpdate {
+  name?: string
+  description?: string
+  system_prompt?: string
+  user_prompt?: string
+  category?: PromptTemplateCategory
+  is_default?: boolean
+}
+
+export interface PromptTemplateListResponse {
+  success: boolean
+  data: PromptTemplateResponse[]
+  total: number
 }

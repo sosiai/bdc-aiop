@@ -487,3 +487,84 @@ class AlertRecordListResponse(BaseModel):
     page_size: int
 
 
+# ===== 提示词模板 Schemas =====
+
+
+class PromptTemplateBase(BaseModel):
+    """提示词模板基础字段"""
+
+    name: str = Field(max_length=100)
+    description: str | None = Field(default=None, max_length=500)
+    system_prompt: str
+    user_prompt: str | None = None
+    category: str = Field(default="user", pattern="^(system|user)$")
+    is_default: bool = Field(default=False)
+    division_id: int | None = None
+
+
+class PromptTemplateCreate(PromptTemplateBase):
+    """创建提示词模板请求"""
+
+    pass
+
+
+class PromptTemplateUpdate(BaseModel):
+    """更新提示词模板请求"""
+
+    name: str | None = Field(default=None, max_length=100)
+    description: str | None = Field(default=None, max_length=500)
+    system_prompt: str | None = None
+    user_prompt: str | None = None
+    category: str | None = Field(default=None, pattern="^(system|user)$")
+    is_default: bool | None = None
+
+
+class PromptTemplateResponse(BaseModel):
+    """提示词模板响应"""
+
+    id: int
+    name: str
+    description: str | None
+    system_prompt: str
+    user_prompt: str | None
+    category: str
+    is_default: bool
+    division_id: int | None
+    created_by: int | None
+    created_at: datetime
+    updated_at: datetime | None
+
+    model_config = {"from_attributes": True}
+
+
+class PromptTemplateListResponse(BaseModel):
+    """提示词模板列表响应"""
+
+    success: bool = True
+    data: list[PromptTemplateResponse]
+    total: int
+
+
+# ===== 模板历史记录 Schemas =====
+
+
+class OcrTemplateHistoryResponse(BaseModel):
+    """模板历史记录响应"""
+
+    id: int
+    template_id: int
+    action: str
+    operator_id: int | None
+    detail: str | None
+    version: str | None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class OcrTemplateHistoryListResponse(BaseModel):
+    """模板历史记录列表响应"""
+
+    success: bool = True
+    data: list[OcrTemplateHistoryResponse]
+    total: int

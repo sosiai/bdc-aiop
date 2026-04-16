@@ -15,6 +15,7 @@ import {
   useFieldMapping,
   useModelConfig,
   useOCRRecognition,
+  usePromptTemplates,
   useSystemData,
   useTemplate,
   useTemplateStore,
@@ -92,6 +93,7 @@ export function TemplateValidationPage() {
 
   const { loadArchives, searchArchives } = useArchiveSearch()
   const { businessFields, archiveTypes, ocrModels } = useSystemData()
+  const { promptTemplates, loadPromptTemplates } = usePromptTemplates()
   const {
     selectedFieldIds,
     fieldMappings,
@@ -102,6 +104,7 @@ export function TemplateValidationPage() {
     handleMoveMapping,
     handleReorderMapping,
     handleUpdateMapping,
+    handleRegenerateJsonKey,
     handleToggleExpand,
     selectedFields,
   } = useFieldMapping()
@@ -151,10 +154,11 @@ export function TemplateValidationPage() {
 
   useEffect(() => {
     setTitle("OCR 模板验证")
-    // 加载提示词历史
+    // 加载提示词历史和模板库
     loadPromptHistory()
+    loadPromptTemplates()
     return () => setTitle("")
-  }, [setTitle, loadPromptHistory])
+  }, [setTitle, loadPromptHistory, loadPromptTemplates])
 
   useEffect(() => {
     const loadBatches = async () => {
@@ -417,6 +421,7 @@ export function TemplateValidationPage() {
                     onMoveMapping={handleMoveMapping}
                     onReorderMapping={handleReorderMapping}
                     onUpdateMapping={handleUpdateMapping}
+                    onRegenerateJsonKey={handleRegenerateJsonKey}
                     onToggleExpand={handleToggleExpand}
                   />
                 </div>
@@ -432,6 +437,7 @@ export function TemplateValidationPage() {
                     archiveTypes={archiveTypes.map(t => ({ type_code: t, type_name: t }))}
                     currentArchiveType={archiveTypeLabel}
                     promptHistory={promptHistory}
+                    promptTemplates={promptTemplates}
                     onSetOcrModel={setOcrModel}
                     onSetSystemPrompt={setSystemPrompt}
                     onSetUserPrompt={setUserPrompt}

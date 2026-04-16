@@ -124,18 +124,26 @@ export function useFieldMapping() {
     [reorderMapping],
   )
 
-  /** 更新映射项（label/jsonKey/description 变化时同步更新） */
+  /** 更新映射项（label/jsonKey/description 变化时） */
   const handleUpdateMapping = useCallback(
     (fieldId: string, mappingId: string, patch: Partial<OcrReturnField>) => {
-      // 如果 label 变了，同步更新 jsonKey
-      if (patch.label !== undefined) {
-        const newJsonKey = toPinyin(patch.label)
-        updateMapping(fieldId, mappingId, { ...patch, jsonKey: newJsonKey })
-      } else {
-        updateMapping(fieldId, mappingId, patch)
-      }
+      // 不再自动同步 jsonKey，用户可以独立编辑
+      updateMapping(fieldId, mappingId, patch)
     },
     [updateMapping],
+  )
+
+  /** 重新生成 jsonKey（基于 label 的拼音） */
+  const handleRegenerateJsonKey = useCallback(
+    (fieldId: string, mappingId: string) => {
+      const mappings = fieldMappings[fieldId] || []
+      const mapping = mappings.find((m) => m.id === mappingId)
+      if (mapping) {
+        const newJsonKey = toPinyin(mapping.label)
+        updateMapping(fieldId, mappingId, { jsonKey: newJsonKey })
+      }
+    },
+    [fieldMappings, updateMapping],
   )
 
   /** 切换字段展开状态 */
@@ -197,6 +205,7 @@ export function useFieldMapping() {
     handleMoveMapping,
     handleReorderMapping,
     handleUpdateMapping,
+    handleRegenerateJsonKey,
     handleToggleExpand,
     toggleAllFields,
     expandAll,

@@ -105,10 +105,14 @@ async def create_task(
             detail="没有可处理的档案，请指定 archive_ids 或有效的 batch_id",
         )
 
-    # 验证档案存在并获取文件路径
+    # 验证档案存在并获取文件路径（使用批量并行获取优化 N+1）
+    archive_data = await archive_client.get_archives_with_files_batch(archive_ids)
     archive_files: dict[int, list[str]] = {}  # archive_id -> [file_path, ...]
+    archive_infos: dict[int, dict] = {}  # archive_id -> archive info
+
     for archive_id in archive_ids:
-        archive = await archive_client.get_archive(archive_id)
+        data = archive_data.get(archive_id, {"archive": None, "files": []})
+        archive = data.get("archive")
         if not archive:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -121,7 +125,7 @@ async def create_task(
             )
 
         # 获取文件路径
-        files = await archive_client.get_archive_files(archive_id)
+        files = data.get("files", [])
         file_paths = [f["file_path"] for f in files if f.get("file_path")]
         if not file_paths:
             raise HTTPException(
@@ -129,6 +133,7 @@ async def create_task(
                 detail=f"档案 {archive_id} 没有可用的文件路径",
             )
         archive_files[archive_id] = file_paths
+        archive_infos[archive_id] = archive
 
     # 创建任务
     task_dict = {
@@ -165,11 +170,11 @@ async def create_task(
         }
         subtask = await crud.create_ocr_subtask(session, subtask_dict)
 
-        # 获取该档案的文件路径
+        # 获取该档案的文件路径（使用预获取的数据）
         file_paths = archive_files.get(archive_id, [])
 
-        # 获取档案信息
-        archive = await archive_client.get_archive(archive_id)
+        # 获取档案信息（使用预获取的数据，避免 N+1 查询）
+        archive = archive_infos.get(archive_id)
         division_id = archive.get("division_id", 0) if archive else 0
 
         # 获取 OCR Flow 配置（仅当 model_provider=internal 时使用）
@@ -350,6 +355,7 @@ async def pause_task(
     暂停任务
 
     - **task_id**: 任务ID
+    注意：只能暂停 PENDING 状态的子任务，PROCESSING 状态的子任务正在被处理，无法暂停
     """
     task = await crud.get_ocr_task(session, task_id)
     if not task:
@@ -364,9 +370,9 @@ async def pause_task(
             detail="当前状态不允许暂停",
         )
 
-    # 收集所有 PENDING 状态的子任务的 message_id
+    # 分离 PENDING 和 PROCESSING 状态的子任务
     pending_subtasks = [s for s in task.subtasks if s.status == SubtaskStatus.PENDING]
-    message_ids = [s.message_id for s in pending_subtasks if s.message_id]
+    processing_subtasks = [s for s in task.subtasks if s.status == SubtaskStatus.PROCESSING]
 
     # 按队列分组，同一个队列的消息一起移除
     queue_to_msg_ids: dict[str, list[str]] = {}
@@ -383,11 +389,19 @@ async def pause_task(
     for subtask in pending_subtasks:
         subtask.status = SubtaskStatus.PAUSED
 
-    task.status = TaskStatus.PAUSED
+    # 注意：PROCESSING 状态的子任务无法暂停，只能等待 Worker 处理完成后自动停止
+    # 更新任务状态
+    if processing_subtasks:
+        # 仍有处理中的子任务，任务状态保持 PROCESSING，直到所有子任务完成
+        task.status = TaskStatus.PROCESSING
+        message = f"任务已暂停，{len(pending_subtasks)} 个子任务已停止，{len(processing_subtasks)} 个正在处理中"
+    else:
+        task.status = TaskStatus.PAUSED
+        message = "任务已暂停"
 
     return MessageResponse(
         success=True,
-        message="任务已暂停",
+        message=message,
     )
 
 
@@ -621,4 +635,58 @@ async def retry_subtask(
             "subtask_id": str(subtask.id),
             "retry_count": subtask.retry_count,
         },
+    )
+
+
+@router.post("/{task_id}/retry", response_model=MessageResponse)
+async def retry_task(
+    session: DBSession,
+    task_id: int,
+) -> MessageResponse:
+    """
+    重试任务中所有失败的子任务
+
+    - **task_id**: 任务ID
+    """
+    task = await crud.get_ocr_task(session, task_id)
+    if not task:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="任务不存在",
+        )
+
+    if task.status not in (TaskStatus.COMPLETED, TaskStatus.FAILED):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="只能重试已完成或失败的任务",
+        )
+
+    # 获取所有失败的子任务
+    failed_subtasks = [s for s in task.subtasks if s.status == SubtaskStatus.FAILED]
+
+    if not failed_subtasks:
+        return MessageResponse(
+            success=True,
+            message="没有需要重试的子任务",
+            data={"retry_count": 0},
+        )
+
+    # 重试每个失败的子任务
+    retry_count = 0
+    for subtask in failed_subtasks:
+        success = await crud.retry_single_subtask(
+            session=session,
+            subtask_id=subtask.id,
+            archive_client=archive_client,
+        )
+        if success:
+            retry_count += 1
+
+    # 更新任务状态
+    task.status = TaskStatus.PROCESSING
+
+    return MessageResponse(
+        success=True,
+        message=f"已重试 {retry_count} 个子任务",
+        data={"retry_count": retry_count},
     )

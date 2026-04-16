@@ -51,6 +51,10 @@ import type {
   OcrTemplateResponse,
   OcrTemplateUpdate,
   PaginatedResponse,
+  PromptTemplateCreate,
+  PromptTemplateListResponse,
+  PromptTemplateResponse,
+  PromptTemplateUpdate,
   SatisfactionRating,
   TemplateValidationResponse,
   ValidationCreate,
@@ -336,6 +340,65 @@ export const ocrApi = {
     const { data } = await ocrApiClient.post<MessageResponse>(
       `${OCR_API_BASE}/validations/${validationId}/conflicts/batch-resolve`,
       resolveData,
+    )
+    return data
+  },
+
+  // ===== 提示词模板 =====
+
+  /** 获取提示词模板列表 */
+  async listPromptTemplates(params?: {
+    category?: string
+    search?: string
+    page?: number
+    page_size?: number
+  }): Promise<PromptTemplateListResponse> {
+    const { data } = await ocrApiClient.get<PromptTemplateListResponse>(
+      `${OCR_API_BASE}/prompt-templates`,
+      { params },
+    )
+    return data
+  },
+
+  /** 获取提示词模板详情 */
+  async getPromptTemplate(
+    promptTemplateId: number,
+  ): Promise<PromptTemplateResponse> {
+    const { data } = await ocrApiClient.get<PromptTemplateResponse>(
+      `${OCR_API_BASE}/prompt-templates/${promptTemplateId}`,
+    )
+    return data
+  },
+
+  /** 创建提示词模板 */
+  async createPromptTemplate(
+    template: PromptTemplateCreate,
+  ): Promise<MessageResponse> {
+    const { data } = await ocrApiClient.post<MessageResponse>(
+      `${OCR_API_BASE}/prompt-templates`,
+      template,
+    )
+    return data
+  },
+
+  /** 更新提示词模板 */
+  async updatePromptTemplate(
+    promptTemplateId: number,
+    template: PromptTemplateUpdate,
+  ): Promise<MessageResponse> {
+    const { data } = await ocrApiClient.put<MessageResponse>(
+      `${OCR_API_BASE}/prompt-templates/${promptTemplateId}`,
+      template,
+    )
+    return data
+  },
+
+  /** 删除提示词模板 */
+  async deletePromptTemplate(
+    promptTemplateId: number,
+  ): Promise<MessageResponse> {
+    const { data } = await ocrApiClient.delete<MessageResponse>(
+      `${OCR_API_BASE}/prompt-templates/${promptTemplateId}`,
     )
     return data
   },

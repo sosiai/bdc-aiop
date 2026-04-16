@@ -4,6 +4,7 @@ Archive API 客户端
 用于 OCR-API 调用 archive-api 获取档案信息。
 跨服务通信遵循宪章约束：只能通过 REST API，禁止直接 import 其他服务模块。
 """
+import asyncio
 import httpx
 import os
 from typing import Optional
@@ -74,6 +75,29 @@ class ArchiveApiClient:
                     detail=f"Archive API 调用失败: {str(e)}",
                 )
         return []
+
+    async def get_archives_with_files_batch(
+        self,
+        archive_ids: list[int],
+    ) -> dict[int, dict]:
+        """
+        批量获取档案及其文件信息（并行优化）
+
+        Args:
+            archive_ids: 档案ID列表
+
+        Returns:
+            {archive_id: {"archive": {...}, "files": [...]}}
+        """
+        async def fetch_one(archive_id: int) -> tuple[int, dict]:
+            archive = await self.get_archive(archive_id)
+            if archive:
+                files = await self.get_archive_files(archive_id)
+                return archive_id, {"archive": archive, "files": files}
+            return archive_id, {"archive": None, "files": []}
+
+        results = await asyncio.gather(*[fetch_one(aid) for aid in archive_ids])
+        return {aid: data for aid, data in results}
 
     async def create_verification_task(self, task_data: dict) -> Optional[dict]:
         """

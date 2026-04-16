@@ -26,6 +26,9 @@ from app.models import (
     VersionChangeType,
     AlertRule,
     AlertRecord,
+    PromptTemplate,
+    OcrTemplateHistory,
+    TemplateHistoryAction,
 )
 
 
@@ -501,8 +504,12 @@ async def update_ocr_task_progress(
     task.failed_count = failed
     task.progress = ((completed + failed) / total * 100) if total > 0 else 0
 
-    if task.progress >= 100:
-        task.status = TaskStatus.COMPLETED if failed == 0 else TaskStatus.FAILED
+    # 当所有子任务都到达终态时，判断任务最终状态
+    if completed + failed == total and total > 0:
+        if failed == 0:
+            task.status = TaskStatus.COMPLETED
+        else:
+            task.status = TaskStatus.FAILED
         task.completed_at = get_datetime_utc()
 
     await session.flush()
@@ -856,6 +863,115 @@ async def retry_subtask(
     await session.refresh(subtask)
 
     return subtask, task
+
+
+async def retry_single_subtask(
+    session: AsyncSession,
+    subtask_id: int,
+    archive_client,
+) -> bool:
+    """
+    重试单个失败的子任务（用于任务级重试）
+
+    Args:
+        session: 数据库会话
+        subtask_id: 子任务ID
+        archive_client: 档案客户端实例
+
+    Returns:
+        bool: 是否成功重试
+    """
+    from app.core.interface_config_client import get_ocr_flow_config
+
+    subtask = await get_subtask(session, subtask_id)
+    if not subtask:
+        return False
+
+    if subtask.status != SubtaskStatus.FAILED:
+        return False
+
+    task = await get_ocr_task(session, subtask.task_id)
+    if not task:
+        return False
+
+    # 获取模板版本信息
+    template_version = await get_template_version(session, subtask.template_version_id)
+    if not template_version:
+        return False
+
+    # 获取模板信息
+    template = await get_template(session, task.template_id)
+    if not template:
+        return False
+
+    # 获取档案信息
+    archive = await archive_client.get_archive(subtask.archive_id)
+    if not archive:
+        return False
+
+    # 获取档案文件路径
+    files = await archive_client.get_archive_files(subtask.archive_id)
+    file_paths = [f["file_path"] for f in files if f.get("file_path")]
+    if not file_paths:
+        return False
+
+    # 获取 OCR Flow 配置（仅当 model_provider=internal 时使用）
+    ocr_flow_config = None
+    if template.model_provider.value == "internal":
+        ocr_flow_config = await get_ocr_flow_config(session)
+        if not ocr_flow_config:
+            return False
+
+    # 重置子任务状态
+    subtask.status = SubtaskStatus.PENDING
+    subtask.retry_count = subtask.retry_count + 1
+    subtask.error_message = None
+    subtask.started_at = None
+    subtask.completed_at = None
+
+    # 获取 division_id
+    division_id = archive.get("division_id", 0) if archive else 0
+
+    # 构建 MQ 消息体
+    payload = {
+        "task_id": str(task.id),
+        "subtask_id": str(subtask.id),
+        "division_id": division_id,
+        "archive_id": str(subtask.archive_id),
+        "archive_type": subtask.archive_type,
+        "imgno": subtask.archive_id,
+        "img_type": subtask.archive_type,
+        "file_paths": file_paths,
+        "model_provider": template.model_provider.value,
+        "concurrency": task.concurrency or 1,
+        "ollama_config": {
+            "model_name": template.model_name,
+            "system_prompt": template_version.system_prompt or "",
+            "user_prompt": template_version.user_prompt or "",
+            "timeout": 120,
+        },
+        "ocr_flow_config": ocr_flow_config,
+        "output_schema": template_version.output_schema,
+    }
+
+    # 发送 MQ 消息
+    from app.core.mq import mq_producer
+    from app.core.config import settings
+
+    queue_name = subtask.queue_name or settings.OCR_QUEUE_NORMAL
+    priority = task.priority.value if hasattr(task.priority, 'value') else task.priority
+
+    message_id = await mq_producer.publish_task(
+        queue_name=queue_name,
+        payload=payload,
+        priority=priority,
+    )
+
+    # 更新子任务的 message_id
+    subtask.message_id = message_id
+
+    await session.flush()
+    return True
 
 
 # ===== 模板验证 CRUD =====
@@ -1485,3 +1601,187 @@ async def resolve_alert_record(
     await session.flush()
     await session.refresh(record)
     return record
+
+
+# ===== 提示词模板 CRUD =====
+
+
+async def create_prompt_template(
+    session: AsyncSession,
+    prompt_template_data: dict[str, Any],
+) -> PromptTemplate:
+    """创建提示词模板"""
+    from app.models import PromptTemplateCategory
+
+    # 处理 category 字段
+    if "category" in prompt_template_data and isinstance(prompt_template_data["category"], str):
+        prompt_template_data["category"] = PromptTemplateCategory(prompt_template_data["category"])
+
+    prompt_template = PromptTemplate(**prompt_template_data)
+    session.add(prompt_template)
+    await session.flush()
+    await session.refresh(prompt_template)
+    return prompt_template
+
+
+async def get_prompt_template(
+    session: AsyncSession,
+    prompt_template_id: int,
+) -> PromptTemplate | None:
+    """获取提示词模板详情"""
+    result = await session.execute(
+        model_select(PromptTemplate).where(PromptTemplate.id == prompt_template_id)
+    )
+    return result.scalar_one_or_none()
+
+
+async def get_prompt_templates(
+    session: AsyncSession,
+    skip: int = 0,
+    limit: int = 20,
+    category: str | None = None,
+    search: str | None = None,
+    division_ids: list[int] | None = None,
+) -> tuple[list[PromptTemplate], int]:
+    """获取提示词模板列表
+
+    Args:
+        session: 数据库会话
+        skip: 跳过记录数
+        limit: 返回记录数
+        category: 按分类筛选
+        search: 搜索名称或描述
+        division_ids: 按区县ID列表筛选（数据访问隔离）
+    """
+    from app.models import PromptTemplateCategory
+
+    query = model_select(PromptTemplate)
+
+    # 数据访问隔离：按区县过滤
+    if division_ids is not None and len(division_ids) > 0:
+        query = query.where(
+            (PromptTemplate.division_id.in_(division_ids)) |
+            (PromptTemplate.division_id.is_(None))
+        )
+    elif division_ids is not None and len(division_ids) == 0:
+        return [], 0
+
+    if category:
+        query = query.where(PromptTemplate.category == PromptTemplateCategory(category))
+
+    if search:
+        search_pattern = f"%{search}%"
+        query = query.where(
+            (PromptTemplate.name.ilike(search_pattern)) |
+            (PromptTemplate.description.ilike(search_pattern))
+        )
+
+    # 计数
+    count_result = await session.execute(
+        select(func.count()).select_from(query.subquery())
+    )
+    total = count_result.scalar() or 0
+
+    # 分页
+    query = query.offset(skip).limit(limit).order_by(PromptTemplate.created_at.desc())
+    result = await session.execute(query)
+    prompt_templates = result.scalars().all()
+
+    return list(prompt_templates), total
+
+
+async def update_prompt_template(
+    session: AsyncSession,
+    prompt_template_id: int,
+    prompt_template_data: dict[str, Any],
+) -> PromptTemplate | None:
+    """更新提示词模板"""
+    from app.models import PromptTemplateCategory
+
+    prompt_template = await get_prompt_template(session, prompt_template_id)
+    if not prompt_template:
+        return None
+
+    # 处理 category 字段
+    if "category" in prompt_template_data and isinstance(prompt_template_data["category"], str):
+        prompt_template_data["category"] = PromptTemplateCategory(prompt_template_data["category"])
+
+    for key, value in prompt_template_data.items():
+        if value is not None:
+            setattr(prompt_template, key, value)
+
+    session.add(prompt_template)
+    await session.flush()
+    await session.refresh(prompt_template)
+    return prompt_template
+
+
+async def delete_prompt_template(
+    session: AsyncSession,
+    prompt_template_id: int,
+) -> bool:
+    """删除提示词模板"""
+    prompt_template = await get_prompt_template(session, prompt_template_id)
+    if not prompt_template:
+        return False
+
+    await session.delete(prompt_template)
+    await session.flush()
+    return True
+
+
+# ===== 模板历史记录 CRUD =====
+
+
+async def create_template_history(
+    session: AsyncSession,
+    template_id: int,
+    action: TemplateHistoryAction,
+    operator_id: int | None = None,
+    detail: str | None = None,
+    version: str | None = None,
+) -> OcrTemplateHistory:
+    """创建模板历史记录"""
+    history = OcrTemplateHistory(
+        template_id=template_id,
+        action=action,
+        operator_id=operator_id,
+        detail=detail,
+        version=version,
+    )
+    session.add(history)
+    await session.flush()
+    await session.refresh(history)
+    return history
+
+
+async def get_template_history(
+    session: AsyncSession,
+    template_id: int,
+    skip: int = 0,
+    limit: int = 50,
+) -> tuple[list[OcrTemplateHistory], int]:
+    """获取模板的历史记录
+
+    Args:
+        session: 数据库会话
+        template_id: 模板ID
+        skip: 跳过记录数
+        limit: 返回记录数
+    """
+    query = model_select(OcrTemplateHistory).where(
+        OcrTemplateHistory.template_id == template_id
+    )
+
+    # 计数
+    count_result = await session.execute(
+        select(func.count()).select_from(query.subquery())
+    )
+    total = count_result.scalar() or 0
+
+    # 分页
+    query = query.offset(skip).limit(limit).order_by(OcrTemplateHistory.created_at.desc())
+    result = await session.execute(query)
+    histories = result.scalars().all()
+
+    return list(histories), total

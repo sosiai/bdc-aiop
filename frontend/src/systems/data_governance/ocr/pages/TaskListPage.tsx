@@ -2,13 +2,14 @@
  * OCR 任务列表页面
  */
 import { Link, useNavigate } from "@tanstack/react-router"
-import { Eye, Pause, Play, Plus, RefreshCw, RotateCcw, XCircle } from "lucide-react"
+import { Eye, Pause, Play, Plus, RefreshCw, RotateCcw, Square, XCircle } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 import { DataListPage } from "@/components/DataListPage/DataListPage"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Select,
   SelectContent,
@@ -36,7 +37,7 @@ const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
   processing: {
     label: "处理中",
     className:
-      "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
+      "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 animate-pulse",
   },
   completed: {
     label: "已完成",
@@ -66,9 +67,12 @@ export function TaskListPage() {
   const [tasks, setTasks] = useState<OcrTaskResponse[]>([])
   const [loading, setLoading] = useState(true)
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
   const [totalPages, setTotalPages] = useState(1)
   const [total, setTotal] = useState(0)
   const [operating, setOperating] = useState<number | null>(null)
+  const [selectedTaskIds, setSelectedTaskIds] = useState<Set<number>>(new Set())
+  const [batchOperating, setBatchOperating] = useState(false)
 
   // 筛选条件
   const [statusFilter, setStatusFilter] = useState<string>("all")
@@ -80,7 +84,7 @@ export function TaskListPage() {
       try {
         const response = await ocrApi.listTasks({
           page: pageNum,
-          page_size: 10,
+          page_size: pageSize,
           status: statusFilter === "all" ? undefined : statusFilter,
         })
         if (response.success && response.data) {
@@ -88,6 +92,7 @@ export function TaskListPage() {
           setTotal(response.total)
           setPage(response.page)
           setTotalPages(response.total_pages)
+          setSelectedTaskIds(new Set())
         }
       } catch (error) {
         console.error("加载任务列表失败:", error)
@@ -95,7 +100,7 @@ export function TaskListPage() {
         setLoading(false)
       }
     },
-    [statusFilter],
+    [statusFilter, pageSize],
   )
 
   // 筛选条件变化时重新加载
@@ -168,6 +173,92 @@ export function TaskListPage() {
     }
   }
 
+  // 全选/取消全选
+  const handleSelectAll = (checked: boolean) => {
+    if (checked) {
+      setSelectedTaskIds(new Set(tasks.map(t => t.id)))
+    } else {
+      setSelectedTaskIds(new Set())
+    }
+  }
+
+  // 选择/取消单个任务
+  const handleSelectTask = (taskId: number, checked: boolean) => {
+    const newSet = new Set(selectedTaskIds)
+    if (checked) {
+      newSet.add(taskId)
+    } else {
+      newSet.delete(taskId)
+    }
+    setSelectedTaskIds(newSet)
+  }
+
+  // 批量暂停
+  const handleBatchPause = async () => {
+    if (selectedTaskIds.size === 0) {
+      toast.warning("请先选择要暂停的任务")
+      return
+    }
+    if (!confirm(`确定要暂停选中的 ${selectedTaskIds.size} 个任务吗？`)) return
+    setBatchOperating(true)
+    let success = 0
+    for (const taskId of selectedTaskIds) {
+      try {
+        const response = await ocrApi.pauseTask(taskId.toString())
+        if (response.success) success++
+      } catch (e) {
+        console.error(`暂停任务 ${taskId} 失败:`, e)
+      }
+    }
+    toast.success(`已暂停 ${success} 个任务`)
+    setBatchOperating(false)
+    setSelectedTaskIds(new Set())
+    loadTasks(page)
+  }
+
+  // 批量取消
+  const handleBatchCancel = async () => {
+    if (selectedTaskIds.size === 0) {
+      toast.warning("请先选择要取消的任务")
+      return
+    }
+    if (!confirm(`确定要取消选中的 ${selectedTaskIds.size} 个任务吗？`)) return
+    setBatchOperating(true)
+    let success = 0
+    for (const taskId of selectedTaskIds) {
+      try {
+        const response = await ocrApi.cancelTask(taskId.toString())
+        if (response.success) success++
+      } catch (e) {
+        console.error(`取消任务 ${taskId} 失败:`, e)
+      }
+    }
+    toast.success(`已取消 ${success} 个任务`)
+    setBatchOperating(false)
+    setSelectedTaskIds(new Set())
+    loadTasks(page)
+  }
+
+  // 重试任务
+  const handleRetry = async (taskId: number) => {
+    if (!confirm("确定要重试该任务中所有失败的子任务吗？")) return
+    setOperating(taskId)
+    try {
+      const response = await ocrApi.retryTask(taskId.toString())
+      if (response.success) {
+        toast.success(response.message || "任务已重新开始")
+        loadTasks(page)
+      } else {
+        toast.error(response.message || "重试失败")
+      }
+    } catch (error) {
+      console.error("重试任务失败:", error)
+      toast.error("重试失败")
+    } finally {
+      setOperating(null)
+    }
+  }
+
   // 筛选区
   const filters = (
     <div className="flex flex-wrap items-center gap-2">
@@ -187,6 +278,19 @@ export function TaskListPage() {
         </SelectContent>
       </Select>
 
+      {/* 分页数量 */}
+      <Select value={pageSize.toString()} onValueChange={(v) => { setPageSize(Number(v)); loadTasks(1); }}>
+        <SelectTrigger className="w-[100px] text-xs h-7">
+          <SelectValue placeholder="每页" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="10">10条/页</SelectItem>
+          <SelectItem value="20">20条/页</SelectItem>
+          <SelectItem value="50">50条/页</SelectItem>
+          <SelectItem value="100">100条/页</SelectItem>
+        </SelectContent>
+      </Select>
+
       {/* 刷新按钮 */}
       <Button
         variant="outline"
@@ -199,6 +303,35 @@ export function TaskListPage() {
       </Button>
 
       <div className="flex-1" />
+
+      {/* 批量操作 */}
+      {selectedTaskIds.size > 0 && (
+        <div className="flex items-center gap-2">
+          <Badge variant="secondary" className="h-7 px-2 text-xs">
+            已选 {selectedTaskIds.size}
+          </Badge>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleBatchPause}
+            disabled={batchOperating}
+            className="h-7 px-2 text-xs text-amber-600"
+          >
+            <Pause className="h-3 w-3 mr-1" />
+            批量暂停
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleBatchCancel}
+            disabled={batchOperating}
+            className="h-7 px-2 text-xs text-red-600"
+          >
+            <XCircle className="h-3 w-3 mr-1" />
+            批量取消
+          </Button>
+        </div>
+      )}
 
       <Badge variant="secondary" className="h-8 px-3 text-xs">
         共 {total} 个任务
@@ -222,6 +355,12 @@ export function TaskListPage() {
           <Table>
             <TableHeader>
               <TableRow className="bg-muted/50">
+                <TableHead className="p-3 text-xs font-bold w-[40px]">
+                  <Checkbox
+                    checked={selectedTaskIds.size === tasks.length && tasks.length > 0}
+                    onCheckedChange={handleSelectAll}
+                  />
+                </TableHead>
                 <TableHead className="p-3 text-xs font-bold w-[100px]">
                   任务ID
                 </TableHead>
@@ -238,7 +377,7 @@ export function TaskListPage() {
                 <TableHead className="p-3 text-xs font-bold">
                   创建时间
                 </TableHead>
-                <TableHead className="p-3 text-xs font-bold w-[180px] text-right">
+                <TableHead className="p-3 text-xs font-bold w-[200px] text-right">
                   操作
                 </TableHead>
               </TableRow>
@@ -273,15 +412,20 @@ export function TaskListPage() {
                   return (
                     <TableRow
                       key={task.id}
-                      className="hover:bg-muted/50 cursor-pointer"
-                      onClick={() =>
+                      className={`hover:bg-muted/50 ${task.status === "processing" ? "animate-pulse bg-blue-50/30" : ""}`}
+                    >
+                      <TableCell className="p-3" onClick={(e) => e.stopPropagation()}>
+                        <Checkbox
+                          checked={selectedTaskIds.has(task.id)}
+                          onCheckedChange={(checked) => handleSelectTask(task.id, !!checked)}
+                        />
+                      </TableCell>
+                      <TableCell className="p-3 font-mono text-xs cursor-pointer" onClick={() =>
                         navigate({
                           to: "/data-governance/ocr/tasks/$taskId",
                           params: { taskId: task.id.toString() },
                         })
-                      }
-                    >
-                      <TableCell className="p-3 font-mono text-xs">
+                      }>
                         {task.id}
                       </TableCell>
                       <TableCell className="p-3 text-xs text-muted-foreground">
@@ -295,10 +439,15 @@ export function TaskListPage() {
                           {statusConfig.label}
                         </Badge>
                       </TableCell>
-                      <TableCell className="p-3">
+                      <TableCell className="p-3 cursor-pointer" onClick={() =>
+                        navigate({
+                          to: "/data-governance/ocr/tasks/$taskId",
+                          params: { taskId: task.id.toString() },
+                        })
+                      }>
                         <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
                           <div
-                            className="bg-blue-500 h-2 transition-all"
+                            className={`h-2 transition-all ${task.status === "failed" ? "bg-red-500" : task.status === "completed" ? "bg-green-500" : "bg-blue-500"}`}
                             style={{ width: `${task.progress}%` }}
                           />
                         </div>
@@ -309,7 +458,7 @@ export function TaskListPage() {
                       <TableCell className="p-3 text-xs text-muted-foreground">
                         {task.total_count}
                       </TableCell>
-                      <TableCell className="p-3 text-xs text-muted-foreground">
+                      <TableCell className="p-3 text-xs text-green-600">
                         {task.completed_count}
                       </TableCell>
                       <TableCell className="p-3 text-xs text-red-500">
@@ -335,7 +484,7 @@ export function TaskListPage() {
                           <Eye className="h-3 w-3 mr-1" />
                           查看
                         </Button>
-                        {task.status === "pending" || task.status === "processing" ? (
+                        {(task.status === "pending" || task.status === "processing") && (
                           <Button
                             variant="ghost"
                             size="sm"
@@ -346,8 +495,8 @@ export function TaskListPage() {
                             <Pause className="h-3 w-3 mr-1" />
                             暂停
                           </Button>
-                        ) : null}
-                        {task.status === "paused" ? (
+                        )}
+                        {task.status === "paused" && (
                           <Button
                             variant="ghost"
                             size="sm"
@@ -358,8 +507,20 @@ export function TaskListPage() {
                             <Play className="h-3 w-3 mr-1" />
                             恢复
                           </Button>
-                        ) : null}
-                        {task.status && !["completed", "cancelled"].includes(task.status) ? (
+                        )}
+                        {(task.status === "completed" || task.status === "failed") && task.failed_count > 0 && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 px-2 text-xs text-amber-600"
+                            disabled={operating === task.id}
+                            onClick={() => handleRetry(task.id)}
+                          >
+                            <RotateCcw className="h-3 w-3 mr-1" />
+                            重试
+                          </Button>
+                        )}
+                        {task.status && !["completed", "cancelled"].includes(task.status) && (
                           <Button
                             variant="ghost"
                             size="sm"
@@ -370,7 +531,7 @@ export function TaskListPage() {
                             <XCircle className="h-3 w-3 mr-1" />
                             取消
                           </Button>
-                        ) : null}
+                        )}
                       </TableCell>
                     </TableRow>
                   )

@@ -93,6 +93,12 @@ class SatisfactionRating(str, Enum):
     UNSATISFIED = "unsatisfied"
 
 
+class PromptTemplateCategory(str, Enum):
+    """提示词模板分类"""
+    SYSTEM = "system"  # 系统模板
+    USER = "user"  # 用户模板
+
+
 class ModelProvider(str, Enum):
     """OCR 模型提供者类型"""
     INTERNAL = "internal"  # 院内 OCR 模型 (HTTP 接口)
@@ -396,4 +402,44 @@ class AlertRecord(TimestampMixin, table=True):
     resolved_at: datetime | None = Field(default=None)
     resolved_by: int | None = Field(default=None, description="解决人")
     division_id: int | None = Field(default=None, index=True, description="区县ID")
+
+
+class PromptTemplate(TimestampMixin, table=True):
+    """提示词模板表"""
+
+    __tablename__ = "bdc_prompt_template"
+
+    id: int = Field(default=None, primary_key=True)
+    name: str = Field(max_length=100, nullable=False)
+    description: str | None = Field(default=None, max_length=500)
+    system_prompt: str = Field(nullable=False)
+    user_prompt: str | None = Field(default=None)
+    category: PromptTemplateCategory = Field(default=PromptTemplateCategory.USER)
+    is_default: bool = Field(default=False)
+    division_id: int | None = Field(default=None, index=True)
+    created_by: int | None = Field(default=None)
+
+
+class TemplateHistoryAction(str, Enum):
+    """模板历史操作类型"""
+    CREATE = "create"
+    UPDATE = "update"
+    PUBLISH = "publish"
+    ROLLBACK = "rollback"
+    DELETE = "delete"
+
+
+class OcrTemplateHistory(TimestampMixin, table=True):
+    """模板变更历史记录表"""
+
+    __tablename__ = "bdc_template_history"
+
+    id: int = Field(default=None, primary_key=True)
+    template_id: int = Field(
+        default=None, foreign_key="bdc_ocr_template.id", nullable=False
+    )
+    action: TemplateHistoryAction = Field(nullable=False)
+    operator_id: int | None = Field(default=None, description="操作用户ID")
+    detail: str | None = Field(default=None, max_length=1000, description="变更详情 JSON")
+    version: str | None = Field(default=None, max_length=20, description="关联版本号")
 

@@ -21,6 +21,7 @@ export { useDistrict } from "./hooks/useDistrict"
 export { useFieldMapping } from "./hooks/useFieldMapping"
 export { useModelConfig } from "./hooks/useModelConfig"
 export { useOCRRecognition } from "./hooks/useOCRRecognition"
+export { usePromptTemplates } from "./hooks/usePromptTemplates"
 export { useSystemData } from "./hooks/useSystemData"
 export { useTemplate } from "./hooks/useTemplate"
 // 页面

@@ -2,13 +2,14 @@
  * OCR 任务详情页面
  */
 import { useNavigate } from "@tanstack/react-router"
-import { ArrowLeft, Pause, Play, RotateCcw, XCircle } from "lucide-react"
+import { ArrowLeft, ChevronDown, ChevronUp, AlertCircle, Pause, Play, RotateCcw, XCircle, RefreshCw } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
   TableBody,
@@ -29,7 +30,7 @@ const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
   processing: {
     label: "处理中",
     className:
-      "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
+      "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 animate-pulse",
   },
   completed: {
     label: "已完成",
@@ -75,6 +76,11 @@ const SUBTASK_STATUS_CONFIG: Record<
     label: "失败",
     className: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400",
   },
+  cancelled: {
+    label: "已取消",
+    className:
+      "bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-400",
+  },
 }
 
 interface TaskDetailPageProps {
@@ -87,6 +93,7 @@ export function TaskDetailPage({ taskId }: TaskDetailPageProps) {
   const [subtasks, setSubtasks] = useState<OcrSubtaskResponse[]>([])
   const [loading, setLoading] = useState(true)
   const [operating, setOperating] = useState(false)
+  const [expandedErrorSubtaskId, setExpandedErrorSubtaskId] = useState<number | null>(null)
 
   // 加载任务详情
   const loadTaskDetail = useCallback(async () => {
@@ -185,10 +192,31 @@ export function TaskDetailPage({ taskId }: TaskDetailPageProps) {
     }
   }
 
+  // 重试任务（所有失败子任务）
+  const handleRetryTask = async () => {
+    if (!confirm("确定要重试所有失败的子任务吗？")) return
+    setOperating(true)
+    try {
+      const response = await ocrApi.retryTask(taskId)
+      if (response.success) {
+        toast.success(response.message || "任务已重新开始")
+        loadTaskDetail()
+      } else {
+        toast.error(response.message || "重试失败")
+      }
+    } catch (error) {
+      console.error("重试任务失败:", error)
+      toast.error("重试失败")
+    } finally {
+      setOperating(false)
+    }
+  }
+
   const canPause = task?.status === "pending" || task?.status === "processing"
   const canResume = task?.status === "paused"
   const canCancel =
     task?.status && !["completed", "cancelled"].includes(task.status)
+  const canRetry = (task?.status === "completed" || task?.status === "failed") && task?.failed_count > 0
 
   return (
     <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-900">
@@ -246,6 +274,18 @@ export function TaskDetailPage({ taskId }: TaskDetailPageProps) {
               取消
             </Button>
           )}
+          {canRetry && (
+            <Button
+              size="sm"
+              variant="default"
+              onClick={handleRetryTask}
+              disabled={operating}
+              className="text-xs gap-1 bg-amber-600 hover:bg-amber-700"
+            >
+              <RefreshCw className="h-4 w-4" />
+              重试失败 ({task.failed_count})
+            </Button>
+          )}
         </div>
       </header>
 
@@ -253,8 +293,22 @@ export function TaskDetailPage({ taskId }: TaskDetailPageProps) {
       <div className="flex-1 p-[15px] overflow-auto space-y-4">
         {loading ? (
           <Card>
-            <CardContent className="p-8 text-center text-slate-500">
-              加载中...
+            <CardHeader>
+              <Skeleton className="h-6 w-32" />
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                {[1, 2, 3, 4].map(i => (
+                  <div key={i} className="space-y-2">
+                    <Skeleton className="h-3 w-16" />
+                    <Skeleton className="h-5 w-24" />
+                  </div>
+                ))}
+              </div>
+              <Skeleton className="h-2 w-full" />
+              <div className="grid grid-cols-3 gap-4">
+                {[1, 2, 3].map(i => <Skeleton key={i} className="h-16 w-full" />)}
+              </div>
             </CardContent>
           </Card>
         ) : !task ? (
@@ -390,54 +444,86 @@ export function TaskDetailPage({ taskId }: TaskDetailPageProps) {
                       </TableRow>
                     ) : (
                       subtasks.map((subtask) => (
-                        <TableRow key={subtask.id}>
-                          <TableCell className="p-3 font-mono text-xs">
-                            {subtask.id}
-                          </TableCell>
-                          <TableCell className="p-3 text-xs">
-                            {subtask.archive_type || "-"}
-                          </TableCell>
-                          <TableCell className="p-3">
-                            <Badge
-                              className={
-                                SUBTASK_STATUS_CONFIG[subtask.status]
-                                  ?.className ||
-                                SUBTASK_STATUS_CONFIG.pending.className
-                              }
-                            >
-                              {SUBTASK_STATUS_CONFIG[subtask.status]?.label ||
-                                "未知"}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="p-3 text-xs text-slate-500">
-                            {subtask.retry_count || 0}
-                          </TableCell>
-                          <TableCell className="p-3 text-xs text-slate-500">
-                            {subtask.processing_time_ms
-                              ? `${(subtask.processing_time_ms / 1000).toFixed(2)}s`
-                              : "-"}
-                          </TableCell>
-                          <TableCell className="p-3 text-xs text-slate-400">
-                            {subtask.created_at
-                              ? new Date(subtask.created_at).toLocaleString()
-                              : "-"}
-                          </TableCell>
-                          <TableCell className="p-3 text-right">
-                            {subtask.status === "failed" && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="h-7 px-2 text-xs text-amber-600 hover:text-amber-700"
-                                onClick={() =>
-                                  handleRetrySubtask(subtask.id.toString())
+                        <>
+                          <TableRow key={subtask.id} className={subtask.status === "processing" ? "animate-pulse bg-blue-50/50" : ""}>
+                            <TableCell className="p-3 font-mono text-xs">
+                              {subtask.id}
+                            </TableCell>
+                            <TableCell className="p-3 text-xs">
+                              {subtask.archive_type || "-"}
+                            </TableCell>
+                            <TableCell className="p-3">
+                              <Badge
+                                className={
+                                  SUBTASK_STATUS_CONFIG[subtask.status]
+                                    ?.className ||
+                                  SUBTASK_STATUS_CONFIG.pending.className
                                 }
                               >
-                                <RotateCcw className="h-3 w-3 mr-1" />
-                                重试
-                              </Button>
-                            )}
-                          </TableCell>
-                        </TableRow>
+                                {SUBTASK_STATUS_CONFIG[subtask.status]?.label ||
+                                  "未知"}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="p-3 text-xs text-slate-500">
+                              {subtask.retry_count || 0}
+                            </TableCell>
+                            <TableCell className="p-3 text-xs text-slate-500">
+                              {subtask.processing_time_ms
+                                ? `${(subtask.processing_time_ms / 1000).toFixed(2)}s`
+                                : "-"}
+                            </TableCell>
+                            <TableCell className="p-3 text-xs text-slate-400">
+                              {subtask.created_at
+                                ? new Date(subtask.created_at).toLocaleString()
+                                : "-"}
+                            </TableCell>
+                            <TableCell className="p-3 text-right">
+                              {subtask.status === "failed" && (
+                                <div className="flex items-center gap-2 justify-end">
+                                  {subtask.error_message && (
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      className="h-7 px-2 text-xs text-red-600 hover:text-red-700"
+                                      onClick={() => setExpandedErrorSubtaskId(
+                                        expandedErrorSubtaskId === subtask.id ? null : subtask.id
+                                      )}
+                                    >
+                                      <AlertCircle className="h-3 w-3 mr-1" />
+                                      {expandedErrorSubtaskId === subtask.id ? "收起" : "详情"}
+                                    </Button>
+                                  )}
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-7 px-2 text-xs text-amber-600 hover:text-amber-700"
+                                    onClick={() =>
+                                      handleRetrySubtask(subtask.id.toString())
+                                    }
+                                  >
+                                    <RotateCcw className="h-3 w-3 mr-1" />
+                                    重试
+                                  </Button>
+                                </div>
+                              )}
+                            </TableCell>
+                          </TableRow>
+                          {expandedErrorSubtaskId === subtask.id && subtask.error_message && (
+                            <TableRow key={`${subtask.id}-error`} className="bg-red-50/50 dark:bg-red-900/10">
+                              <TableCell colSpan={7} className="p-3">
+                                <div className="flex items-start gap-2 text-xs">
+                                  <AlertCircle className="h-4 w-4 text-red-500 mt-0.5 flex-shrink-0" />
+                                  <div className="flex-1">
+                                    <div className="font-medium text-red-600 dark:text-red-400 mb-1">错误信息</div>
+                                    <pre className="text-slate-600 dark:text-slate-300 whitespace-pre-wrap break-all font-mono text-xs bg-white/50 dark:bg-slate-800/50 p-2 rounded border border-red-200 dark:border-red-800">
+                                      {subtask.error_message}
+                                    </pre>
+                                  </div>
+                                </div>
+                              </TableCell>
+                            </TableRow>
+                          )}
+                        </>
                       ))
                     )}
                   </TableBody>
