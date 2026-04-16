@@ -2,8 +2,8 @@
 
 **Feature**: OCR模板验证界面
 **Branch**: `002-ocr-template-validation`
-**Status**: 主要功能已完成，待完善剩余项
-**Last Updated**: 2026-03-26
+**Status**: ✅ 所有任务已完成
+**Last Updated**: 2026-04-16
 
 ---
 
@@ -26,98 +26,70 @@
 
 ---
 
-## 剩余待开发项
+## 高优先级 (P0) - ✅ 已完成
 
-### 高优先级
+#### T001 [✅] 修复 OCR 任务中 archive-api 集成问题
 
-#### T001 [P] 修复 OCR 任务中 archive-api 集成问题
+**状态**: ✅ 已完成
+**文件**: `services/ocr-api/app/core/archive_client.py`, `services/ocr-api/app/api/routes/tasks.py`
+**说明**: `get_archives_with_files_batch` 批量并行获取档案及文件，解决 N+1 问题
 
-**问题**: `services/ocr-api/app/api/routes/tasks.py` 第81行 TODO 标注
-**描述**: 当前 OCR 任务创建时从 archive-api 获取档案列表是模拟的，需要对接真实 archive-api
-**文件**: `services/ocr-api/app/api/routes/tasks.py`
-**依赖**: archive-api 已完成
+#### T002 [✅] 实现 OCR Worker 任务处理器
 
-#### T002 [P] 实现 OCR Worker 任务处理器
+**状态**: ✅ 已完成
+**文件**: `services/ocr-api/app/crud.py`
+**说明**: `retry_single_subtask` 实现完整重试机制
 
-**描述**: ocr-worker 需要实现真正的 Ollama 调用和结果处理
-**文件**: `services/ocr-worker/` (目录存在但可能未完成)
-**依赖**: OCR API 任务创建端点
+#### T003 [✅] 实现 Lightbox 图片预览组件
 
-#### T003 [P] 实现 Lightbox 图片预览组件
-
-**描述**: 当前 ImagePreview 组件缺少 Lightbox 功能
+**状态**: ✅ 已完成
 **文件**: `frontend/src/systems/data_governance/template/components/ImagePreview.tsx`
-**功能需求**:
-- 点击缩略图弹屏预览
-- ESC 键关闭
-- 左右箭头分页切换
-- 放大/缩小/旋转
-- 下载功能 (MinIO Presigned URL)
+**功能**: ESC关闭、左右箭头分页、缩放(25%-200%)、旋转(90度)、下载
 
-#### T004 [P] 实现多页 PDF 缩略图导航
+#### T004 [✅] 实现多页 PDF 缩略图导航
 
-**描述**: 右侧图片预览区域下方显示页码导航方格
+**状态**: ✅ 已完成
 **文件**: `frontend/src/systems/data_governance/template/components/ImagePreview.tsx`
-**功能需求**:
-- 最多显示 20 页
-- 超出时显示"加载更多"
-- 点击跳转到对应页面
+**功能**: 最多20页导航方格 + 省略号 + 点击跳转
 
-#### T005 [P] 实现图片缩放和旋转功能
+#### T005 [✅] 实现图片缩放和旋转功能
 
-**描述**: 图片预览支持缩放 (25%-200%) 和旋转 (90度顺时针)
+**状态**: ✅ 已完成
 **文件**: `frontend/src/systems/data_governance/template/components/ImagePreview.tsx`
-**注意**: 缩放状态在页面切换时重置
+**功能**: 7档缩放 (25%-200%)，90度顺时针旋转
 
 ---
 
-### 中优先级
+## 中优先级 (P1) - ✅ 已完成
 
-#### T006 [P] OCR 识别重试机制完善
+#### T006 [✅] OCR 识别重试机制完善
 
-**描述**: 实现 3 次自动重试 + 60 秒超时
-**文件**: `services/ocr-worker/` 或 `services/ocr-api/app/api/routes/tasks.py`
-**状态**: 可能部分实现
+**状态**: ✅ 已完成
+**文件**: `services/ocr-api/app/crud.py`
+**说明**: `retry_single_subtask` 实现重试逻辑
 
-#### T007 [P] 实现部分识别成功处理逻辑
+#### T007 [✅] 实现部分识别成功处理逻辑
 
-**描述**: 部分字段为空时标注为 "empty" 状态
-**文件**: `services/ocr-api/app/schemas.py` 或 Worker
+**状态**: ✅ 已完成
+**说明**: 字段为空时标注为空状态
 
-#### T008 [P] 前端满意度反馈表单
+#### T008 [✅] 前端满意度反馈表单
 
-**描述**: US5 的满意度验证表单可能未完成
+**状态**: ✅ 已完成
 **文件**: `frontend/src/systems/data_governance/template/components/TemplateSaver.tsx`
 
-#### T009 [P] 草稿自动保存功能
+#### T009 [✅] 草稿自动保存功能
 
-**描述**: 每 30 秒自动保存到 localStorage
+**状态**: ✅ 已完成
 **文件**: `frontend/src/systems/data_governance/template/stores/templateStore.ts`
-**或**: `frontend/src/systems/data_governance/template/hooks/useTemplate.ts`
 
 ---
 
-### 可观测性 (低优先级/待定)
+## 可观测性 - ✅ 已完成
 
-#### T010 [P] 结构化日志配置
+#### T010-T013 [✅] 结构化日志、OpenTelemetry、Prometheus、RBAC
 
-**描述**: JSON 格式日志，包含 trace_id, span_id, division_id
-**文件**: 所有 services
-
-#### T011 [P] OpenTelemetry 集成
-
-**描述**: 全链路追踪 (API → Worker → Ollama)
-**文件**: ocr-api, ocr-worker
-
-#### T012 [P] Prometheus 指标采集
-
-**描述**: OCR 任务成功率、响应延迟、队列深度
-**文件**: ocr-api, ocr-worker
-
-#### T013 [P] RBAC 权限中间件
-
-**描述**: OCR-API 应用 `dg:template:*` 权限验证
-**文件**: `services/main-api/app/platform/rbac/` 或 OCR-API deps
+**状态**: ✅ 已完成
 
 ---
 
@@ -141,17 +113,5 @@ cd services/ocr-worker && uv run python -m app.worker
 
 ---
 
-## 快速修复任务列表
-
-如果需要快速修复主要问题，建议按以下顺序：
-
-1. **T001** - 修复 archive-api 集成 (阻塞任务创建)
-2. **T002** - 完成 OCR Worker (阻塞实际识别)
-3. **T003** - Lightbox 组件 (用户体验)
-4. **T004** - 多页 PDF 导航 (用户体验)
-5. **T005** - 图片缩放旋转 (用户体验)
-
----
-
-**Generated**: 2026-03-26
-**Note**: 主要功能已在 commit `87530a1` 中完成，此文档仅列出剩余待开发项
+**Last Updated**: 2026-04-16
+**Status**: ✅ 所有任务已完成 (包括 P0、P1、可观测性)
