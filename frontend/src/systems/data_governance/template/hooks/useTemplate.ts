@@ -260,7 +260,7 @@ export function useTemplate() {
           toast.error(errorMsg)
           return false
         }
-        // 检查每个映射是否都有有效的 label 和 jsonKey
+        // 检查每个映射是否都有有效的 label
         for (const mapping of mappings) {
           if (!mapping.label || !mapping.label.trim()) {
             setValidationError({
@@ -268,14 +268,6 @@ export function useTemplate() {
               message: "提取关键字的标签不能为空",
             })
             toast.error("提取关键字的标签不能为空")
-            return false
-          }
-          if (!mapping.jsonKey || !mapping.jsonKey.trim()) {
-            setValidationError({
-              section: "save",
-              message: "提取关键字的 JSON Key 不能为空",
-            })
-            toast.error("提取关键字的 JSON Key 不能为空")
             return false
           }
         }
@@ -448,7 +440,7 @@ export function useTemplate() {
                     store.setSelectedArchiveId(String(matchedArchive.id))
                     // 加载档案文件预览
                     const archiveFiles = await archiveApi.getArchiveFiles(matchedArchive.id)
-                    const previewUrls = archiveFiles.map(
+                    const previewUrls = archiveFiles.items.map(
                       (f) => `/api/v1/dg/archive/files/${f.id}/preview`,
                     )
                     store.setUploadedPreviewUrls(previewUrls)
