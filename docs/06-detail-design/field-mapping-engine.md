@@ -4,201 +4,283 @@
 
 | 项 | 内容 |
 |---|---|
-| **版本** | 1.0 |
+| **版本** | 2.0 |
 | **创建时间** | 2026-03-18 |
+| **更新时间** | 2026-04-21 |
 
 ---
 
 ## 1. 概述
 
-字段映射引擎负责将 OCR 返回的原始字段映射到业务字段，支持优先级配置和多层映射逻辑。
+字段映射引擎负责将 OCR 返回的原始 JSON 解析为结构化字段，并支持优先级合并到业务字段。
+
+### 1.1 数据处理流程
+
+```
+OCR JSON → 字段解析 → bdc_ocr_result_fields → 优先级合并 → bdc_ocr_result_union
+```
+
+### 1.2 支持的数据结构
+
+| 类型 | 说明 | 示例 |
+|------|------|------|
+| SCALAR | 标量字段 | 登记时间、房屋面积 |
+| OBJECT | 对象字段 | 转出方 {name, id_type, id_number} |
+| TABLE | 表格字段 | 交易明细 [ {日期, 金额, 对方}, ... ] |
 
 ---
 
-## 2. 核心算法
+## 2. OCR 结果解析
 
-### 2.1 字段映射
-
-```python
-def map_ocr_fields_to_business(ocr_result, field_mappings):
-    """
-    将 OCR 返回字段映射到业务字段（按优先级）
-
-    Args:
-        ocr_result: OCR 直接返回的 JSON 结果
-        field_mappings: 字段映射配置（含关键字优先级）
-
-    Returns:
-        映射后的业务字段值
-    """
-    result = {}
-
-    for mapping in field_mappings:
-        business_field = mapping["business_field"]
-        ocr_fields = sorted(mapping["ocr_fields"], key=lambda x: x["priority"])
-
-        # 按优先级依次尝试，取第一个有值的
-        mapped_value = None
-        mapped_source = None
-
-        for ocr_field in ocr_fields:
-            json_key = ocr_field["json_key"]
-            if json_key in ocr_result:
-                value = ocr_result[json_key]
-                if value and str(value).strip():
-                    mapped_value = value
-                    mapped_source = json_key
-                    break
-
-        result[business_field] = {
-            "value": mapped_value or "",
-            "source": mapped_source,
-            "priority": ocr_fields[0]["priority"] if ocr_fields else None
-        }
-
-    return result
-```
-
-### 2.2 档案类型匹配
+### 2.1 解析算法
 
 ```python
-def match_archive_type(archive_name, archive_types):
+def parse_ocr_result_to_fields(ocr_json: dict) -> list[dict]:
     """
-    根据档案名称匹配档案类型
+    将 OCR JSON 解析为结构化字段
 
     Args:
-        archive_name: 档案名称
-        archive_types: 档案类型列表（含 match_keywords 和 match_logic）
+        ocr_json: OCR 返回的原始 JSON
 
     Returns:
-        匹配的档案类型，未匹配返回 None
+        字段列表
     """
-    for archive_type in archive_types:
-        if not archive_type['is_active']:
+    fields = []
+
+    for field_key, field_value in ocr_json.items():
+        if field_value is None:
             continue
 
-        keywords = archive_type.get('match_keywords', [])
-        match_logic = archive_type.get('match_logic', 'any')
+        if isinstance(field_value, str):
+            # SCALAR 类型
+            fields.append({
+                "field_key": field_key,
+                "field_category": "SCALAR",
+                "parent_key": None,
+                "line_index": 0,
+                "field_value": field_value
+            })
 
-        if match_logic == 'any':
-            for keyword in keywords:
-                if keyword in archive_name:
-                    return archive_type
-        else:
-            if all(keyword in archive_name for keyword in keywords):
-                return archive_type
+        elif isinstance(field_value, dict):
+            # OBJECT 类型
+            for child_key, child_value in field_value.items():
+                if child_value is not None:
+                    fields.append({
+                        "field_key": child_key,
+                        "field_category": "SCALAR",  # 对象内的字段也是 SCALAR
+                        "parent_key": field_key,      # 父级键名
+                        "line_index": 0,
+                        "field_value": str(child_value)
+                    })
 
-    return None
+        elif isinstance(field_value, list):
+            # TABLE 类型
+            for line_index, line_item in enumerate(field_value):
+                if isinstance(line_item, dict):
+                    for child_key, child_value in line_item.items():
+                        if child_value is not None:
+                            fields.append({
+                                "field_key": child_key,
+                                "field_category": "SCALAR",  # 表格内的字段也是 SCALAR
+                                "parent_key": field_key,    # 表格名称
+                                "line_index": line_index,   # 行索引
+                                "field_value": str(child_value)
+                            })
+
+    return fields
 ```
+
+### 2.2 解析示例
+
+**输入 OCR JSON**:
+```json
+{
+  "登记时间": null,
+  "审核日期": "2024-01-15",
+  "发证日期": "2024-01-20",
+  "转出方": {
+    "name": "张三",
+    "id_type": "身份证",
+    "id_number": "110101199001011234"
+  },
+  "交易明细": [
+    {"日期": "2024-01-01", "金额": "500000", "对方": "甲公司"},
+    {"日期": "2024-01-15", "金额": "300000", "对方": "乙公司"}
+  ]
+}
+```
+
+**解析后字段 (bdc_ocr_result_fields)**:
+| field_key | field_category | parent_key | line_index | field_value |
+|-----------|---------------|-----------|------------|-------------|
+| 登记时间 | SCALAR | NULL | 0 | NULL |
+| 审核日期 | SCALAR | NULL | 0 | 2024-01-15 |
+| 发证日期 | SCALAR | NULL | 0 | 2024-01-20 |
+| name | SCALAR | 转出方 | 0 | 张三 |
+| id_type | SCALAR | 转出方 | 0 | 身份证 |
+| id_number | SCALAR | 转出方 | 0 | 110101199001011234 |
+| 日期 | SCALAR | 交易明细 | 0 | 2024-01-01 |
+| 金额 | SCALAR | 交易明细 | 0 | 500000 |
+| 对方 | SCALAR | 交易明细 | 0 | 甲公司 |
+| 日期 | SCALAR | 交易明细 | 1 | 2024-01-15 |
+| 金额 | SCALAR | 交易明细 | 1 | 300000 |
+| 对方 | SCALAR | 交易明细 | 1 | 乙公司 |
 
 ---
 
-## 3. 枚举类型处理
+## 3. 优先级合并
 
-### 3.1 枚举验证
+### 3.1 合并算法
 
 ```python
-def validate_enum_field(field_value, enum_values):
+def merge_to_business_fields(
+    parsed_fields: list[dict],
+    template_mappings: list[dict]
+) -> list[dict]:
     """
-    验证枚举类型字段值
+    将解析后的字段按优先级合并为业务字段
 
     Args:
-        field_value: 字段值
-        enum_values: 枚举值列表
+        parsed_fields: 解析后的字段列表 (来自 bdc_ocr_result_fields)
+        template_mappings: 模板字段映射配置 (来自 bdc_template_field_mapping)
 
     Returns:
-        bool: 是否有效
+        合并后的业务字段列表 (写入 bdc_ocr_result_union)
     """
-    return field_value in enum_values
+    # 构建字段查找字典
+    fields_dict = {f["field_key"]: f for f in parsed_fields}
+
+    union_results = []
+
+    for mapping in template_mappings:
+        business_field_id = mapping["business_field_id"]
+        business_field_name = mapping["business_field_name"]
+        source_mappings = sorted(
+            mapping["source_fields"],
+            key=lambda x: x["priority"]
+        )  # 按优先级排序
+
+        # 收集所有候选值
+        all_candidates = []
+        selected_value = None
+        selected_source = None
+        selected_confidence = None
+
+        for source in source_mappings:
+            field_key = source["source_field_key"]
+            if field_key in fields_dict:
+                field = fields_dict[field_key]
+                if field["field_value"]:
+                    all_candidates.append({
+                        "field": field_key,
+                        "value": field["field_value"],
+                        "confidence": field.get("field_confidence")
+                    })
+                    if selected_value is None:
+                        selected_value = field["field_value"]
+                        selected_source = field_key
+                        selected_confidence = field.get("field_confidence")
+
+        # 创建合并结果
+        union_results.append({
+            "business_field_id": business_field_id,
+            "business_field_name": business_field_name,
+            "field_value": selected_value,
+            "field_confidence": selected_confidence,
+            "source_field_key": selected_source,
+            "source_values": all_candidates
+        })
+
+    return union_results
 ```
 
-### 3.2 枚举值映射
+### 3.2 合并示例
+
+**模板配置**:
+| business_field_id | business_field_name | source_field_key | priority |
+|------------------|--------------------|-----------------|----------|
+| djrq | 登记时间 | 登记时间 | 1 |
+| djrq | 登记时间 | 审核日期 | 2 |
+| djrq | 登记时间 | 发证日期 | 3 |
+
+**输入字段 (bdc_ocr_result_fields)**:
+| field_key | field_value | field_confidence |
+|-----------|-------------|-----------------|
+| 登记时间 | NULL | - |
+| 审核日期 | 2024-01-15 | 0.92 |
+| 发证日期 | 2024-01-20 | 0.88 |
+
+**合并结果 (bdc_ocr_result_union)**:
+| business_field_id | business_field_name | field_value | source_field_key | source_values |
+|------------------|--------------------|-------------|-----------------|---------------|
+| djrq | 登记时间 | 2024-01-15 | 审核日期 | [{"field":"审核日期","value":"2024-01-15","confidence":0.92},{"field":"发证日期","value":"2024-01-20","confidence":0.88}] |
+
+---
+
+## 4. 审核流程
+
+### 4.1 审核状态机
+
+```
+字段解析完成 → 自动审核 → 人工审核（如需要）→ 最终结果
+                    ↓
+              置信度 ≥ 0.9 → auto_approved
+              置信度 < 0.7 → 需人工审核
+              其他 → 根据规则判断
+```
+
+### 4.2 自动审核规则
 
 ```python
-def map_to_enum_value(ocr_value, enum_mapping):
+def auto_audit_field(field: dict) -> dict:
     """
-    将 OCR 返回值映射到枚举值
-
-    Args:
-        ocr_value: OCR 返回的原始值
-        enum_mapping: 枚举值映射表
+    自动审核字段
 
     Returns:
-        映射后的枚举值
+        审核状态和决策
     """
-    for ocr_key, enum_value in enum_mapping.items():
-        if ocr_key in str(ocr_value):
-            return enum_value
-    return None
-```
+    confidence = field.get("field_confidence", 0)
 
----
+    if field.get("field_value") is None:
+        return {
+            "audit_status": "pending",
+            "audit_decision": "empty",
+            "audit_rule": "empty_value"
+        }
 
-## 4. 两层优先级
+    if confidence >= 0.9:
+        return {
+            "audit_status": "approved",
+            "audit_decision": "confirmed",
+            "audit_rule": "high_confidence"
+        }
 
-### 4.1 优先级层级
+    if confidence < 0.7:
+        return {
+            "audit_status": "pending",
+            "audit_decision": None,
+            "audit_rule": "low_confidence"
+        }
 
-1. **关键字优先级**（字段内优先级）
-   - 同一业务字段可配置多个 OCR 返回字段
-   - 按 priority 字段排序，数字越小优先级越高
-
-2. **档案类型优先级**（字段间优先级）
-   - 不同档案类型的可信度不同
-   - 高优先级档案的数据优先采用
-
-### 4.2 协同工作流程
-
-```
-1. 先按档案类型优先级选择档案来源
-2. 再在选中的档案内按关键字优先级选择字段值
-```
-
----
-
-## 5. 冲突解决
-
-### 5.1 冲突场景
-
-| 场景 | 处理方式 |
-|------|----------|
-| 同一档案内多字段识别结果冲突 | 按关键字优先级自动选择 |
-| 不同档案类型识别结果冲突 | 按档案类型优先级自动选择 |
-| 优先级相同时置信度不同 | 按置信度取高者 |
-| 需人工覆盖 | 标记「人工修正」，优先级高于自动结果 |
-
-### 5.2 冲突记录
-
-```python
-def record_conflict(business_id, field_name, conflict_values, selected_value):
-    """
-    记录字段冲突
-
-    Args:
-        business_id: 业务 ID
-        field_name: 字段名称
-        conflict_values: 冲突值列表
-        selected_value: 选中的值
-    """
-    conflict_record = {
-        "business_id": business_id,
-        "field_name": field_name,
-        "conflict_values": conflict_values,
-        "selected_value": selected_value,
-        "created_at": datetime.now().isoformat()
+    # 0.7 <= confidence < 0.9
+    return {
+        "audit_status": "approved",
+        "audit_decision": "confirmed",
+        "audit_rule": "medium_confidence"
     }
-    # 存储到 bdc_field_conflict 表
 ```
 
 ---
 
-## 6. 相关文档
+## 5. 相关文档
 
-| 文档 | 路径 |
+| 文档 | 说明 |
 |------|------|
-| 字段映射逻辑 | `docs/04-data-model/field-mapping-logic.md` |
-| 数据模型设计 | `docs/04-data-model/erd.md` |
+| `docs/04-data-model/table-spec.md` | 表结构详细设计 |
+| `docs/04-data-model/erd.md` | ER 图设计 |
 
 ---
 
-**文档版本**: 1.0
+**文档版本**: 2.0
 **创建时间**: 2026-03-18
+**最后更新**: 2026-04-21

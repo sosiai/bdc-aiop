@@ -94,21 +94,37 @@ export function ArchiveListPage() {
   const [archiveFiles, setArchiveFiles] = useState<ArchiveFileResponse[]>([])
   const [loadingFiles, setLoadingFiles] = useState(false)
   const [showDetailDialog, setShowDetailDialog] = useState(false)
+  const [filePage, setFilePage] = useState(1)
+  const [fileTotalPages, setFileTotalPages] = useState(1)
+  const [fileTotal, setFileTotal] = useState(0)
 
-  // 查看档案详情
-  const handleViewDetail = async (archive: ArchiveResponse) => {
-    setDetailArchive(archive)
-    setShowDetailDialog(true)
+  // 预览对话框状态
+  const [previewFile, setPreviewFile] = useState<ArchiveFileResponse | null>(null)
+  const [showPreviewDialog, setShowPreviewDialog] = useState(false)
+
+  // 加载档案文件列表
+  const loadArchiveFiles = async (archiveId: number, page: number = 1) => {
     setLoadingFiles(true)
     try {
-      const files = await archiveApi.getArchiveFiles(archive.id)
-      setArchiveFiles(files)
+      const result = await archiveApi.getArchiveFiles(archiveId, page, 50)
+      setArchiveFiles(result.items)
+      setFilePage(result.page)
+      setFileTotalPages(result.total_pages)
+      setFileTotal(result.total)
     } catch (error) {
       console.error("加载档案文件失败:", error)
       toast.error("加载档案文件失败")
     } finally {
       setLoadingFiles(false)
     }
+  }
+
+  // 查看档案详情
+  const handleViewDetail = async (archive: ArchiveResponse) => {
+    setDetailArchive(archive)
+    setShowDetailDialog(true)
+    setFilePage(1)
+    await loadArchiveFiles(archive.id, 1)
   }
 
   // 预处理档案
@@ -121,8 +137,7 @@ export function ArchiveListPage() {
       if (result.success) {
         toast.success(result.message)
         // 刷新文件列表
-        const files = await archiveApi.getArchiveFiles(detailArchive.id)
-        setArchiveFiles(files)
+        await loadArchiveFiles(detailArchive.id, filePage)
         loadArchives(page)
       } else {
         toast.error(result.message)
@@ -578,7 +593,7 @@ export function ArchiveListPage() {
 
       {/* 档案详情对话框 */}
       <Dialog open={showDetailDialog} onOpenChange={setShowDetailDialog}>
-        <DialogContent className="sm:max-w-[700px] max-h-[80vh] overflow-y-auto">
+        <DialogContent className="max-w-[90vw] max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>档案详情</DialogTitle>
           </DialogHeader>
@@ -651,66 +666,140 @@ export function ArchiveListPage() {
                 <label className="text-sm font-medium text-muted-foreground mb-2 block">
                   文件列表
                 </label>
-                {loadingFiles ? (
-                  <p className="text-sm text-muted-foreground">加载中...</p>
-                ) : archiveFiles.length === 0 ? (
+                {loadingFiles && <p className="text-sm text-muted-foreground">加载中...</p>}
+                {!loadingFiles && archiveFiles.length === 0 && (
                   <p className="text-sm text-muted-foreground">暂无文件</p>
-                ) : (
-                  <div className="border rounded-md">
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead className="text-xs">文件名</TableHead>
-                          <TableHead className="text-xs w-[80px]">页码</TableHead>
-                          <TableHead className="text-xs w-[100px]">预处理状态</TableHead>
-                          <TableHead className="text-xs w-[80px]">操作</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {archiveFiles.map((file) => (
-                          <TableRow key={file.id}>
-                            <TableCell className="text-xs">
-                              {file.file_name}
-                            </TableCell>
-                            <TableCell className="text-xs">
-                              {file.page_number}
-                            </TableCell>
-                            <TableCell className="text-xs">
-                              <Badge
-                                variant="secondary"
-                                className={
-                                  file.is_preprocessed
-                                    ? "bg-green-100 text-green-700"
-                                    : "bg-yellow-100 text-yellow-700"
-                                }
-                              >
-                                {file.is_preprocessed ? "已预处理" : "未预处理"}
-                              </Badge>
-                            </TableCell>
-                            <TableCell className="text-xs">
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="h-6 px-2"
-                                onClick={() => {
-                                  const link = document.createElement("a")
-                                  link.href = `/api/v1/dg/archive/files/${file.id}/download`
-                                  link.download = file.file_name || `file_${file.id}`
-                                  link.click()
-                                }}
-                              >
-                                <Download className="h-3 w-3" />
-                              </Button>
-                            </TableCell>
+                )}
+                {!loadingFiles && archiveFiles.length > 0 && (
+                  <>
+                    <div className="border rounded-md overflow-x-auto">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead className="text-xs w-12">文件名</TableHead>
+                            <TableHead className="text-xs w-16">类型</TableHead>
+                            <TableHead className="text-xs w-12">页码</TableHead>
+                            <TableHead className="text-xs w-24">预处理状态</TableHead>
+                            <TableHead className="text-xs w-20">操作</TableHead>
                           </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </div>
+                        </TableHeader>
+                        <TableBody>
+                          {archiveFiles.map((file) => (
+                            <TableRow key={file.id}>
+                              <TableCell className="text-xs truncate max-w-[150px]" title={file.file_name}>
+                                {file.file_name}
+                              </TableCell>
+                              <TableCell className="text-xs">
+                                {file.file_type?.toUpperCase() || "-"}
+                              </TableCell>
+                              <TableCell className="text-xs">
+                                {file.page_number}
+                              </TableCell>
+                              <TableCell className="text-xs">
+                                <Badge
+                                  variant="secondary"
+                                  className={
+                                    file.is_preprocessed
+                                      ? "bg-green-100 text-green-700"
+                                      : "bg-yellow-100 text-yellow-700"
+                                  }
+                                >
+                                  {file.is_preprocessed ? "已预处理" : "未预处理"}
+                                </Badge>
+                              </TableCell>
+                              <TableCell className="text-xs">
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-6 px-2"
+                                  onClick={() => {
+                                    setPreviewFile(file)
+                                    setShowPreviewDialog(true)
+                                  }}
+                                >
+                                  <Eye className="h-3 w-3" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-6 px-2"
+                                  onClick={() => {
+                                    const link = document.createElement("a")
+                                    link.href = `/api/v1/dg/archive/files/${file.id}/download`
+                                    link.download = file.file_name || `file_${file.id}`
+                                    link.click()
+                                  }}
+                                >
+                                  <Download className="h-3 w-3" />
+                                </Button>
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+                    {fileTotal > 50 && (
+                      <div className="flex items-center justify-between mt-2 text-xs">
+                        <span className="text-muted-foreground">
+                          共 {fileTotal} 个文件
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-6 px-2"
+                            disabled={filePage <= 1}
+                            onClick={() => detailArchive && loadArchiveFiles(detailArchive.id, filePage - 1)}
+                          >
+                            上一页
+                          </Button>
+                          <span className="text-xs">
+                            {filePage} / {fileTotalPages}
+                          </span>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-6 px-2"
+                            disabled={filePage >= fileTotalPages}
+                            onClick={() => detailArchive && loadArchiveFiles(detailArchive.id, filePage + 1)}
+                          >
+                            下一页
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* 文件预览对话框 */}
+      <Dialog open={showPreviewDialog} onOpenChange={setShowPreviewDialog}>
+        <DialogContent className="max-w-[95vw] max-h-[95vh] overflow-hidden p-0">
+          <DialogHeader className="p-4 border-b shrink-0">
+            <DialogTitle className="text-sm">{previewFile?.file_name}</DialogTitle>
+          </DialogHeader>
+          <div className="flex-1 overflow-auto flex items-center justify-center bg-slate-100 dark:bg-slate-800">
+            {previewFile && (
+              previewFile.file_type?.toLowerCase() === "pdf" ? (
+                <iframe
+                  src={`/api/v1/dg/archive/files/${previewFile.id}/preview`}
+                  className="w-full h-full"
+                  style={{ minHeight: "70vh" }}
+                  title={previewFile.file_name}
+                />
+              ) : (
+                <img
+                  src={`/api/v1/dg/archive/files/${previewFile.id}/preview`}
+                  alt={previewFile.file_name}
+                  className="max-w-full max-h-[80vh] object-contain"
+                />
+              )
+            )}
+          </div>
         </DialogContent>
       </Dialog>
     </DataListPage>

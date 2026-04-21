@@ -5,7 +5,15 @@
  * @module systems/data_governance/template/utils/promptGenerator
  */
 
-import type { BusinessField } from "../types"
+import type { BusinessField, OcrReturnField } from "../types"
+
+/**
+ * 带映射的字段信息，用于生成提示词
+ */
+export interface FieldWithMapping {
+  field: BusinessField
+  mappings: OcrReturnField[]
+}
 
 /**
  * 根据业务字段列表生成用户提示词
@@ -33,6 +41,54 @@ export function generateUserPrompt(fields: BusinessField[]): string {
 
   fields.forEach((field) => {
     prompt += `\n- ${field.name}：${field.description || "无特殊说明"}`
+
+    if (field.isEnum && field.enumValues?.length) {
+      prompt += `，可选值为：${field.enumValues.join("、")}`
+    }
+
+    if (field.type === "date") {
+      prompt += "，格式为 YYYY-MM-DD"
+    } else if (field.type === "number") {
+      prompt += "，单位为元（数字）"
+    }
+  })
+
+  prompt += `\n\n注意事项：\n`
+  prompt += `- 找不到对应字段时直接输出空字符串，不要编造数据\n`
+  prompt += `- 严格按照字段说明提取，不要混淆相似字段\n`
+  prompt += `- 输出结果必须符合 JSON Schema 规范\n`
+
+  return prompt
+}
+
+/**
+ * 根据带映射的字段信息生成用户提示词
+ * 使用提取关键字描述而非仅字段名
+ *
+ * @param fields - 带映射的字段信息列表
+ * @returns 自动生成的用户提示词
+ */
+export function generateUserPromptWithMappings(
+  fields: FieldWithMapping[],
+): string {
+  if (!fields.length) {
+    return "任务：请根据档案内容提取所需字段信息\n\n注意：\n- 找不到时直接输出空字符串\n- 严格遵守 JSON Schema 规范输出 JSON"
+  }
+
+  const fieldNames = fields.map((f) => f.field.name).join("、")
+  let prompt = `任务：提取${fieldNames}\n\n提取关键字说明：\n`
+
+  fields.forEach(({ field, mappings }) => {
+    if (mappings.length > 0) {
+      // 使用提取关键字的描述，如果有的话
+      const keywordDescs = mappings
+        .filter((m) => m.description)
+        .map((m) => m.description)
+        .join("；")
+      prompt += `\n- ${field.name}：${keywordDescs || field.description || "无特殊说明"}`
+    } else {
+      prompt += `\n- ${field.name}：${field.description || "无特殊说明"}`
+    }
 
     if (field.isEnum && field.enumValues?.length) {
       prompt += `，可选值为：${field.enumValues.join("、")}`

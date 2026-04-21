@@ -10,6 +10,7 @@ import { useTemplateStore } from "../stores/templateStore"
 import {
   generateSystemPrompt,
   generateUserPrompt,
+  generateUserPromptWithMappings,
 } from "../utils/promptGenerator"
 
 /** 可用 OCR 模型 */
@@ -67,6 +68,7 @@ export function useModelConfig() {
     userPrompt,
     selectedFieldIds,
     businessFields,
+    fieldMappings,
     setOcrModel,
     setSystemPrompt,
     setUserPrompt,
@@ -74,10 +76,13 @@ export function useModelConfig() {
     loadPromptHistory,
   } = store
 
-  /** 当前选中的字段 - 使用 store 中的 businessFields */
-  const selectedFields = businessFields.filter((f) =>
-    selectedFieldIds.includes(f.id),
-  )
+  /** 当前选中的字段 - 带映射信息，用于生成提示词 */
+  const selectedFieldsWithMappings = businessFields
+    .filter((f) => selectedFieldIds.includes(f.id))
+    .map((field) => ({
+      field,
+      mappings: fieldMappings[field.id] ?? [],
+    }))
 
   /** 用户提示词字数 */
   const userPromptLength = userPrompt.length
@@ -115,9 +120,9 @@ export function useModelConfig() {
 
   /** 根据字段配置重新生成用户提示词 */
   const regenerateUserPrompt = useCallback(() => {
-    const newPrompt = generateUserPrompt(selectedFields)
+    const newPrompt = generateUserPromptWithMappings(selectedFieldsWithMappings)
     setUserPrompt(newPrompt)
-  }, [selectedFields, setUserPrompt])
+  }, [selectedFieldsWithMappings, setUserPrompt])
 
   /** 重置为默认系统提示词 */
   const resetSystemPrompt = useCallback(() => {
@@ -135,7 +140,7 @@ export function useModelConfig() {
     userPrompt,
     userPromptLength,
     isOverLimit,
-    selectedFields,
+    selectedFieldsWithMappings,
     modelOptions,
     maxPromptLength: MAX_PROMPT_LENGTH,
     promptHistory,

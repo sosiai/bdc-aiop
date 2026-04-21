@@ -103,7 +103,12 @@ erDiagram
     bdc_template_version ||--o{ bdc_ocr_subtask : "使用版本"
     bdc_ocr_subtask ||--o{ bdc_ocr_result : "产生"
 
-    %% OCR 结果关系
+    %% OCR 结果关系（重构后）
+    bdc_ocr_result ||--o{ bdc_ocr_result_fields : "包含字段"
+    bdc_ocr_result ||--o{ bdc_ocr_result_union : "合并结果"
+    bdc_template_field ||--o{ bdc_template_field_mapping : "映射配置"
+
+    %% OCR 结果关系（保留）
     bdc_archive ||--o{ bdc_ocr_result : "提取"
     bdc_template_version ||--o{ bdc_ocr_result : "使用版本"
     bdc_user ||--o{ bdc_ocr_result : "审核"
@@ -196,13 +201,16 @@ erDiagram
 - `bdc_ocr_template` - OCR 模板表
 - `bdc_template_version` - 模板版本表
 - `bdc_template_field` - 模板字段配置表
+- `bdc_template_field_mapping` - 模板字段映射表（新增）
 - `bdc_ocr_return_field` - OCR 返回字段配置表
 - `bdc_template_validation` - 模板验证记录表
 - `bdc_ocr_task` - OCR 主任务表
 - `bdc_ocr_subtask` - OCR 子任务表
 - `bdc_ocr_task_his` - OCR 历史任务表
 - `bdc_ocr_subtask_his` - OCR 历史子任务表
-- `bdc_ocr_result` - OCR 结果表
+- `bdc_ocr_result` - OCR 结果表（重构）
+- `bdc_ocr_result_fields` - OCR 结果字段表（新增）
+- `bdc_ocr_result_union` - OCR 结果合并表（新增）
 - `bdc_field_conflict` - 字段冲突记录表
 
 ---
@@ -266,13 +274,17 @@ erDiagram
 | `bdc_ocr_subtask` | OCR 子任务表 | file_uuids, retry_count, queue_name | ocr-api |
 | `bdc_ocr_task_his` | OCR 历史任务表 | archived_at | ocr-api |
 | `bdc_ocr_subtask_his` | OCR 历史子任务表 | archived_at | ocr-api |
-| `bdc_ocr_result` | OCR 结果表 | field_value, field_bbox, audit_status | ocr-api |
+| `bdc_ocr_result` | OCR 结果表（原始JSON） | ocr_result_json, parse_status | ocr-api |
+| `bdc_ocr_result_fields` | OCR 结果字段表 | field_key, field_category, parent_key | ocr-api |
+| `bdc_ocr_result_union` | OCR 结果合并表 | business_field_id, field_value | ocr-api |
+| `bdc_template_field_mapping` | 字段映射配置表 | source_field_key, priority | ocr-api |
 | `bdc_field_conflict` | 字段冲突记录表 | conflict_values, selected_value | ocr-api |
 
 **关键设计**:
 - 主任务 + 子任务结构（子任务对应单个档案文件）
 - 历史表用于归档超过 1 个月的数据
 - 字段冲突记录支持仲裁审计
+- 三层结果结构：原始JSON → 解析字段 → 合并结果
 
 ---
 
@@ -309,16 +321,25 @@ erDiagram
    → 发送 MQ 消息到 ocr-worker
    → bdc_ocr_subtask.status = PROCESSING
 
-3. 保存结果
-   → bdc_ocr_result (字段级结果)
-   → bdc_ocr_subtask.status = COMPLETED
+3. 保存原始结果
+   → bdc_ocr_result (保存 OCR 原始 JSON)
+   → bdc_ocr_result.parse_status = 'pending'
 
-4. 审核结果
+4. 字段解析
+   → bdc_ocr_result_fields (解析为结构化字段)
+   → bdc_ocr_result.parse_status = 'completed'
+
+5. 优先级合并
+   → bdc_ocr_result_union (合并为业务字段)
+   → bdc_template_field_mapping (按优先级选择)
+
+6. 审核
+   → 自动审核 (置信度判断)
+   → 人工审核 (字段修正)
    → bdc_ocr_result.audit_status
-   → bdc_ocr_result.satisfaction_rating
 
-5. 数据同步
-   → 同步到 Oracle 业务库
+7. 数据同步
+   → bdc_ocr_result_union 同步到 Oracle 业务库
 ```
 
 ---

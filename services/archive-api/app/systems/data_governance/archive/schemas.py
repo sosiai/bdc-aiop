@@ -194,6 +194,15 @@ class PaginatedArchiveResponse(BaseModel):
     items: list[ArchiveResponse]
 
 
+class PaginatedArchiveFileResponse(BaseModel):
+    """档案文件分页响应"""
+    total: int
+    page: int
+    page_size: int
+    total_pages: int
+    items: list["ArchiveFileResponse"]
+
+
 # ============================================================================
 # MQ 发布响应
 # ============================================================================

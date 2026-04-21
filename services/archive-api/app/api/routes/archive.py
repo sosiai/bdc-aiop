@@ -38,6 +38,7 @@ from app.systems.data_governance.archive.schemas import (
     DataSourceImportRequest,
     PaginatedArchiveBatchResponse,
     PaginatedArchiveResponse,
+    PaginatedArchiveFileResponse,
 )
 
 router = APIRouter(prefix="/dg/archive", tags=["Archive"])
@@ -647,14 +648,26 @@ async def batch_preprocess_archives(
 # 档案文件 (Archive File) 路由
 # ============================================================================
 
-@router.get("/{archive_id}/files", response_model=list[ArchiveFileResponse])
+@router.get("/{archive_id}/files", response_model=PaginatedArchiveFileResponse)
 async def list_archive_files(
     session: SessionDep,
     archive_id: int,
-) -> list[ArchiveFileResponse]:
-    """获取档案的所有文件"""
-    files = archive_crud.get_archive_files(session=session, archive_id=archive_id)
-    return [ArchiveFileResponse.model_validate(f) for f in files]
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=200),
+) -> PaginatedArchiveFileResponse:
+    """获取档案的所有文件（分页）"""
+    skip = (page - 1) * page_size
+    files, total = archive_crud.get_archive_files(
+        session=session, archive_id=archive_id, skip=skip, limit=page_size
+    )
+    total_pages = (total + page_size - 1) // page_size if total > 0 else 0
+    return PaginatedArchiveFileResponse(
+        total=total,
+        page=page,
+        page_size=page_size,
+        total_pages=total_pages,
+        items=[ArchiveFileResponse.model_validate(f) for f in files],
+    )
 
 
 @router.get("/files/{file_id}", response_model=ArchiveFileResponse)

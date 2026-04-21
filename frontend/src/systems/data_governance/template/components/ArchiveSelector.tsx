@@ -429,7 +429,7 @@ export function ArchiveSelector({
           {/* 拖拽上传区域 */}
           <button
             type="button"
-            className={`border-2 border-dashed rounded-xl py-8 text-center transition-all ${
+            className={`border-2 border-dashed rounded-xl py-8 text-center transition-all w-full max-w-2xl mx-auto ${
               uploadArchiveType
                 ? uploadDragOver
                   ? "border-blue-400 bg-blue-50/30 dark:bg-blue-900/20 cursor-pointer"

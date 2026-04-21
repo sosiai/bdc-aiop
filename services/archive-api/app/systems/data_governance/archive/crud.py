@@ -237,13 +237,18 @@ def get_archive_file_by_uuid(*, session: Session, file_uuid: str) -> ArchiveFile
 
 
 def get_archive_files(
-    *, session: Session, archive_id: int
-) -> list[ArchiveFile]:
-    """获取档案的所有文件"""
+    *, session: Session, archive_id: int, skip: int = 0, limit: int = 50
+) -> tuple[list[ArchiveFile], int]:
+    """获取档案的所有文件（分页）"""
     statement = select(ArchiveFile).where(
         ArchiveFile.archive_id == archive_id
     ).order_by(ArchiveFile.page_number)
-    return list(session.exec(statement).all())
+    # 获取总数
+    total = len(session.exec(statement).all())
+    # 分页
+    statement = statement.offset(skip).limit(limit)
+    files = list(session.exec(statement).all())
+    return files, total
 
 
 def update_archive_file(

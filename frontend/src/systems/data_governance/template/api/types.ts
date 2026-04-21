@@ -79,6 +79,14 @@ export interface PaginatedArchiveResponse {
   items: ArchiveResponse[]
 }
 
+export interface PaginatedArchiveFileResponse {
+  total: number
+  page: number
+  page_size: number
+  total_pages: number
+  items: ArchiveFileResponse[]
+}
+
 /** 包装的分页响应格式 */
 export interface WrappedPaginatedResponse {
   success: boolean

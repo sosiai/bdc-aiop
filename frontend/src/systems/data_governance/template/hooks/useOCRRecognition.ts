@@ -280,6 +280,8 @@ export function useOCRRecognition() {
       selectedArchiveId: currentArchiveId,
       uploadedFiles: currentFiles,
       selectedFieldIds,
+      ocrModel,
+      fieldMappings,
       systemPrompt,
       userPrompt,
       templateName,
@@ -333,7 +335,18 @@ export function useOCRRecognition() {
       return
     }
 
-    // ===== 4. 系统提示词校验 =====
+    // ===== 4. OCR 模型校验 =====
+    if (!ocrModel || ocrModel.trim() === "") {
+      setValidationError({
+        section: "model",
+        message: "请选择一个 OCR 模型",
+        targetSelector: "#section-model",
+      })
+      toast.error("请选择一个 OCR 模型")
+      return
+    }
+
+    // ===== 5. 系统提示词校验 =====
     if (!systemPrompt || systemPrompt.trim() === "") {
       setValidationError({
         section: "model",

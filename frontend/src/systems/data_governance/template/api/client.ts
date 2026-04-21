@@ -44,6 +44,7 @@ import type {
   ArchiveFileUploadResponse,
   ArchiveResponse,
   PaginatedArchiveBatchResponse,
+  PaginatedArchiveFileResponse,
   WrappedPaginatedResponse,
 } from "./types"
 
@@ -166,15 +167,28 @@ export const archiveApi = {
   },
 
   /** 获取档案文件列表 */
-  async getArchiveFiles(archiveId: number): Promise<ArchiveFileResponse[]> {
+  async getArchiveFiles(
+    archiveId: number,
+    page: number = 1,
+    pageSize: number = 50
+  ): Promise<PaginatedArchiveFileResponse> {
     const response = await archiveApiClient.get<{
       success: boolean
-      data?: ArchiveFileResponse[]
-    }>(`${ARCHIVE_API_BASE}/${archiveId}/files`)
-    // 兼容包装格式
-    return (
-      response.data?.data ?? (response.data as unknown as ArchiveFileResponse[])
-    )
+      data?: PaginatedArchiveFileResponse
+    }>(`${ARCHIVE_API_BASE}/${archiveId}/files?page=${page}&page_size=${pageSize}`)
+    // 兼容包装格式 {success, data: {...}} 和直接返回数组的情况
+    const raw = response.data?.data ?? response.data
+    // 如果是数组，说明是直接返回的文件列表，转为 PaginatedArchiveFileResponse 格式
+    if (Array.isArray(raw)) {
+      return {
+        total: raw.length,
+        page,
+        page_size: pageSize,
+        total_pages: 1,
+        items: raw,
+      }
+    }
+    return raw as PaginatedArchiveFileResponse
   },
 
   // ===== 文件上传 =====
@@ -243,13 +257,13 @@ export const archiveApi = {
     const archiveFiles = await this.getArchiveFiles(archive.id)
 
     // 4. 生成预览URL
-    const previewUrls = archiveFiles.map(
+    const previewUrls = archiveFiles.items.map(
       (f) => `/api/v1/dg/archive/files/${f.id}/preview`,
     )
 
     return {
       archiveId: archive.id,
-      files: archiveFiles.map((f) => ({
+      files: archiveFiles.items.map((f) => ({
         id: f.id,
         file_path: f.file_path ?? "",
         page_number: f.page_number,

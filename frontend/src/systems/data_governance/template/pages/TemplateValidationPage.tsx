@@ -104,7 +104,6 @@ export function TemplateValidationPage() {
     handleMoveMapping,
     handleReorderMapping,
     handleUpdateMapping,
-    handleRegenerateJsonKey,
     handleToggleExpand,
     selectedFields,
   } = useFieldMapping()
@@ -285,8 +284,8 @@ export function TemplateValidationPage() {
     async (archiveId: string) => {
       try {
         const files = await archiveApi.getArchiveFiles(Number(archiveId))
-        setArchiveFiles(files)
-        const previewUrls = files.map((file) =>
+        setArchiveFiles(files.items)
+        const previewUrls = files.items.map((file: typeof files.items[number]) =>
           file.file_path ? `/api/v1/dg/archive/files/${file.id}/preview` : "",
         )
         setUploadedPreviewUrls(previewUrls.filter(Boolean))
@@ -421,7 +420,6 @@ export function TemplateValidationPage() {
                     onMoveMapping={handleMoveMapping}
                     onReorderMapping={handleReorderMapping}
                     onUpdateMapping={handleUpdateMapping}
-                    onRegenerateJsonKey={handleRegenerateJsonKey}
                     onToggleExpand={handleToggleExpand}
                   />
                 </div>

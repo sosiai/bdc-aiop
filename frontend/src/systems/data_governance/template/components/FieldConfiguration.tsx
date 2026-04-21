@@ -15,7 +15,6 @@ import {
   Plus,
   Sparkles,
   Trash2,
-  RotateCw,
 } from "lucide-react"
 import { useMemo, useState } from "react"
 
@@ -67,11 +66,6 @@ export interface FieldConfigurationProps {
     mappingId: string,
     patch: Partial<OcrReturnField>,
   ) => void
-  /** 重新生成 JSON Key 回调 */
-  onRegenerateJsonKey?: (
-    fieldId: string,
-    mappingId: string,
-  ) => void
   /** 展开/折叠字段回调 */
   onToggleExpand: (fieldId: string) => void
 }
@@ -90,7 +84,6 @@ export function FieldConfiguration({
   onMoveMapping,
   onReorderMapping,
   onUpdateMapping,
-  onRegenerateJsonKey,
   onToggleExpand,
 }: FieldConfigurationProps) {
   const [searchKeyword, setSearchKeyword] = useState("")
@@ -433,33 +426,18 @@ export function FieldConfiguration({
                             </div>
                             <div>
                               <Label className="text-[10px] text-slate-500">
-                                JSON Key
+                                描述
                               </Label>
-                              <div className="flex items-center gap-1">
-                                <Input
-                                  value={mapping.jsonKey}
-                                  onChange={(e) =>
-                                    onUpdateMapping(fieldId, mapping.id, {
-                                      jsonKey: e.target.value,
-                                    })
-                                  }
-                                  className="text-xs h-6 flex-1"
-                                />
-                                {onRegenerateJsonKey && (
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="sm"
-                                    className="h-6 w-6 p-0"
-                                    onClick={() =>
-                                      onRegenerateJsonKey(fieldId, mapping.id)
-                                    }
-                                    title="重新生成 JSON Key"
-                                  >
-                                    <RotateCw className="h-3 w-3" />
-                                  </Button>
-                                )}
-                              </div>
+                              <Input
+                                value={mapping.description ?? ""}
+                                onChange={(e) =>
+                                  onUpdateMapping(fieldId, mapping.id, {
+                                    description: e.target.value,
+                                  })
+                                }
+                                className="text-xs h-6"
+                                placeholder="可选"
+                              />
                             </div>
                           </div>
                           <div className="flex flex-col gap-0.5 self-end pt-4">

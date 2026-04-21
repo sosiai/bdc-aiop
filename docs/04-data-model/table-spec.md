@@ -811,53 +811,187 @@ COMMENT ON TABLE bdc_ocr_subtask_his IS 'OCR 历史子任务表（归档数据�
 
 ### 5.1 OCR 结果表 (bdc_ocr_result)
 
+存储 OCR 识别的原始 JSON 结果，包含档案信息。
+
 ```sql
 CREATE TABLE bdc_ocr_result (
-    id                  BIGINT PRIMARY KEY,
-    subtask_id          BIGINT NOT NULL REFERENCES bdc_ocr_subtask(id) ON DELETE CASCADE,
-    business_id         VARCHAR(100) NOT NULL,
-    business_type       VARCHAR(50) NOT NULL,
-    division_id         BIGINT NOT NULL REFERENCES bdc_division(id),
-    archive_id          BIGINT REFERENCES bdc_archive(id),
-    archive_type        VARCHAR(50) NOT NULL,
-    archive_file_uuids  TEXT,
-    archive_code        VARCHAR(100),
-    template_version_id BIGINT REFERENCES bdc_template_version(id),
-    ocr_result_json     JSON NOT NULL,
-    field_name          VARCHAR(100) NOT NULL,
-    field_value         TEXT,
-    field_source        VARCHAR(100),
-    field_priority      INTEGER,
-    field_bbox          JSON,
-    field_page          INTEGER,
-    audit_user_id       BIGINT REFERENCES bdc_user(id),
-    audit_status        VARCHAR(20),
-    audit_passed        BOOLEAN,
-    audit_reject_reason TEXT,
-    audit_at            TIMESTAMP WITH TIME ZONE,
-    is_synced           BOOLEAN DEFAULT FALSE,
-    synced_at           TIMESTAMP WITH TIME ZONE,
-    sync_fail_reason    TEXT,
-    version             INTEGER DEFAULT 1,
-    created_at          TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    updated_at          TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+    id                    BIGSERIAL PRIMARY KEY,
+    subtask_id            BIGINT NOT NULL REFERENCES bdc_ocr_subtask(id),
+
+    -- 档案信息
+    business_id           VARCHAR(100) NOT NULL,
+    business_type         VARCHAR(50),
+    division_id           BIGINT NOT NULL,
+    archive_id            BIGINT,
+    archive_type          VARCHAR(50),
+    archive_code          VARCHAR(100),
+    archive_file_uuids    JSONB,
+    ocr_template_id       BIGINT,
+
+    -- OCR 原始结果
+    ocr_result_json       JSONB NOT NULL,
+
+    -- 解析状态
+    parse_status          VARCHAR(20) DEFAULT 'pending',
+    parse_error           TEXT,
+
+    -- 整体审核状态
+    audit_status          VARCHAR(20) DEFAULT 'pending',
+    audit_type            VARCHAR(20) DEFAULT 'auto',
+    audit_rule            VARCHAR(100),
+    audited_by            INTEGER,
+    audited_at            TIMESTAMP WITH TIME ZONE,
+    audit_comment         TEXT,
+
+    -- 同步状态
+    is_synced             BOOLEAN DEFAULT FALSE,
+    synced_at             TIMESTAMP WITH TIME ZONE,
+    sync_fail_reason      TEXT,
+
+    created_at            TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
-CREATE INDEX idx_bdc_ocr_result_business ON bdc_ocr_result(business_id);
-CREATE INDEX idx_bdc_ocr_result_division ON bdc_ocr_result(division_id);
-CREATE INDEX idx_bdc_ocr_result_archive ON bdc_ocr_result(archive_id);
-CREATE INDEX idx_bdc_ocr_result_field ON bdc_ocr_result(field_name);
-CREATE INDEX idx_bdc_ocr_result_audit ON bdc_ocr_result(audit_status);
-CREATE INDEX idx_bdc_ocr_result_sync ON bdc_ocr_result(is_synced);
-
-COMMENT ON TABLE bdc_ocr_result IS 'OCR 识别结果表';
-COMMENT ON COLUMN bdc_ocr_result.field_bbox IS '字段位置坐标 {x, y, width, height, page}（相对坐标 0-1）';
-COMMENT ON COLUMN bdc_ocr_result.field_source IS '字段来源（OCR 返回字段名）';
-COMMENT ON COLUMN bdc_ocr_result.audit_status IS '审核状态';
-COMMENT ON COLUMN bdc_ocr_result.is_synced IS '是否已同步到业务库';
+CREATE INDEX idx_ocr_result_subtask ON bdc_ocr_result(subtask_id);
+CREATE INDEX idx_ocr_result_business ON bdc_ocr_result(business_id);
+CREATE INDEX idx_ocr_result_archive ON bdc_ocr_result(archive_id);
+CREATE INDEX idx_ocr_result_parse ON bdc_ocr_result(parse_status);
+CREATE INDEX idx_ocr_result_audit ON bdc_ocr_result(audit_status);
 ```
 
-### 5.2 字段冲突记录表 (bdc_field_conflict)
+COMMENT ON TABLE bdc_ocr_result IS 'OCR 识别原始结果表';
+COMMENT ON COLUMN bdc_ocr_result.ocr_result_json IS 'OCR 识别的原始 JSON 结果';
+COMMENT ON COLUMN bdc_ocr_result.parse_status IS '解析状态：pending/processing/completed/failed';
+COMMENT ON COLUMN bdc_ocr_result.audit_status IS '审核状态：pending/auto_approved/approved/rejected';
+COMMENT ON COLUMN bdc_ocr_result.audit_type IS '审核类型：auto/manual';
+
+### 5.2 OCR 结果字段表 (bdc_ocr_result_fields)
+
+存储从 OCR 结果解析出的结构化字段，支持 SCALAR/OBJECT/TABLE 三种类型。
+
+```sql
+CREATE TABLE bdc_ocr_result_fields (
+    id                    BIGSERIAL PRIMARY KEY,
+    ocr_result_id         BIGINT NOT NULL REFERENCES bdc_ocr_result(id) ON DELETE CASCADE,
+
+    -- 字段标识
+    field_key             VARCHAR(100) NOT NULL,
+    field_category        VARCHAR(20) NOT NULL DEFAULT 'SCALAR',
+    -- SCALAR: 标量（登记时间、房屋面积）
+    -- OBJECT: 对象（转出方、转入方）
+    -- TABLE: 表格（交易明细、抵押物清单）
+
+    -- 字段值
+    field_value           TEXT,
+    field_confidence      FLOAT,
+    field_bbox            JSONB,
+    field_page            INTEGER,
+
+    -- 层级定位（OBJECT/TABLE 类型）
+    parent_key            VARCHAR(100),
+    line_index            INTEGER DEFAULT 0,
+
+    -- 字段级审核状态
+    audit_status          VARCHAR(20) DEFAULT 'pending',
+    audit_decision         VARCHAR(20),
+    field_corrected_value  TEXT,
+    audited_by            INTEGER,
+    audited_at            TIMESTAMP WITH TIME ZONE,
+    audit_comment         TEXT,
+
+    -- 来源
+    source_field_id       VARCHAR(100),
+
+    created_at            TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE INDEX idx_result_fields_result ON bdc_ocr_result_fields(ocr_result_id);
+CREATE INDEX idx_result_fields_key ON bdc_ocr_result_fields(field_key);
+CREATE INDEX idx_result_fields_parent ON bdc_ocr_result_fields(parent_key, line_index);
+```
+
+COMMENT ON TABLE bdc_ocr_result_fields IS 'OCR 结果字段表（解析后的结构化字段）';
+COMMENT ON COLUMN bdc_ocr_result_fields.field_category IS '字段类别：SCALAR/OBJECT/TABLE';
+COMMENT ON COLUMN bdc_ocr_result_fields.parent_key IS '父级键名（如转出方、交易明细）';
+COMMENT ON COLUMN bdc_ocr_result_fields.line_index IS '行索引（TABLE 类型多行时使用）';
+
+### 5.3 OCR 结果合并表 (bdc_ocr_result_union)
+
+存储经过优先级合并后的最终业务字段结果。
+
+```sql
+CREATE TABLE bdc_ocr_result_union (
+    id                    BIGSERIAL PRIMARY KEY,
+    ocr_result_id         BIGINT NOT NULL REFERENCES bdc_ocr_result(id) ON DELETE CASCADE,
+
+    -- 档案信息（冗余存储，便于查询）
+    business_id           VARCHAR(100) NOT NULL,
+    business_type         VARCHAR(50),
+    division_id           BIGINT NOT NULL,
+    archive_id            BIGINT,
+    archive_type          VARCHAR(50),
+    ocr_template_id       BIGINT,
+
+    -- 业务字段标识
+    business_field_id      VARCHAR(100) NOT NULL,
+    business_field_name   VARCHAR(100) NOT NULL,
+
+    -- 最终值
+    field_value           TEXT,
+    field_confidence      FLOAT,
+    source_field_key      VARCHAR(100),
+    source_values         JSONB,
+
+    -- 审核状态
+    audit_status          VARCHAR(20) DEFAULT 'pending',
+    audited_by            INTEGER,
+    audited_at            TIMESTAMP WITH TIME ZONE,
+    field_corrected_value  TEXT,
+    audit_comment         TEXT,
+
+    created_at            TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE INDEX idx_result_union_result ON bdc_ocr_result_union(ocr_result_id);
+CREATE INDEX idx_result_union_business ON bdc_ocr_result_union(business_id);
+CREATE INDEX idx_result_union_field ON bdc_ocr_result_union(business_field_id);
+CREATE INDEX idx_result_union_division ON bdc_ocr_result_union(division_id);
+```
+
+COMMENT ON TABLE bdc_ocr_result_union IS 'OCR 结果合并表（优先级合并后的最终业务字段）';
+COMMENT ON COLUMN bdc_ocr_result_union.source_values IS '所有候选值 [{"field":"审核日期","value":"2024-01-15","confidence":0.92}]';
+
+### 5.4 模板字段映射表 (bdc_template_field_mapping)
+
+配置业务字段到 OCR 提取字段的映射关系和优先级。
+
+```sql
+CREATE TABLE bdc_template_field_mapping (
+    id                    BIGSERIAL PRIMARY KEY,
+    template_field_id     BIGINT NOT NULL REFERENCES bdc_template_field(id),
+
+    -- 映射的 OCR 字段
+    source_field_key      VARCHAR(100) NOT NULL,
+    priority              INTEGER NOT NULL DEFAULT 1,
+
+    -- 映射类型
+    mapping_type          VARCHAR(20) NOT NULL DEFAULT 'direct',
+    -- direct: 直接映射
+    -- transform: 转换映射（如日期格式转换）
+    -- conditional: 条件映射
+
+    transform_rule        JSONB,
+
+    created_at            TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE INDEX idx_field_mapping_template ON bdc_template_field_mapping(template_field_id);
+CREATE INDEX idx_field_mapping_priority ON bdc_template_field_mapping(template_field_id, priority);
+```
+
+COMMENT ON TABLE bdc_template_field_mapping IS '模板字段映射表（业务字段到 OCR 字段的映射和优先级）';
+COMMENT ON COLUMN bdc_template_field_mapping.priority IS '优先级（数字越小优先级越高）';
+
+### 5.5 字段冲突记录表 (bdc_field_conflict)
 
 ```sql
 CREATE TABLE bdc_field_conflict (
@@ -883,7 +1017,6 @@ COMMENT ON TABLE bdc_field_conflict IS '字段冲突记录表';
 COMMENT ON COLUMN bdc_field_conflict.conflict_values IS '冲突值列表 [{source, value, confidence}]';
 COMMENT ON COLUMN bdc_field_conflict.select_reason IS '选择原因：priority/confidence/manual';
 COMMENT ON COLUMN bdc_field_conflict.manual_override IS '是否人工覆盖';
-```
 
 ---
 
