@@ -66,7 +66,7 @@ class ArchiveApiClient:
                     # Handle both list and dict response formats
                     if isinstance(data, list):
                         return data
-                    return data.get("data", [])
+                    return data.get("items", [])
                 else:
                     resp.raise_for_status()
             except httpx.HTTPError as e:

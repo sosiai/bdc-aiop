@@ -34,6 +34,14 @@ class OCRClient(Protocol):
         ...
 
 
+# OCR 字段英文到中文映射
+OCR_FIELD_MAPPING = {
+    "registration_time": "登记时间",
+    "property_cert_no": "不动产权证书号",
+    "house_owner": "房屋所有权人",
+}
+
+
 class OllamaOCRClient:
     """Ollama OCR 客户端 (本地调试模型)"""
 
@@ -120,12 +128,15 @@ class OllamaOCRClient:
 
                 # glm-ocr 返回的是简单键值对格式 {"字段名": "值"}
                 # 需要转换为 fields 格式
+                # 英文 key 映射为中文显示
                 if "fields" not in ocr_result:
                     fields = []
                     for key, value in ocr_result.items():
                         if isinstance(value, str):
+                            # 将英文 key 映射为中文显示
+                            display_key = OCR_FIELD_MAPPING.get(key, key)
                             fields.append({
-                                "field_name": key,
+                                "field_name": display_key,
                                 "field_value": value,
                                 "confidence": None,
                             })

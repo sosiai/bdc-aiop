@@ -12,6 +12,8 @@ from sqlmodel import select as model_select
 from app.models import (
     OcrReturnField,
     OcrResult,
+    OcrResultField,
+    OcrResultUnion,
     OcrSubtask,
     OcrTask,
     OcrTemplate,
@@ -21,6 +23,7 @@ from app.models import (
     TaskStatus,
     TaskType,
     TemplateField,
+    TemplateFieldMapping,
     TemplateValidation,
     TemplateVersion,
     VersionChangeType,
@@ -1785,3 +1788,281 @@ async def get_template_history(
     histories = result.scalars().all()
 
     return list(histories), total
+
+
+# ===== OCR 结果字段 CRUD =====
+
+
+async def create_ocr_result_fields(
+    session: AsyncSession,
+    ocr_result_id: int,
+    fields_data: list[dict[str, Any]],
+) -> list[OcrResultField]:
+    """
+    批量创建 OCR 结果字段
+
+    Args:
+        session: 数据库会话
+        ocr_result_id: OCR 结果 ID
+        fields_data: 字段数据列表
+
+    Returns:
+        创建的字段列表
+    """
+    result_fields = []
+    for field_data in fields_data:
+        field = OcrResultField(
+            ocr_result_id=ocr_result_id,
+            field_key=field_data.get("field_key", ""),
+            field_category=field_data.get("field_category", "SCALAR"),
+            field_value=field_data.get("field_value"),
+            field_confidence=field_data.get("field_confidence"),
+            field_bbox=field_data.get("field_bbox"),
+            field_page=field_data.get("field_page"),
+            parent_key=field_data.get("parent_key"),
+            line_index=field_data.get("line_index", 0),
+            audit_status=field_data.get("audit_status", "pending"),
+            audit_decision=field_data.get("audit_decision"),
+            field_corrected_value=field_data.get("field_corrected_value"),
+            audited_by=field_data.get("audited_by"),
+            audited_at=field_data.get("audited_at"),
+            audit_comment=field_data.get("audit_comment"),
+            source_field_id=field_data.get("source_field_id"),
+        )
+        session.add(field)
+        result_fields.append(field)
+
+    await session.flush()
+    return result_fields
+
+
+async def get_ocr_result_fields(
+    session: AsyncSession,
+    ocr_result_id: int,
+) -> list[OcrResultField]:
+    """获取 OCR 结果的所有字段"""
+    result = await session.execute(
+        model_select(OcrResultField).where(OcrResultField.ocr_result_id == ocr_result_id)
+    )
+    return list(result.scalars().all())
+
+
+async def update_ocr_result_field_audit(
+    session: AsyncSession,
+    field_id: int,
+    audit_status: str,
+    audit_decision: str | None = None,
+    field_corrected_value: str | None = None,
+    audited_by: int | None = None,
+    audit_comment: str | None = None,
+) -> OcrResultField | None:
+    """更新字段的审核状态"""
+    result = await session.execute(
+        model_select(OcrResultField).where(OcrResultField.id == field_id)
+    )
+    field = result.scalar_one_or_none()
+    if not field:
+        return None
+
+    field.audit_status = audit_status
+    if audit_decision is not None:
+        field.audit_decision = audit_decision
+    if field_corrected_value is not None:
+        field.field_corrected_value = field_corrected_value
+    if audited_by is not None:
+        field.audited_by = audited_by
+    if audit_comment is not None:
+        field.audit_comment = audit_comment
+    field.audited_at = get_datetime_utc()
+
+    await session.flush()
+    await session.refresh(field)
+    return field
+
+
+# ===== OCR 结果合并 CRUD =====
+
+
+async def create_ocr_result_unions(
+    session: AsyncSession,
+    ocr_result_id: int,
+    union_data: list[dict[str, Any]],
+) -> list[OcrResultUnion]:
+    """
+    批量创建 OCR 结果合并
+
+    Args:
+        session: 数据库会话
+        ocr_result_id: OCR 结果 ID
+        union_data: 合并数据列表
+
+    Returns:
+        创建的合并结果列表
+    """
+    unions = []
+    for data in union_data:
+        union = OcrResultUnion(
+            ocr_result_id=ocr_result_id,
+            business_id=data.get("business_id", ""),
+            business_type=data.get("business_type"),
+            division_id=data.get("division_id", 0),
+            archive_id=data.get("archive_id"),
+            archive_type=data.get("archive_type"),
+            ocr_template_id=data.get("ocr_template_id"),
+            business_field_id=data.get("business_field_id", ""),
+            business_field_name=data.get("business_field_name", ""),
+            field_value=data.get("field_value"),
+            field_confidence=data.get("field_confidence"),
+            source_field_key=data.get("source_field_key"),
+            source_values=data.get("source_values"),
+            audit_status=data.get("audit_status", "pending"),
+            audited_by=data.get("audited_by"),
+            audited_at=data.get("audited_at"),
+            field_corrected_value=data.get("field_corrected_value"),
+            audit_comment=data.get("audit_comment"),
+        )
+        session.add(union)
+        unions.append(union)
+
+    await session.flush()
+    return unions
+
+
+async def get_ocr_result_unions(
+    session: AsyncSession,
+    ocr_result_id: int,
+) -> list[OcrResultUnion]:
+    """获取 OCR 结果的所有合并字段"""
+    result = await session.execute(
+        model_select(OcrResultUnion).where(OcrResultUnion.ocr_result_id == ocr_result_id)
+    )
+    return list(result.scalars().all())
+
+
+async def update_ocr_result_union_audit(
+    session: AsyncSession,
+    union_id: int,
+    audit_status: str,
+    field_corrected_value: str | None = None,
+    audited_by: int | None = None,
+    audit_comment: str | None = None,
+) -> OcrResultUnion | None:
+    """更新合并字段的审核状态"""
+    result = await session.execute(
+        model_select(OcrResultUnion).where(OcrResultUnion.id == union_id)
+    )
+    union = result.scalar_one_or_none()
+    if not union:
+        return None
+
+    union.audit_status = audit_status
+    if field_corrected_value is not None:
+        union.field_corrected_value = field_corrected_value
+    if audited_by is not None:
+        union.audited_by = audited_by
+    if audit_comment is not None:
+        union.audit_comment = audit_comment
+    union.audited_at = get_datetime_utc()
+
+    await session.flush()
+    await session.refresh(union)
+    return union
+
+
+# ===== 字段映射引擎集成 =====
+
+
+async def parse_and_merge_ocr_result(
+    session: AsyncSession,
+    ocr_result_id: int,
+    ocr_json: dict[str, Any],
+    template_id: int | None = None,
+) -> tuple[list[OcrResultField], list[OcrResultUnion]]:
+    """
+    解析 OCR JSON 并按优先级合并为业务字段
+
+    Args:
+        session: 数据库会话
+        ocr_result_id: OCR 结果 ID
+        ocr_json: OCR 返回的原始 JSON
+        template_id: 模板 ID（用于获取字段映射配置）
+
+    Returns:
+        (fields, unions): 解析后的字段列表和合并后的业务字段列表
+    """
+    from app.services.field_mapping import parse_ocr_result_to_fields, merge_to_business_fields
+
+    # 获取 OCR 结果以获取档案信息
+    result = await session.execute(
+        model_select(OcrResult).where(OcrResult.id == ocr_result_id)
+    )
+    ocr_result = result.scalar_one_or_none()
+    if not ocr_result:
+        return [], []
+
+    # 1. 解析 OCR JSON 为结构化字段
+    parsed_fields = parse_ocr_result_to_fields(ocr_json)
+
+    # 2. 如果有模板 ID，获取字段映射配置
+    template_mappings = []
+    if template_id:
+        template = await get_template(session, template_id)
+        if template:
+            active_version = await get_active_template_version(session, template_id)
+            if active_version:
+                fields = await get_template_version_fields(session, active_version.id)
+                for field in fields:
+                    # 获取字段的映射配置
+                    mapping_result = await session.execute(
+                        model_select(TemplateFieldMapping).where(
+                            TemplateFieldMapping.template_field_id == field.id
+                        )
+                    )
+                    mappings = mapping_result.scalars().all()
+                    source_fields = [
+                        {
+                            "source_field_key": m.source_field_key,
+                            "priority": m.priority,
+                            "parent_key": None,  # TODO: 从映射配置中获取
+                        }
+                        for m in mappings
+                    ]
+                    if source_fields:
+                        template_mappings.append({
+                            "business_field_id": field.business_field_id,
+                            "business_field_name": field.business_field_name,
+                            "source_fields": source_fields,
+                        })
+
+    # 3. 按优先级合并
+    merged_fields = merge_to_business_fields(parsed_fields, template_mappings)
+
+    # 4. 构建档案信息
+    archive_info = {
+        "business_id": ocr_result.business_id,
+        "business_type": ocr_result.business_type,
+        "division_id": ocr_result.division_id,
+        "archive_id": ocr_result.archive_id,
+        "archive_type": ocr_result.archive_type,
+        "ocr_template_id": ocr_result.ocr_template_id,
+    }
+
+    # 5. 保存解析后的字段
+    fields_to_save = []
+    for pf in parsed_fields:
+        fields_to_save.append({
+            **pf,
+            **archive_info,
+        })
+    result_fields = await create_ocr_result_fields(session, ocr_result_id, fields_to_save)
+
+    # 6. 保存合并后的业务字段
+    unions_to_save = []
+    for mf in merged_fields:
+        unions_to_save.append({
+            **archive_info,
+            **mf,
+        })
+    result_unions = await create_ocr_result_unions(session, ocr_result_id, unions_to_save)
+
+    return result_fields, result_unions

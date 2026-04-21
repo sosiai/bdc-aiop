@@ -215,6 +215,33 @@ class TemplateField(TimestampMixin, table=True):
         back_populates="template_field",
         sa_relationship_kwargs={"cascade": "all, delete-orphan"},
     )
+    field_mappings: list["TemplateFieldMapping"] = Relationship(
+        back_populates="template_field",
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"},
+    )
+
+
+class TemplateFieldMapping(SQLModel, table=True):
+    """模板字段映射表 - 配置业务字段到 OCR 提取字段的映射关系和优先级"""
+
+    __tablename__ = "bdc_template_field_mapping"
+
+    id: int = Field(default=None, primary_key=True)
+    template_field_id: int = Field(
+        default=None, foreign_key="bdc_template_field.id", nullable=False
+    )
+
+    # 映射的 OCR 字段
+    source_field_key: str = Field(max_length=100, nullable=False)
+    priority: int = Field(default=1, nullable=False)
+
+    # 映射类型
+    mapping_type: str = Field(default="direct", max_length=20)  # direct/transform/conditional
+    transform_rule: dict | None = Field(default=None, sa_type=JSONType)
+
+    created_at: datetime | None = Field(default_factory=get_datetime_utc)
+
+    template_field: TemplateField | None = Relationship(back_populates="field_mappings")
 
 
 class OcrReturnField(TimestampMixin, table=True):
@@ -301,7 +328,7 @@ class OcrSubtask(TimestampMixin, SoftDeleteMixin, table=True):
 
 
 class OcrResult(TimestampMixin, table=True):
-    """OCR识别结果表"""
+    """OCR识别原始结果表"""
 
     __tablename__ = "bdc_ocr_result"
 
@@ -309,25 +336,126 @@ class OcrResult(TimestampMixin, table=True):
     subtask_id: int = Field(
         default=None, foreign_key="bdc_ocr_subtask.id", nullable=False
     )
+
+    # 档案信息
     business_id: str = Field(max_length=100, nullable=False)
     business_type: str = Field(max_length=50, nullable=False)
     division_id: int = Field(nullable=False)
     archive_id: int | None = Field(default=None)
     archive_type: str = Field(max_length=50, nullable=False)
-    archive_file_uuids: str | None = Field(default=None)
+    archive_file_uuids: dict | None = Field(default=None, sa_type=JSONType)  # JSONB
     archive_code: str | None = Field(max_length=100, default=None)
-    template_version_id: int | None = Field(default=None)
-    ocr_result_json: dict[str, Any] | None = Field(default=None, sa_type=JSONType)
-    field_name: str = Field(max_length=100, nullable=False)
-    field_value: str | None = Field(default=None)
-    field_source: str | None = Field(max_length=100, default=None)
-    field_priority: int | None = Field(default=None)
-    field_bbox: dict[str, float] | None = Field(default=None, sa_type=JSONType)
-    field_page: int | None = Field(default=None)
-    confidence: float | None = Field(default=None)
-    source_field_id: str | None = Field(default=None, max_length=100)
+    ocr_template_id: int | None = Field(default=None)
+
+    # OCR 原始结果
+    ocr_result_json: dict[str, Any] = Field(sa_type=JSONType, nullable=False)
+
+    # 解析状态
+    parse_status: str = Field(default="pending", max_length=20)  # pending/processing/completed/failed
+    parse_error: str | None = Field(default=None)
+
+    # 整体审核状态
+    audit_status: str = Field(default="pending", max_length=20)  # pending/auto_approved/approved/rejected
+    audit_type: str = Field(default="auto", max_length=20)  # auto/manual
+    audit_rule: str | None = Field(max_length=100)
+    audited_by: int | None = Field(default=None)
+    audited_at: datetime | None = Field(default=None)
+    audit_comment: str | None = Field(default=None)
+
+    # 同步状态
+    is_synced: bool = Field(default=False)
+    synced_at: datetime | None = Field(default=None)
+    sync_fail_reason: str | None = Field(default=None)
 
     subtask: OcrSubtask | None = Relationship(back_populates="results")
+    fields: list["OcrResultField"] = Relationship(
+        back_populates="ocr_result",
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"},
+    )
+    unions: list["OcrResultUnion"] = Relationship(
+        back_populates="ocr_result",
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"},
+    )
+
+
+class OcrResultField(SQLModel, table=True):
+    """OCR结果字段表 - 存储解析后的结构化字段，支持 SCALAR/OBJECT/TABLE 三种类型"""
+
+    __tablename__ = "bdc_ocr_result_fields"
+
+    id: int = Field(default=None, primary_key=True)
+    ocr_result_id: int = Field(
+        default=None, foreign_key="bdc_ocr_result.id", nullable=False
+    )
+
+    # 字段标识
+    field_key: str = Field(max_length=100, nullable=False)
+    field_category: str = Field(default="SCALAR", max_length=20)  # SCALAR/OBJECT/TABLE
+
+    # 字段值
+    field_value: str | None = Field(default=None)
+    field_confidence: float | None = Field(default=None)
+    field_bbox: dict | None = Field(default=None, sa_type=JSONType)
+    field_page: int | None = Field(default=None)
+
+    # 层级定位（OBJECT/TABLE 类型）
+    parent_key: str | None = Field(max_length=100)
+    line_index: int = Field(default=0)
+
+    # 字段级审核状态
+    audit_status: str = Field(default="pending", max_length=20)
+    audit_decision: str | None = Field(max_length=20)
+    field_corrected_value: str | None = Field(default=None)
+    audited_by: int | None = Field(default=None)
+    audited_at: datetime | None = Field(default=None)
+    audit_comment: str | None = Field(default=None)
+
+    # 来源
+    source_field_id: str | None = Field(max_length=100)
+
+    created_at: datetime | None = Field(default_factory=get_datetime_utc)
+
+    ocr_result: OcrResult | None = Relationship(back_populates="fields")
+
+
+class OcrResultUnion(SQLModel, table=True):
+    """OCR结果合并表 - 存储优先级合并后的最终业务字段结果"""
+
+    __tablename__ = "bdc_ocr_result_union"
+
+    id: int = Field(default=None, primary_key=True)
+    ocr_result_id: int = Field(
+        default=None, foreign_key="bdc_ocr_result.id", nullable=False
+    )
+
+    # 档案信息（冗余存储，便于查询）
+    business_id: str = Field(max_length=100, nullable=False)
+    business_type: str | None = Field(max_length=50)
+    division_id: int = Field(nullable=False)
+    archive_id: int | None = Field(default=None)
+    archive_type: str | None = Field(max_length=50)
+    ocr_template_id: int | None = Field(default=None)
+
+    # 业务字段标识
+    business_field_id: str = Field(max_length=100, nullable=False)
+    business_field_name: str = Field(max_length=100, nullable=False)
+
+    # 最终值
+    field_value: str | None = Field(default=None)
+    field_confidence: float | None = Field(default=None)
+    source_field_key: str | None = Field(max_length=100)
+    source_values: dict | None = Field(default=None, sa_type=JSONType)  # 所有候选值
+
+    # 审核状态
+    audit_status: str = Field(default="pending", max_length=20)
+    audited_by: int | None = Field(default=None)
+    audited_at: datetime | None = Field(default=None)
+    field_corrected_value: str | None = Field(default=None)
+    audit_comment: str | None = Field(default=None)
+
+    created_at: datetime | None = Field(default_factory=get_datetime_utc)
+
+    ocr_result: OcrResult | None = Relationship(back_populates="unions")
 
 
 class TemplateValidation(TimestampMixin, SoftDeleteMixin, table=True):

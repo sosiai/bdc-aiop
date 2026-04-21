@@ -568,3 +568,257 @@ async def batch_resolve_validation_conflicts(
         success=True,
         message=f"已解决 {len(resolved)} 个冲突",
     )
+
+
+# ===== 字段映射引擎相关路由 =====
+
+
+@router.post("/{validation_id}/parse-and-merge", response_model=MessageResponse)
+async def parse_and_merge_validation_result(
+    session: DBSession,
+    validation_id: int,
+    ocr_json: dict,
+) -> MessageResponse:
+    """
+    解析 OCR JSON 并按优先级合并为业务字段
+
+    - **validation_id**: 验证记录ID
+    - **ocr_json**: OCR 返回的原始 JSON
+    """
+    validation = await crud.get_template_validation(session, validation_id)
+    if not validation:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="验证记录不存在",
+        )
+
+    # 获取关联的 OCR 结果
+    task = await crud.get_ocr_task(session, validation.task_id) if validation.task_id else None
+    if not task:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="验证任务不存在",
+        )
+
+    # 获取子任务
+    subtasks_result = await session.execute(
+        model_select(OcrSubtask).where(
+            OcrSubtask.task_id == task.id,
+            OcrSubtask.is_deleted == False,
+        )
+    )
+    subtasks = list(subtasks_result.scalars().all())
+    if not subtasks:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="子任务不存在",
+        )
+
+    # 获取 OCR 结果
+    from app.models import OcrResult
+    results_result = await session.execute(
+        model_select(OcrResult).where(OcrResult.subtask_id == subtasks[0].id)
+    )
+    ocr_result = results_result.scalar_one_or_none()
+    if not ocr_result:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="OCR 结果不存在",
+        )
+
+    # 解析并合并字段
+    fields, unions = await crud.parse_and_merge_ocr_result(
+        session,
+        ocr_result_id=ocr_result.id,
+        ocr_json=ocr_json,
+        template_id=validation.template_id,
+    )
+
+    return MessageResponse(
+        success=True,
+        message=f"已解析 {len(fields)} 个字段并合并为 {len(unions)} 个业务字段",
+        data={
+            "fields_count": len(fields),
+            "unions_count": len(unions),
+        },
+    )
+
+
+@router.get("/{validation_id}/fields", response_model=PaginatedResponse)
+async def list_validation_fields(
+    session: DBSession,
+    validation_id: int,
+    page: int = 1,
+    page_size: int = 100,
+) -> PaginatedResponse:
+    """
+    获取验证记录的字段列表
+
+    - **validation_id**: 验证记录ID
+    - **page**: 页码 (默认 1)
+    - **page_size**: 每页数量 (默认 100)
+    """
+    validation = await crud.get_template_validation(session, validation_id)
+    if not validation:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="验证记录不存在",
+        )
+
+    # 获取 OCR 结果
+    task = await crud.get_ocr_task(session, validation.task_id) if validation.task_id else None
+    if not task:
+        return PaginatedResponse(
+            success=True, data=[], total=0, page=page, page_size=page_size, total_pages=0
+        )
+
+    subtasks_result = await session.execute(
+        model_select(OcrSubtask).where(
+            OcrSubtask.task_id == task.id,
+            OcrSubtask.is_deleted == False,
+        )
+    )
+    subtasks = list(subtasks_result.scalars().all())
+    if not subtasks:
+        return PaginatedResponse(
+            success=True, data=[], total=0, page=page, page_size=page_size, total_pages=0
+        )
+
+    from app.models import OcrResult
+    results_result = await session.execute(
+        model_select(OcrResult).where(OcrResult.subtask_id == subtasks[0].id)
+    )
+    ocr_result = results_result.scalar_one_or_none()
+    if not ocr_result:
+        return PaginatedResponse(
+            success=True, data=[], total=0, page=page, page_size=page_size, total_pages=0
+        )
+
+    # 获取字段
+    fields = await crud.get_ocr_result_fields(session, ocr_result.id)
+    total = len(fields)
+    skip = (page - 1) * page_size
+    paginated_fields = fields[skip : skip + page_size]
+
+    from app.schemas import OcrResultFieldResponse
+    return PaginatedResponse(
+        success=True,
+        data=[
+            OcrResultFieldResponse(
+                id=f.id,
+                ocr_result_id=f.ocr_result_id,
+                field_key=f.field_key,
+                field_category=f.field_category,
+                field_value=f.field_value,
+                field_confidence=f.field_confidence,
+                field_bbox=f.field_bbox,
+                field_page=f.field_page,
+                parent_key=f.parent_key,
+                line_index=f.line_index,
+                audit_status=f.audit_status,
+                audit_decision=f.audit_decision,
+                field_corrected_value=f.field_corrected_value,
+                audited_by=f.audited_by,
+                audited_at=f.audited_at,
+                audit_comment=f.audit_comment,
+                source_field_id=f.source_field_id,
+                created_at=f.created_at,
+            ).model_dump()
+            for f in paginated_fields
+        ],
+        total=total,
+        page=page,
+        page_size=page_size,
+        total_pages=(total + page_size - 1) // page_size if total > 0 else 0,
+    )
+
+
+@router.get("/{validation_id}/unions", response_model=PaginatedResponse)
+async def list_validation_unions(
+    session: DBSession,
+    validation_id: int,
+    page: int = 1,
+    page_size: int = 100,
+) -> PaginatedResponse:
+    """
+    获取验证记录的合并字段列表
+
+    - **validation_id**: 验证记录ID
+    - **page**: 页码 (默认 1)
+    - **page_size**: 每页数量 (默认 100)
+    """
+    validation = await crud.get_template_validation(session, validation_id)
+    if not validation:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="验证记录不存在",
+        )
+
+    # 获取 OCR 结果
+    task = await crud.get_ocr_task(session, validation.task_id) if validation.task_id else None
+    if not task:
+        return PaginatedResponse(
+            success=True, data=[], total=0, page=page, page_size=page_size, total_pages=0
+        )
+
+    subtasks_result = await session.execute(
+        model_select(OcrSubtask).where(
+            OcrSubtask.task_id == task.id,
+            OcrSubtask.is_deleted == False,
+        )
+    )
+    subtasks = list(subtasks_result.scalars().all())
+    if not subtasks:
+        return PaginatedResponse(
+            success=True, data=[], total=0, page=page, page_size=page_size, total_pages=0
+        )
+
+    from app.models import OcrResult
+    results_result = await session.execute(
+        model_select(OcrResult).where(OcrResult.subtask_id == subtasks[0].id)
+    )
+    ocr_result = results_result.scalar_one_or_none()
+    if not ocr_result:
+        return PaginatedResponse(
+            success=True, data=[], total=0, page=page, page_size=page_size, total_pages=0
+        )
+
+    # 获取合并字段
+    unions = await crud.get_ocr_result_unions(session, ocr_result.id)
+    total = len(unions)
+    skip = (page - 1) * page_size
+    paginated_unions = unions[skip : skip + page_size]
+
+    from app.schemas import OcrResultUnionResponse
+    return PaginatedResponse(
+        success=True,
+        data=[
+            OcrResultUnionResponse(
+                id=u.id,
+                ocr_result_id=u.ocr_result_id,
+                business_id=u.business_id,
+                business_type=u.business_type,
+                division_id=u.division_id,
+                archive_id=u.archive_id,
+                archive_type=u.archive_type,
+                ocr_template_id=u.ocr_template_id,
+                business_field_id=u.business_field_id,
+                business_field_name=u.business_field_name,
+                field_value=u.field_value,
+                field_confidence=u.field_confidence,
+                source_field_key=u.source_field_key,
+                source_values=u.source_values,
+                audit_status=u.audit_status,
+                audited_by=u.audited_by,
+                audited_at=u.audited_at,
+                field_corrected_value=u.field_corrected_value,
+                audit_comment=u.audit_comment,
+                created_at=u.created_at,
+            ).model_dump()
+            for u in paginated_unions
+        ],
+        total=total,
+        page=page,
+        page_size=page_size,
+        total_pages=(total + page_size - 1) // page_size if total > 0 else 0,
+    )

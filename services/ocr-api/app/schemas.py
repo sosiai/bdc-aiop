@@ -207,13 +207,100 @@ class OcrSubtaskResponse(BaseModel):
 
 
 class OcrResultResponse(BaseModel):
-    """OCR结果响应"""
+    """OCR原始结果响应"""
 
     id: int
-    field_name: str
+    subtask_id: int
+    business_id: str
+    business_type: str
+    division_id: int
+    archive_id: int | None
+    archive_type: str
+    archive_file_uuids: dict | None
+    archive_code: str | None
+    ocr_template_id: int | None
+    ocr_result_json: dict[str, Any]
+    parse_status: str
+    parse_error: str | None
+    audit_status: str
+    audit_type: str
+    audit_rule: str | None
+    audited_by: int | None
+    audited_at: datetime | None
+    audit_comment: str | None
+    is_synced: bool
+    synced_at: datetime | None
+    sync_fail_reason: str | None
+    created_at: datetime
+
+
+class OcrResultFieldResponse(BaseModel):
+    """OCR结果字段响应"""
+
+    id: int
+    ocr_result_id: int
+    field_key: str
+    field_category: str
     field_value: str | None
-    confidence: float | None
+    field_confidence: float | None
+    field_bbox: dict | None
+    field_page: int | None
+    parent_key: str | None
+    line_index: int
+    audit_status: str
+    audit_decision: str | None
+    field_corrected_value: str | None
+    audited_by: int | None
+    audited_at: datetime | None
+    audit_comment: str | None
     source_field_id: str | None
+    created_at: datetime
+
+
+class OcrResultUnionResponse(BaseModel):
+    """OCR结果合并响应"""
+
+    id: int
+    ocr_result_id: int
+    business_id: str
+    business_type: str | None
+    division_id: int
+    archive_id: int | None
+    archive_type: str | None
+    ocr_template_id: int | None
+    business_field_id: str
+    business_field_name: str
+    field_value: str | None
+    field_confidence: float | None
+    source_field_key: str | None
+    source_values: dict | None
+    audit_status: str
+    audited_by: int | None
+    audited_at: datetime | None
+    field_corrected_value: str | None
+    audit_comment: str | None
+    created_at: datetime
+
+
+class TemplateFieldMappingCreate(BaseModel):
+    """模板字段映射创建"""
+
+    source_field_key: str = Field(max_length=100)
+    priority: int = Field(default=1, ge=1)
+    mapping_type: str = Field(default="direct", max_length=20)
+    transform_rule: dict | None = None
+
+
+class TemplateFieldMappingResponse(BaseModel):
+    """模板字段映射响应"""
+
+    id: int
+    template_field_id: int
+    source_field_key: str
+    priority: int
+    mapping_type: str
+    transform_rule: dict | None
+    created_at: datetime
 
 
 class SubtaskResultRequest(BaseModel):
