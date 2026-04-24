@@ -420,9 +420,10 @@ export function ImagePreview({
         className="flex-1 relative !bg-slate-50 dark:!bg-slate-800 flex items-center justify-center p-4"
       >
         <div
-          className="relative flex items-center justify-center w-full h-full"
+          className="relative w-full h-full overflow-hidden"
           style={{
-            transform: `rotate(${rotation}deg)`,
+            transform: `rotate(${rotation}deg) scale(${zoom})`,
+            transformOrigin: "center center",
             transition: "transform 0.2s",
           }}
         >
@@ -439,8 +440,8 @@ export function ImagePreview({
                   >
                     {isPdf ? (
                       <iframe
-                        src={`${imageUrl}#zoom=50`}
-                        className="w-full h-full border-0 shadow-lg"
+                        src={imageUrl}
+                        className="max-w-full max-h-full border-0 shadow-lg"
                         title={`档案第 ${currentPage} 页`}
                         loading="lazy"
                       />
@@ -448,7 +449,7 @@ export function ImagePreview({
                       <img
                         src={imageUrl}
                         alt={`档案第 ${currentPage} 页`}
-                        className="w-full h-full object-contain shadow-lg cursor-zoom-in"
+                        className="max-w-full max-h-full object-contain shadow-lg cursor-zoom-in"
                         onClick={openLightbox}
                         onLoad={handleImageLoad}
                         style={{ userSelect: 'none' }}
