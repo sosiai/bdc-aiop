@@ -506,7 +506,7 @@ export function TemplateValidationPage() {
             </>
           ) : (
             <>
-              <Card className="shrink-0 overflow-hidden !bg-white dark:!bg-slate-800 !border-slate-200 dark:!border-slate-700">
+              <Card className="flex-1 overflow-hidden !bg-white dark:!bg-slate-800 !border-slate-200 dark:!border-slate-700">
                 <ImagePreview
                   imageUrls={uploadedPreviewUrls}
                   currentPage={previewPage}
