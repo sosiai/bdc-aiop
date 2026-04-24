@@ -29,6 +29,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Toggle } from "@/components/ui/toggle"
+import { cn } from "@/lib/utils"
 import type { AbsoluteBBox, BBox } from "../utils/bbox"
 import { isValidBBox } from "../utils/bbox"
 
@@ -182,9 +183,14 @@ export function ImagePreview({
   /** 下载当前页 */
   const handleDownload = () => {
     if (!imageUrl) return
+    const currentFile = _archiveFiles?.[currentPage - 1]
+    // 优先使用 file_path 的扩展名（预处理后会是 .jpg），否则用 file_name
+    const ext = currentFile?.file_path?.split(".").pop()
+      ?? currentFile?.file_name?.split(".").pop()
+      ?? "png"
     const a = document.createElement("a")
     a.href = imageUrl
-    a.download = `page-${currentPage}.png`
+    a.download = `page-${currentPage}.${ext}`
     a.target = "_blank"
     a.rel = "noopener noreferrer"
     a.click()
@@ -411,32 +417,45 @@ export function ImagePreview({
       {/* 图片显示区域 */}
       <div
         ref={scrollContainerRef}
-        className="flex-1 relative overflow-auto !bg-slate-50 dark:!bg-slate-800 flex items-start justify-center p-4"
-        style={{ minHeight: "200px" }}
+        className="flex-1 relative !bg-slate-50 dark:!bg-slate-800 flex items-center justify-center p-4"
       >
         <div
-          className="relative transition-transform duration-200"
+          className="relative flex items-center justify-center w-full h-full"
           style={{
-            transform: `scale(${zoom}) rotate(${rotation}deg)`,
-            transformOrigin: "center center",
+            transform: `rotate(${rotation}deg)`,
+            transition: "transform 0.2s",
           }}
         >
           {imageUrl ? (
             <>
-              {/* 图片（点击打开 Lightbox） */}
-              <button
-                type="button"
-                className="cursor-zoom-in"
-                onClick={openLightbox}
-              >
-                <img
-                  src={imageUrl}
-                  alt={`档案第 ${currentPage} 页`}
-                  className="max-w-full max-h-full object-contain shadow-lg"
-                  style={{ width: imageWidth, height: imageHeight }}
-                  onLoad={handleImageLoad}
-                />
-              </button>
+              {/* 判断当前页是否是 PDF（检查 file_path 或 file_name 扩展名） */}
+              {(() => {
+                const currentFile = _archiveFiles?.[currentPage - 1]
+                const isPdf = (currentFile?.file_path?.toLowerCase().endsWith(".pdf") || currentFile?.file_name?.toLowerCase().endsWith(".pdf")) ?? false
+                return (
+                  <div
+                    className="cursor-zoom-in w-full h-full flex items-center justify-center"
+                    onClick={openLightbox}
+                  >
+                    {isPdf ? (
+                      <iframe
+                        src={imageUrl}
+                        className="w-full h-full border-0 shadow-lg"
+                        title={`档案第 ${currentPage} 页`}
+                      />
+                    ) : (
+                      <img
+                        src={imageUrl}
+                        alt={`档案第 ${currentPage} 页`}
+                        className="max-w-full max-h-full object-contain shadow-lg cursor-zoom-in"
+                        onClick={openLightbox}
+                        onLoad={handleImageLoad}
+                        style={{ userSelect: 'none' }}
+                      />
+                    )}
+                  </div>
+                )
+              })()}
 
               {/* 标注层 */}
               {showAnnotations &&
@@ -449,11 +468,12 @@ export function ImagePreview({
                         key={annotation.id}
                         type="button"
                         data-annotation-id={annotation.id}
-                        className={`absolute border-2 cursor-pointer hover:bg-red-500/10 transition-colors ${
+                        className={cn(
+                          "absolute border-2 cursor-pointer transition-all duration-200 ease-out",
                           highlightedAnnotationId === annotation.id
-                            ? "border-yellow-400 bg-yellow-400/20 shadow-lg shadow-yellow-400/30"
-                            : "border-red-500"
-                        }`}
+                            ? "border-yellow-400 bg-yellow-400/20 shadow-lg shadow-yellow-400/30 scale-[1.02]"
+                            : "border-red-500 bg-transparent hover:bg-red-500/10 hover:scale-[1.01]"
+                        )}
                         style={{
                           left: absBbox.x,
                           top: absBbox.y,
@@ -466,9 +486,16 @@ export function ImagePreview({
                         title={`${annotation.label} (${(annotation.confidence * 100).toFixed(1)}%)`}
                       >
                         {/* 标注标签 */}
-                        <div className="absolute -top-5 left-0 bg-red-500 text-white text-[10px] px-1 py-0.5 rounded whitespace-nowrap">
-                          {annotation.label}{" "}
-                          {(annotation.confidence * 100).toFixed(0)}%
+                        <div
+                          className={cn(
+                            "absolute -top-5 left-0 rounded whitespace-nowrap font-medium px-1.5 py-0.5 shadow-sm transition-opacity duration-150",
+                            highlightedAnnotationId === annotation.id
+                              ? "bg-yellow-400 text-slate-900"
+                              : "bg-red-500 text-white"
+                          )}
+                          style={{ fontSize: "11px" }}
+                        >
+                          {annotation.label}{(annotation.confidence * 100).toFixed(0)}%
                         </div>
                       </button>
                     )
@@ -518,7 +545,7 @@ export function ImagePreview({
 
       {/* Lightbox 弹窗（T003） */}
       <Dialog open={lightboxOpen} onOpenChange={setLightboxOpen}>
-        <DialogContent className="max-w-[95vw] max-h-[95vh] p-0 overflow-hidden bg-black/90 border-none">
+        <DialogContent className="max-w-[95vw] max-h-[95vh] p-0 overflow-hidden bg-black/90 border-none flex items-center justify-center">
           <DialogTitle className="sr-only">
             图片预览 - 第 {currentPage} / {totalPages} 页
           </DialogTitle>
@@ -606,22 +633,43 @@ export function ImagePreview({
                   {currentPage} / {totalPages}
                 </span>
               </div>
+              {/* 键盘快捷键提示 */}
+              <div className="absolute bottom-2 left-1/2 translate-x-[-50%] mt-8 z-10 flex items-center gap-3 bg-black/40 rounded-full px-3 py-1">
+                <span className="text-xs text-white/40">|</span>
+                <span className="text-xs text-white/60">ESC 关闭</span>
+                <span className="text-xs text-white/60">← → 翻页</span>
+                <span className="text-xs text-white/60">+ / - 缩放</span>
+              </div>
             </>
           )}
 
           {/* Lightbox 图片 */}
-          <div className="w-full h-full flex items-center justify-center overflow-auto">
-            {imageUrl && (
-              <img
-                src={imageUrl}
-                alt={`档案第 ${currentPage} 页`}
-                className="max-w-full max-h-[85vh] object-contain"
-                style={{
-                  transform: `scale(${lightboxZoom}) rotate(${lightboxRotation}deg)`,
-                  transition: "transform 0.2s ease",
-                }}
-              />
-            )}
+          <div className="w-full h-full flex items-center justify-center overflow-hidden">
+            {imageUrl && (() => {
+              const currentFile = _archiveFiles?.[currentPage - 1]
+              const isPdf = (currentFile?.file_path?.toLowerCase().endsWith(".pdf") || currentFile?.file_name?.toLowerCase().endsWith(".pdf")) ?? false
+              const lightboxWidth = lightboxZoom * 100
+              const lightboxHeight = lightboxZoom * 100
+              return isPdf ? (
+                <iframe
+                  src={imageUrl}
+                  className="max-w-full max-h-full border-0"
+                  title={`档案第 ${currentPage} 页`}
+                />
+              ) : (
+                <img
+                  src={imageUrl}
+                  alt={`档案第 ${currentPage} 页`}
+                  className="object-contain shadow-lg"
+                  style={{
+                    width: `${lightboxWidth}%`,
+                    height: `${lightboxHeight}%`,
+                    transform: `rotate(${lightboxRotation}deg)`,
+                    transition: "width 0.2s, height 0.2s, transform 0.2s",
+                  }}
+                />
+              )
+            })()}
           </div>
         </DialogContent>
       </Dialog>
