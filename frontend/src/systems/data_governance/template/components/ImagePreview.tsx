@@ -439,15 +439,16 @@ export function ImagePreview({
                   >
                     {isPdf ? (
                       <iframe
-                        src={imageUrl}
+                        src={`${imageUrl}#zoom=50`}
                         className="w-full h-full border-0 shadow-lg"
                         title={`档案第 ${currentPage} 页`}
+                        loading="lazy"
                       />
                     ) : (
                       <img
                         src={imageUrl}
                         alt={`档案第 ${currentPage} 页`}
-                        className="max-w-full max-h-full object-contain shadow-lg cursor-zoom-in"
+                        className="w-full h-full object-contain shadow-lg cursor-zoom-in"
                         onClick={openLightbox}
                         onLoad={handleImageLoad}
                         style={{ userSelect: 'none' }}
