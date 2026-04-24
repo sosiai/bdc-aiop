@@ -60,10 +60,6 @@ export interface ImagePreviewProps {
     file_path?: string
     page_number: number
   }>
-  /** 图片宽度（像素，默认为 auto） */
-  imageWidth?: number
-  /** 图片高度（像素，默认为 auto） */
-  imageHeight?: number
   /** 上一页回调 */
   onPrevPage: () => void
   /** 下一页回调 */
@@ -100,8 +96,6 @@ export function ImagePreview({
   showAnnotations,
   annotations = [],
   archiveFiles: _archiveFiles = [],
-  imageWidth: propImageWidth,
-  imageHeight: propImageHeight,
   onPrevPage,
   onNextPage,
   onGoToPage,
@@ -129,8 +123,8 @@ export function ImagePreview({
     width: number
     height: number
   }>({
-    width: propImageWidth ?? 800,
-    height: propImageHeight ?? 600,
+    width: 800,
+    height: 600,
   })
 
   /** 打开 Lightbox */
@@ -184,7 +178,6 @@ export function ImagePreview({
   const handleDownload = () => {
     if (!imageUrl) return
     const currentFile = _archiveFiles?.[currentPage - 1]
-    // 优先使用 file_path 的扩展名（预处理后会是 .jpg），否则用 file_name
     const ext = currentFile?.file_path?.split(".").pop()
       ?? currentFile?.file_name?.split(".").pop()
       ?? "png"
@@ -212,7 +205,6 @@ export function ImagePreview({
   useEffect(() => {
     if (!highlightedAnnotationId || !scrollContainerRef.current) return
 
-    // 查找高亮的标注元素
     const annotationEl = scrollContainerRef.current.querySelector(
       `[data-annotation-id="${highlightedAnnotationId}"]`,
     ) as HTMLButtonElement | null
@@ -237,9 +229,6 @@ export function ImagePreview({
     }
   }
 
-  const imageWidth = propImageWidth ?? imageDimensions.width
-  const imageHeight = propImageHeight ?? imageDimensions.height
-
   /** 放大 */
   const handleZoomIn = () => {
     const currentIndex = ZOOM_LEVELS.findIndex((z) => z >= zoom)
@@ -258,10 +247,10 @@ export function ImagePreview({
   const toAbsolute = (bbox: BBox | AbsoluteBBox): AbsoluteBBox =>
     isValidBBox(bbox)
       ? {
-          x: bbox.x * imageWidth,
-          y: bbox.y * imageHeight,
-          width: bbox.width * imageWidth,
-          height: bbox.height * imageHeight,
+          x: bbox.x * imageDimensions.width,
+          y: bbox.y * imageDimensions.height,
+          width: bbox.width * imageDimensions.width,
+          height: bbox.height * imageDimensions.height,
           page: bbox.page,
         }
       : {
@@ -278,9 +267,13 @@ export function ImagePreview({
       ? Array.from({ length: totalPages }, (_, i) => i + 1)
       : [
           ...Array.from({ length: 10 }, (_, i) => i + 1),
-          -1, // "..." placeholder
+          -1,
           ...Array.from({ length: 10 }, (_, i) => totalPages - 9 + i),
         ]
+
+  /** 当前文件是否是 PDF */
+  const currentFile = _archiveFiles?.[currentPage - 1]
+  const isPdf = (currentFile?.file_path?.toLowerCase().endsWith(".pdf") || currentFile?.file_name?.toLowerCase().endsWith(".pdf")) ?? false
 
   return (
     <div className="flex flex-col h-full">
@@ -288,80 +281,40 @@ export function ImagePreview({
       <div className="flex items-center justify-between p-2 border-b border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
         <div className="flex items-center gap-1">
           {/* 缩放控制 */}
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7"
-            onClick={handleZoomOut}
-            disabled={zoom <= ZOOM_LEVELS[0]}
-          >
+          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={handleZoomOut} disabled={zoom <= ZOOM_LEVELS[0]}>
             <ZoomOut className="h-4 w-4" />
           </Button>
-          <span className="text-xs min-w-[50px] text-center">
-            {Math.round(zoom * 100)}%
-          </span>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7"
-            onClick={handleZoomIn}
-            disabled={zoom >= ZOOM_LEVELS[ZOOM_LEVELS.length - 1]}
-          >
+          <span className="text-xs min-w-[50px] text-center">{Math.round(zoom * 100)}%</span>
+          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={handleZoomIn} disabled={zoom >= ZOOM_LEVELS[ZOOM_LEVELS.length - 1]}>
             <ZoomIn className="h-4 w-4" />
           </Button>
 
           <div className="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-1" />
 
           {/* 旋转 */}
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7"
-            onClick={onRotate}
-          >
+          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={onRotate}>
             <RotateCw className="h-4 w-4" />
           </Button>
 
           <div className="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-1" />
 
-          {/* 标注开关 */}
-          <Toggle
-            pressed={showAnnotations}
-            onPressedChange={onToggleAnnotations}
-            className="h-7 text-xs"
-            size="sm"
-          >
-            {showAnnotations ? (
-              <Eye className="h-3.5 w-3.5 mr-1" />
-            ) : (
-              <EyeOff className="h-3.5 w-3.5 mr-1" />
-            )}
-            标注
-          </Toggle>
+          {/* 标注开关 - 仅图片显示 */}
+          {!isPdf && (
+            <Toggle pressed={showAnnotations} onPressedChange={onToggleAnnotations} className="h-7 text-xs" size="sm">
+              {showAnnotations ? <Eye className="h-3.5 w-3.5 mr-1" /> : <EyeOff className="h-3.5 w-3.5 mr-1" />}
+              标注
+            </Toggle>
+          )}
 
           <div className="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-1" />
 
           {/* 弹屏预览按钮 */}
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7"
-            onClick={openLightbox}
-            disabled={!imageUrl}
-            title="弹屏预览"
-          >
+          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={openLightbox} disabled={!imageUrl} title="弹屏预览">
             <Maximize2 className="h-4 w-4" />
           </Button>
 
           {/* 下载按钮 */}
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7"
-            onClick={handleDownload}
-            disabled={!imageUrl}
-            title="下载当前页"
-          >
+          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={handleDownload} disabled={!imageUrl} title="下载当前页">
             <Download className="h-4 w-4" />
           </Button>
         </div>
@@ -369,45 +322,17 @@ export function ImagePreview({
         {/* 分页控制 */}
         {totalPages > 1 && (
           <div className="flex items-center gap-1">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7"
-              onClick={() => onGoToPage(1)}
-              disabled={currentPage <= 1}
-              title="首页"
-            >
+            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onGoToPage(1)} disabled={currentPage <= 1} title="首页">
               <ChevronFirst className="h-4 w-4" />
             </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7"
-              onClick={onPrevPage}
-              disabled={currentPage <= 1}
-            >
+            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={onPrevPage} disabled={currentPage <= 1}>
               <ChevronLeft className="h-4 w-4" />
             </Button>
-            <span className="text-xs min-w-[60px] text-center">
-              {currentPage} / {totalPages}
-            </span>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7"
-              onClick={onNextPage}
-              disabled={currentPage >= totalPages}
-            >
+            <span className="text-xs min-w-[60px] text-center">{currentPage} / {totalPages}</span>
+            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={onNextPage} disabled={currentPage >= totalPages}>
               <ChevronRight className="h-4 w-4" />
             </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7"
-              onClick={() => onGoToPage(totalPages)}
-              disabled={currentPage >= totalPages}
-              title="末页"
-            >
+            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onGoToPage(totalPages)} disabled={currentPage >= totalPages} title="末页">
               <ChevronLast className="h-4 w-4" />
             </Button>
           </div>
@@ -415,50 +340,34 @@ export function ImagePreview({
       </div>
 
       {/* 图片显示区域 */}
-      <div
-        ref={scrollContainerRef}
-        className="flex-1 relative !bg-slate-50 dark:!bg-slate-800 flex items-center justify-center p-4"
-      >
-        <div
-          className="relative w-full h-full overflow-hidden"
-          style={{
-            transform: `rotate(${rotation}deg) scale(${zoom})`,
-            transformOrigin: "center center",
-            transition: "transform 0.2s",
-          }}
-        >
-          {imageUrl ? (
-            <>
-              {/* 判断当前页是否是 PDF（检查 file_path 或 file_name 扩展名） */}
-              {(() => {
-                const currentFile = _archiveFiles?.[currentPage - 1]
-                const isPdf = (currentFile?.file_path?.toLowerCase().endsWith(".pdf") || currentFile?.file_name?.toLowerCase().endsWith(".pdf")) ?? false
-                return (
-                  <div
-                    className="cursor-zoom-in w-full h-full flex items-center justify-center overflow-hidden"
-                    onClick={openLightbox}
-                  >
-                    {isPdf ? (
-                      <iframe
-                        src={imageUrl}
-                        className="w-full h-full border-0 shadow-lg"
-                        title={`档案第 ${currentPage} 页`}
-                        loading="lazy"
-                        style={{ overflow: 'hidden' }}
-                      />
-                    ) : (
-                      <img
-                        src={imageUrl}
-                        alt={`档案第 ${currentPage} 页`}
-                        className="w-full h-full object-contain shadow-lg cursor-zoom-in"
-                        onClick={openLightbox}
-                        onLoad={handleImageLoad}
-                        style={{ userSelect: 'none' }}
-                      />
-                    )}
-                  </div>
-                )
-              })()}
+      <div ref={scrollContainerRef} className="flex-1 relative !bg-slate-50 dark:!bg-slate-800 flex items-center justify-center p-4 overflow-hidden">
+        {imageUrl ? (
+          isPdf ? (
+            /* PDF - 填满容器，无缩放变换 */
+            <iframe
+              src={imageUrl}
+              className="w-full h-full border-0 shadow-lg"
+              title={`档案第 ${currentPage} 页`}
+              loading="lazy"
+            />
+          ) : (
+            /* 图片 - 应用缩放和旋转变换 */
+            <div
+              className="relative cursor-zoom-in"
+              onClick={openLightbox}
+              style={{
+                transform: `rotate(${rotation}deg) scale(${zoom})`,
+                transformOrigin: "center center",
+                transition: "transform 0.2s",
+              }}
+            >
+              <img
+                src={imageUrl}
+                alt={`档案第 ${currentPage} 页`}
+                className="max-w-full max-h-full object-contain shadow-lg"
+                onLoad={handleImageLoad}
+                style={{ userSelect: 'none' }}
+              />
 
               {/* 标注层 */}
               {showAnnotations &&
@@ -483,18 +392,16 @@ export function ImagePreview({
                           width: absBbox.width,
                           height: absBbox.height,
                         }}
-                        onClick={() =>
+                        onClick={(e) => {
+                          e.stopPropagation()
                           onAnnotationClick?.(annotation.id, annotation.label)
-                        }
+                        }}
                         title={`${annotation.label} (${(annotation.confidence * 100).toFixed(1)}%)`}
                       >
-                        {/* 标注标签 */}
                         <div
                           className={cn(
                             "absolute -top-5 left-0 rounded whitespace-nowrap font-medium px-1.5 py-0.5 shadow-sm transition-opacity duration-150",
-                            highlightedAnnotationId === annotation.id
-                              ? "bg-yellow-400 text-slate-900"
-                              : "bg-red-500 text-white"
+                            highlightedAnnotationId === annotation.id ? "bg-yellow-400 text-slate-900" : "bg-red-500 text-white"
                           )}
                           style={{ fontSize: "11px" }}
                         >
@@ -503,25 +410,23 @@ export function ImagePreview({
                       </button>
                     )
                   })}
-            </>
-          ) : (
-            <div className="flex flex-col items-center justify-center text-slate-400 dark:text-slate-500">
-              <Maximize2 className="h-12 w-12 mb-2 opacity-50" />
-              <p className="text-sm">请先选择档案</p>
-              <p className="text-xs mt-1">选择档案后将在此显示预览</p>
             </div>
-          )}
-        </div>
+          )
+        ) : (
+          <div className="flex flex-col items-center justify-center text-slate-400 dark:text-slate-500">
+            <Maximize2 className="h-12 w-12 mb-2 opacity-50" />
+            <p className="text-sm">请先选择档案</p>
+            <p className="text-xs mt-1">选择档案后将在此显示预览</p>
+          </div>
+        )}
       </div>
 
-      {/* 页码缩略图导航（T004） */}
+      {/* 页码缩略图导航 */}
       {totalPages > 1 && (
         <div className="flex items-center gap-1 p-2 border-t border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-x-auto">
           {thumbnailPages.map((pageNum, _idx) =>
             pageNum === -1 ? (
-              <span key="ellipsis" className="text-xs text-slate-400 px-1">
-                ...
-              </span>
+              <span key="ellipsis" className="text-xs text-slate-400 px-1">...</span>
             ) : (
               <button
                 key={pageNum}
@@ -538,122 +443,60 @@ export function ImagePreview({
               </button>
             ),
           )}
-          {totalPages > MAX_THUMBNAIL_PAGES && (
-            <span className="text-xs text-slate-400 ml-1">
-              共 {totalPages} 页
-            </span>
-          )}
+          {totalPages > MAX_THUMBNAIL_PAGES && <span className="text-xs text-slate-400 ml-1">共 {totalPages} 页</span>}
         </div>
       )}
 
-      {/* Lightbox 弹窗（T003） */}
+      {/* Lightbox 弹窗 */}
       <Dialog open={lightboxOpen} onOpenChange={setLightboxOpen}>
         <DialogContent className="max-w-[95vw] max-h-[95vh] p-0 overflow-hidden bg-black/90 border-none flex items-center justify-center">
-          <DialogTitle className="sr-only">
-            图片预览 - 第 {currentPage} / {totalPages} 页
-          </DialogTitle>
-          <DialogDescription className="sr-only">
-            按 ESC 关闭，左右箭头切换页面
-          </DialogDescription>
+          <DialogTitle className="sr-only">图片预览 - 第 {currentPage} / {totalPages} 页</DialogTitle>
+          <DialogDescription className="sr-only">按 ESC 关闭，左右箭头切换页面</DialogDescription>
 
           {/* Lightbox 工具栏 */}
           <div className="absolute top-2 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 bg-black/60 rounded-full px-3 py-1.5">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-6 w-6 text-white hover:bg-white/20"
-              onClick={handleLightboxZoomOut}
-              disabled={lightboxZoom <= ZOOM_LEVELS[0]}
-            >
+            <Button variant="ghost" size="icon" className="h-6 w-6 text-white hover:bg-white/20" onClick={handleLightboxZoomOut} disabled={lightboxZoom <= ZOOM_LEVELS[0]}>
               <ZoomOut className="h-3.5 w-3.5" />
             </Button>
-            <span className="text-xs text-white min-w-[50px] text-center">
-              {Math.round(lightboxZoom * 100)}%
-            </span>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-6 w-6 text-white hover:bg-white/20"
-              onClick={handleLightboxZoomIn}
-              disabled={lightboxZoom >= ZOOM_LEVELS[ZOOM_LEVELS.length - 1]}
-            >
+            <span className="text-xs text-white min-w-[50px] text-center">{Math.round(lightboxZoom * 100)}%</span>
+            <Button variant="ghost" size="icon" className="h-6 w-6 text-white hover:bg-white/20" onClick={handleLightboxZoomIn} disabled={lightboxZoom >= ZOOM_LEVELS[ZOOM_LEVELS.length - 1]}>
               <ZoomIn className="h-3.5 w-3.5" />
             </Button>
             <div className="w-px h-4 bg-white/30" />
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-6 w-6 text-white hover:bg-white/20"
-              onClick={handleLightboxRotate}
-            >
+            <Button variant="ghost" size="icon" className="h-6 w-6 text-white hover:bg-white/20" onClick={handleLightboxRotate}>
               <RotateCw className="h-3.5 w-3.5" />
             </Button>
             <div className="w-px h-4 bg-white/30" />
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-6 w-6 text-white hover:bg-white/20"
-              onClick={handleDownload}
-            >
+            <Button variant="ghost" size="icon" className="h-6 w-6 text-white hover:bg-white/20" onClick={handleDownload}>
               <Download className="h-3.5 w-3.5" />
             </Button>
           </div>
 
           {/* 关闭按钮 */}
-          <Button
-            variant="ghost"
-            size="icon"
-            className="absolute top-2 right-2 z-10 h-8 w-8 text-white hover:bg-white/20 bg-black/40"
-            onClick={closeLightbox}
-          >
+          <Button variant="ghost" size="icon" className="absolute top-2 right-2 z-10 h-8 w-8 text-white hover:bg-white/20 bg-black/40" onClick={closeLightbox}>
             <X className="h-5 w-5" />
           </Button>
 
           {/* 分页导航 */}
           {totalPages > 1 && (
             <>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="absolute left-2 top-1/2 -translate-y-1/2 z-10 h-10 w-10 text-white hover:bg-white/20 bg-black/40 rounded-full"
-                onClick={handleLightboxPrev}
-                disabled={currentPage <= 1}
-              >
+              <Button variant="ghost" size="icon" className="absolute left-2 top-1/2 -translate-y-1/2 z-10 h-10 w-10 text-white hover:bg-white/20 bg-black/40 rounded-full" onClick={handleLightboxPrev} disabled={currentPage <= 1}>
                 <ChevronLeft className="h-6 w-6" />
               </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="absolute right-2 top-1/2 -translate-y-1/2 z-10 h-10 w-10 text-white hover:bg-white/20 bg-black/40 rounded-full"
-                onClick={handleLightboxNext}
-                disabled={currentPage >= totalPages}
-              >
+              <Button variant="ghost" size="icon" className="absolute right-2 top-1/2 -translate-y-1/2 z-10 h-10 w-10 text-white hover:bg-white/20 bg-black/40 rounded-full" onClick={handleLightboxNext} disabled={currentPage >= totalPages}>
                 <ChevronRight className="h-6 w-6" />
               </Button>
-              {/* 页码指示 */}
               <div className="absolute bottom-2 left-1/2 -translate-x-1/2 z-10 bg-black/60 rounded-full px-3 py-1">
-                <span className="text-xs text-white">
-                  {currentPage} / {totalPages}
-                </span>
-              </div>
-              {/* 键盘快捷键提示 */}
-              <div className="absolute bottom-2 left-1/2 translate-x-[-50%] mt-8 z-10 flex items-center gap-3 bg-black/40 rounded-full px-3 py-1">
-                <span className="text-xs text-white/40">|</span>
-                <span className="text-xs text-white/60">ESC 关闭</span>
-                <span className="text-xs text-white/60">← → 翻页</span>
-                <span className="text-xs text-white/60">+ / - 缩放</span>
+                <span className="text-xs text-white">{currentPage} / {totalPages}</span>
               </div>
             </>
           )}
 
-          {/* Lightbox 图片 */}
+          {/* Lightbox 图片/PDF */}
           <div className="w-full h-full flex items-center justify-center overflow-hidden">
             {imageUrl && (() => {
-              const currentFile = _archiveFiles?.[currentPage - 1]
-              const isPdf = (currentFile?.file_path?.toLowerCase().endsWith(".pdf") || currentFile?.file_name?.toLowerCase().endsWith(".pdf")) ?? false
-              const lightboxWidth = lightboxZoom * 100
-              const lightboxHeight = lightboxZoom * 100
-              return isPdf ? (
+              const isPdfInLightbox = (currentFile?.file_path?.toLowerCase().endsWith(".pdf") || currentFile?.file_name?.toLowerCase().endsWith(".pdf")) ?? false
+              return isPdfInLightbox ? (
                 <iframe
                   src={imageUrl}
                   className="max-w-full max-h-full border-0"
@@ -665,10 +508,8 @@ export function ImagePreview({
                   alt={`档案第 ${currentPage} 页`}
                   className="object-contain shadow-lg"
                   style={{
-                    width: `${lightboxWidth}%`,
-                    height: `${lightboxHeight}%`,
-                    transform: `rotate(${lightboxRotation}deg)`,
-                    transition: "width 0.2s, height 0.2s, transform 0.2s",
+                    transform: `rotate(${lightboxRotation}deg) scale(${lightboxZoom})`,
+                    transition: "transform 0.2s",
                   }}
                 />
               )
