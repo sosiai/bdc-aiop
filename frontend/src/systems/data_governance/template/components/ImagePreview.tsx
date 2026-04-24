@@ -276,9 +276,9 @@ export function ImagePreview({
   const isPdf = (currentFile?.file_path?.toLowerCase().endsWith(".pdf") || currentFile?.file_name?.toLowerCase().endsWith(".pdf")) ?? false
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col h-full min-h-0">
       {/* 工具栏 */}
-      <div className="flex items-center justify-between p-2 border-b border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+      <div className="flex items-center justify-between p-2 border-b border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shrink-0">
         <div className="flex items-center gap-1">
           {/* 缩放控制 */}
           <Button variant="ghost" size="icon" className="h-7 w-7" onClick={handleZoomOut} disabled={zoom <= ZOOM_LEVELS[0]}>
@@ -339,8 +339,8 @@ export function ImagePreview({
         )}
       </div>
 
-      {/* 图片显示区域 */}
-      <div ref={scrollContainerRef} className="flex-1 relative !bg-slate-50 dark:!bg-slate-800 flex items-center justify-center p-4 overflow-hidden">
+      {/* 图片显示区域 - flex-1 自动填充剩余高度 */}
+      <div ref={scrollContainerRef} className="flex-1 min-h-0 !bg-slate-50 dark:!bg-slate-800 flex items-center justify-center p-2 overflow-hidden">
         {imageUrl ? (
           isPdf ? (
             /* PDF - 填满容器，无缩放变换 */
