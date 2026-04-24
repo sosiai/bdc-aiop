@@ -243,7 +243,7 @@
 |--------|------|------|--------|------|------|
 | id | BIGINT | N | - | PK | 主键 |
 | model_name | VARCHAR(100) | N | - | - | 模型名称 |
-| provider | VARCHAR(20) | N | - | - | 提供方：internal/ollama/custom |
+| provider | VARCHAR(20) | N | - | - | 提供方：internal/glm-ocr/paddleocr/aliyun/ceyuan/custom |
 | endpoint_url | VARCHAR(500) | Y | - | - | API端点URL |
 | request_headers | JSON | Y | - | - | 请求头配置 |
 | auth_type | VARCHAR(20) | Y | - | - | 认证类型：none/api_key/basic |

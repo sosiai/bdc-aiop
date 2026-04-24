@@ -41,7 +41,7 @@
 
 **职责**:
 - 消费 RabbitMQ OCR 任务
-- 调用 Ollama / Qwen2-VL 推理
+- 调用 GLM-OCR / PaddleOCR / 测绘院大模型 推理
 - 回传结果与健康状态
 
 **边界**:
@@ -59,7 +59,7 @@
   → ocr-api 创建任务
   → RabbitMQ
   → ocr-worker
-  → Ollama（Qwen2-VL）
+  → GLM-OCR / PaddleOCR / 测绘院大模型
   → ocr-api 回写结果
   → 前端查询与展示
 ```

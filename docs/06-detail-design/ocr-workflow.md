@@ -21,7 +21,7 @@ sequenceDiagram
     participant OA as ocr-api
     participant MQ as RabbitMQ
     participant OW as ocr-worker
-    participant Ollama as Ollama
+    participant OCR as GLM-OCR / PaddleOCR / 测绘院大模型
     participant DB as PostgreSQL
     participant MinIO as MinIO
 ```
@@ -107,7 +107,7 @@ sequenceDiagram
     participant OA as ocr-api
     participant MQ as RabbitMQ
     participant OW as ocr-worker
-    participant Ollama as Ollama
+    participant OCR as GLM-OCR / PaddleOCR / 测绘院大模型
     participant DB as PostgreSQL
     participant MinIO as MinIO
 
@@ -146,11 +146,11 @@ sequenceDiagram
     OW->>OW: 构建提示词
     Note over OW: 组合 systemPrompt + userPrompt<br/>+ JSON Schema
 
-    OW->>Ollama: POST /api/generate<br/>模型: qwen2-vl
-    Note over OW,Ollama: 请求体：<br/>- image: base64<br/>- prompt: 提示词<br/>- stream: false
+    OW->>OCR: POST /api/v1/ocr/recognize
+    Note over OW,OCR: 请求体：<br/>- image: base64<br/>- prompt: 提示词<br/>- provider: glm-ocr/paddleocr/ceyuan
 
-    Ollama->>Ollama: 模型推理
-    Ollama-->>OW: 返回 JSON 结果<br/>{response, fields, bboxes}
+    OCR->>OCR: 模型推理
+    OCR-->>OW: 返回 JSON 结果<br/>{response, fields, bboxes}
 
     OW->>OW: 解析结果
     OW->>OW: 应用字段映射<br/>(按优先级取第一个有效值)
@@ -507,7 +507,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     participant OW as ocr-worker
-    participant Ollama as Ollama
+    participant OCR as GLM-OCR / PaddleOCR / 测绘院大模型
     participant MQ as RabbitMQ
     participant DB as PostgreSQL
 

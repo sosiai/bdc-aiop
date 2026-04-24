@@ -316,7 +316,10 @@ class DataSourceType(str, Enum):
 class OCRModelProvider(str, Enum):
     """OCR模型提供方"""
     INTERNAL = "internal"
-    OLLAMA = "ollama"
+    GLM_OCR = "glm-ocr"
+    PADDLEOCR = "paddleocr"
+    ALIYUN = "aliyun"
+    CEYUAN = "ceyuan"
     CUSTOM = "custom"
 
 class ChangeType(str, Enum):

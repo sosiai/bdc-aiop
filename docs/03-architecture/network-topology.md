@@ -22,7 +22,7 @@
           │
 院内服务器（内网）
   ├─ ocr-worker
-  └─ Ollama（Qwen2-VL）
+  └─ GLM-OCR / PaddleOCR / 测绘院大模型
 ```
 
 ### 1.2 单向网络限制

@@ -46,9 +46,10 @@
 
 ```
 1. OCR-Worker 定时从 RabbitMQ 拉取任务
-2. Worker 调用 Ollama (Qwen2-VL) 进行 OCR 识别：
-   - 传入图片 + 提示词
-   - 获取 JSON 格式识别结果
+2. Worker 调用配置的 OCR 模型进行识别：
+   - GLM-OCR: http://localhost:8003/v1/ocr
+   - PaddleOCR-VL1.5: http://localhost:8860/ocr
+   - 测绘院大模型: http://ceyuan-ocr.internal/api/v1/recognize
 3. 按字段映射规则处理识别结果
 4. 将结果回传到 RabbitMQ
 ```
@@ -111,27 +112,36 @@ def preprocess_pdf(pdf_path, params):
 
 ## 4. OCR 识别流程
 
-### 4.1 调用 Ollama
+### 4.1 调用 OCR 模型
 
 ```python
-def call_ollama(image_path, prompt, model="qwen2-vl"):
+def call_ocr_model(image_path, prompt, model_provider, endpoint_url):
     """
-    调用 Ollama 进行 OCR 识别
+    调用 OCR 模型进行识别
 
     Args:
         image_path: 图片路径或 URL
         prompt: 提示词
-        model: 模型名称
+        model_provider: 模型提供者 (glm-ocr/paddleocr/ceyuan)
+        endpoint_url: API 端点
 
     Returns:
         OCR 识别结果 (JSON)
     """
     # 1. 读取图片为 base64
-    # 2. 构建请求
-    # 3. 调用 Ollama API
+    # 2. 根据 provider 构建请求
+    # 3. 调用对应 API
     # 4. 解析响应
     # 5. 返回 JSON 结果
 ```
+
+### 4.2 支持的 OCR 模型
+
+| 模型 | Provider | Endpoint | 用途 |
+|------|----------|----------|------|
+| GLM-OCR-v1.0 | custom | http://localhost:8003/v1/ocr | 通用 OCR |
+| PaddleOCR-VL1.5 | paddleocr | http://localhost:8860/ocr | 表格/票据 |
+| 测绘院大模型 | ceyuan | http://ceyuan-ocr.internal/api/v1/recognize | 高精度识别 |
 
 ### 4.2 提示词构建
 

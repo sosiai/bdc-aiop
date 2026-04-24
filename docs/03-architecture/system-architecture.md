@@ -36,7 +36,7 @@
   ↓
 院内 OCR 层
   ├─ ocr-worker
-  └─ Ollama（Qwen2-VL）
+  └─ GLM-OCR / PaddleOCR / 测绘院大模型
 ```
 
 ### 2.2 核心链路
@@ -44,7 +44,7 @@
 1. 前端通过 API 与政务云服务交互。
 2. `archive-api` 负责档案接入、预处理和对象存储。
 3. `ocr-api` 负责 OCR 任务、模板与主数据管理。
-4. `ocr-worker` 从 RabbitMQ 主动拉取任务，在院内调用 Ollama 推理后回传结果。
+4. `ocr-worker` 从 RabbitMQ 主动拉取任务，在院内调用 GLM-OCR / PaddleOCR / 测绘院大模型推理后回传结果。
 5. `main-api` 承载认证、RBAC 与非 OCR 子系统。
 
 ## 3. 非功能约束

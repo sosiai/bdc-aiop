@@ -300,7 +300,7 @@ CREATE TABLE bdc_ocr_model (
 CREATE INDEX idx_bdc_ocr_model_provider ON bdc_ocr_model(provider);
 
 COMMENT ON TABLE bdc_ocr_model IS 'OCR 模型配置表';
-COMMENT ON COLUMN bdc_ocr_model.provider IS '提供方：internal/ollama/custom';
+COMMENT ON COLUMN bdc_ocr_model.provider IS '提供方：internal/glm-ocr/paddleocr/aliyun/ceyuan/custom';
 ```
 
 ### 1.13 接口配置表 (bdc_interface_config)

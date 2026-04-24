@@ -231,8 +231,11 @@ class OCRModelProvider(str, Enum):
 
     用于 bdc_ocr_model.provider 字段
     """
-    INTERNAL = "internal"    # 内部模型（通用识别）
-    OLLAMA = "ollama"        # Ollama 本地模型（高精度识别）
+    INTERNAL = "internal"    # 院内 OCR 模型（HTTP 接口）
+    GLM_OCR = "glm-ocr"      # 智谱 GLM-OCR（通用识别）
+    PADDLEOCR = "paddleocr"  # PaddleOCR（表格/票据识别）
+    ALIYUN = "aliyun"        # 阿里云 OCR
+    CEYUAN = "ceyuan"        # 测绘院大模型（高精度识别）
     CUSTOM = "custom"        # 自定义模型（配置 URL）
 ```
 
@@ -418,7 +421,10 @@ class SourceType(str, Enum):
 class OCRModelProvider(str, Enum):
     """OCR 模型提供方"""
     INTERNAL = "internal"
-    OLLAMA = "ollama"
+    GLM_OCR = "glm-ocr"
+    PADDLEOCR = "paddleocr"
+    ALIYUN = "aliyun"
+    CEYUAN = "ceyuan"
     CUSTOM = "custom"
 
 
