@@ -343,13 +343,18 @@ export function ImagePreview({
       <div ref={scrollContainerRef} className="flex-1 min-h-0 !bg-slate-50 dark:!bg-slate-800 flex items-center justify-center p-2 overflow-hidden">
         {imageUrl ? (
           isPdf ? (
-            /* PDF - 填满容器，无缩放变换 */
-            <iframe
-              src={imageUrl}
-              className="w-full h-full border-0 shadow-lg"
-              title={`档案第 ${currentPage} 页`}
-              loading="lazy"
-            />
+            /* PDF - 点击可弹屏，自适应容器大小 */
+            <div
+              className="w-full h-full flex items-center justify-center cursor-zoom-in"
+              onClick={openLightbox}
+            >
+              <iframe
+                src={imageUrl}
+                className="max-w-full max-h-full border-0 shadow-lg"
+                title={`档案第 ${currentPage} 页`}
+                loading="lazy"
+              />
+            </div>
           ) : (
             /* 图片 - 应用缩放和旋转变换 */
             <div
