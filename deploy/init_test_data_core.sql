@@ -127,15 +127,15 @@ ON CONFLICT DO NOTHING;
 -- 11. OCR模型配置表 (bdc_ocr_model)
 -- ============================================================================
 INSERT INTO bdc_ocr_model (model_name, provider, endpoint_url, request_headers, auth_type, auth_config, timeout_seconds, is_active, created_at, updated_at) VALUES
-('Qwen2-VL-72B-Instruct', 'ollama', 'http://localhost:11434', '{"Content-Type": "application/json"}', 'none', NULL, 120, true, NOW(), NOW())
+('glm-ocr-v1.0', 'glm-ocr', 'http://localhost:8002/api/v1/ocr', '{"Content-Type": "application/json"}', 'none', NULL, 120, true, NOW(), NOW())
 ON CONFLICT DO NOTHING;
 
 -- ============================================================================
 -- 12. OCR模板表 (bdc_ocr_template)
 -- ============================================================================
 INSERT INTO bdc_ocr_template (id, is_deleted, deleted_at, created_at, updated_at, name, archive_type, description, model_name, system_prompt, user_prompt, output_schema, status, current_version, created_by) VALUES
-('e1111111-aaaa-aaaa-aaaa-111111111111', false, NULL, NOW(), NOW(), '维修合同OCR模板', 'MAINTENANCE_CONTRACT', '用于识别维修合同的关键字段', 'Qwen2-VL-72B-Instruct', '你是一个专业的OCR文档识别助手...', '请识别这张维修合同图片...', '{"type": "object", "properties": {"contract_no": {"type": "string"}},"required": ["contract_no"]}', 'OFFICIAL', 1, '007d2705-794a-4bfb-9794-58339ae04498'),
-('e2222222-aaaa-aaaa-aaaa-222222222222', false, NULL, NOW(), NOW(), '身份证OCR模板', 'ID_CARD', '用于识别二代身份证', 'Qwen2-VL-72B-Instruct', '你是一个专业的身份证OCR识别助手...', '请识别这张身份证图片...', '{"type": "object", "properties": {"name": {"type": "string"}},"required": ["name"]}', 'OFFICIAL', 1, '007d2705-794a-4bfb-9794-58339ae04498')
+('e1111111-aaaa-aaaa-aaaa-111111111111', false, NULL, NOW(), NOW(), '维修合同OCR模板', 'MAINTENANCE_CONTRACT', '用于识别维修合同的关键字段', 'glm-ocr-v1.0', '你是一个专业的OCR文档识别助手...', '请识别这张维修合同图片...', '{"type": "object", "properties": {"contract_no": {"type": "string"}},"required": ["contract_no"]}', 'OFFICIAL', 1, '007d2705-794a-4bfb-9794-58339ae04498'),
+('e2222222-aaaa-aaaa-aaaa-222222222222', false, NULL, NOW(), NOW(), '身份证OCR模板', 'ID_CARD', '用于识别二代身份证', 'glm-ocr-v1.0', '你是一个专业的身份证OCR识别助手...', '请识别这张身份证图片...', '{"type": "object", "properties": {"name": {"type": "string"}},"required": ["name"]}', 'OFFICIAL', 1, '007d2705-794a-4bfb-9794-58339ae04498')
 ON CONFLICT DO NOTHING;
 
 -- ============================================================================
