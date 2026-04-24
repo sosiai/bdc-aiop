@@ -435,21 +435,22 @@ export function ImagePreview({
                 const isPdf = (currentFile?.file_path?.toLowerCase().endsWith(".pdf") || currentFile?.file_name?.toLowerCase().endsWith(".pdf")) ?? false
                 return (
                   <div
-                    className="cursor-zoom-in w-full h-full flex items-center justify-center"
+                    className="cursor-zoom-in w-full h-full flex items-center justify-center overflow-hidden"
                     onClick={openLightbox}
                   >
                     {isPdf ? (
                       <iframe
                         src={imageUrl}
-                        className="max-w-full max-h-full border-0 shadow-lg"
+                        className="w-full h-full border-0 shadow-lg"
                         title={`档案第 ${currentPage} 页`}
                         loading="lazy"
+                        style={{ overflow: 'hidden' }}
                       />
                     ) : (
                       <img
                         src={imageUrl}
                         alt={`档案第 ${currentPage} 页`}
-                        className="max-w-full max-h-full object-contain shadow-lg cursor-zoom-in"
+                        className="w-full h-full object-contain shadow-lg cursor-zoom-in"
                         onClick={openLightbox}
                         onLoad={handleImageLoad}
                         style={{ userSelect: 'none' }}
