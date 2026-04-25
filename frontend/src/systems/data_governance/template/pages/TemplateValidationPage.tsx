@@ -9,6 +9,7 @@ import { useNavigate, useParams } from "@tanstack/react-router"
 import { useCallback, useEffect, useRef } from "react"
 import { Card } from "@/components/ui/card"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { cn } from "@/lib/utils"
 import { usePageTitle } from "@/routes/_layout"
 import {
   useArchiveSearch,
@@ -55,6 +56,7 @@ export function TemplateValidationPage() {
     uploadedFiles,
     uploadDragOver,
     uploadArchiveType,
+    uploadedArchiveId,
     setSelectedArchiveId,
     setUploadMode,
     setSelectedBatchId,
@@ -109,9 +111,11 @@ export function TemplateValidationPage() {
   } = useFieldMapping()
   const {
     ocrModel,
+    workflowId,
     systemPrompt,
     userPrompt,
     setOcrModel,
+    setWorkflowId,
     setSystemPrompt,
     setUserPrompt,
     regenerateUserPrompt,
@@ -142,9 +146,20 @@ export function TemplateValidationPage() {
 
   const selectedArchive =
     archives.find((archive) => archive.id === selectedArchiveId) ?? null
+  const hasLocalImagePreview = uploadedFiles.some((file) =>
+    file.type.startsWith("image/"),
+  )
+  const isPreparingUploadPreview =
+    uploadMode === "upload" &&
+    uploadedFiles.length > 0 &&
+    uploadedPreviewUrls.length === 0
   const previewTotalPages =
     uploadMode === "upload"
-      ? Math.max(1, uploadedFiles.length)
+      ? Math.max(
+          1,
+          uploadedPreviewUrls.length ||
+            (hasLocalImagePreview ? uploadedFiles.length : 0),
+        )
       : (selectedArchive?.pages ?? 1)
   const archiveTypeLabel =
     uploadMode === "upload"
@@ -285,10 +300,26 @@ export function TemplateValidationPage() {
       try {
         const files = await archiveApi.getArchiveFiles(Number(archiveId))
         setArchiveFiles(files.items)
-        const previewUrls = files.items.map((file: typeof files.items[number]) =>
-          file.file_path ? `/api/v1/dg/archive/files/${file.id}/preview` : "",
-        )
-        setUploadedPreviewUrls(previewUrls.filter(Boolean))
+
+        // 检查是否需要预处理（存在未处理的文件）
+        const needsPreprocess = files.items.some((f) => !f.is_preprocessed && f.file_path)
+        if (needsPreprocess) {
+          console.log("[OCR] 档案包含未预处理的文件，触发预处理...")
+          await archiveApi.preprocessArchive(Number(archiveId), "pdf_to_image", 150)
+          // 重新获取文件列表（预处理后会生成多页图片）
+          const processedFiles = await archiveApi.getArchiveFiles(Number(archiveId))
+          setArchiveFiles(processedFiles.items)
+          const previewUrls = processedFiles.items.map(
+            (file: typeof processedFiles.items[number]) =>
+              file.file_path ? `/api/v1/dg/archive/files/${file.id}/preview` : "",
+          )
+          setUploadedPreviewUrls(previewUrls.filter(Boolean))
+        } else {
+          const previewUrls = files.items.map((file: typeof files.items[number]) =>
+            file.file_path ? `/api/v1/dg/archive/files/${file.id}/preview` : "",
+          )
+          setUploadedPreviewUrls(previewUrls.filter(Boolean))
+        }
       } catch (error) {
         console.error("加载档案文件失败:", error)
         setArchiveFiles([])
@@ -305,7 +336,9 @@ export function TemplateValidationPage() {
   }, [loadArchivePreview, selectedArchiveId, uploadMode])
 
   useEffect(() => {
-    const urls = uploadedFiles.map((file) => URL.createObjectURL(file))
+    const urls = uploadedFiles
+      .filter((file) => file.type.startsWith("image/"))
+      .map((file) => URL.createObjectURL(file))
     setUploadedPreviewUrls(urls)
     return () => {
       urls.forEach((url) => {
@@ -313,6 +346,56 @@ export function TemplateValidationPage() {
       })
     }
   }, [setUploadedPreviewUrls, uploadedFiles])
+
+  // 上传模式下，文件添加后自动触发实际上传和预处理
+  const isUploadingRef = useRef(false)
+  useEffect(() => {
+    if (
+      uploadMode === "upload" &&
+      uploadedFiles.length > 0 &&
+      !uploadedArchiveId &&
+      !isUploadingRef.current &&
+      processState === "idle"
+    ) {
+      const doUpload = async () => {
+        if (!uploadArchiveType) {
+          console.log("[OCR] 上传模式需要先选择档案类型")
+          return
+        }
+        isUploadingRef.current = true
+        try {
+          const { archiveTypeNameToCode } = useTemplateStore.getState()
+          const archiveTypeCode = archiveTypeNameToCode[uploadArchiveType] ?? uploadArchiveType
+          const { selectedDivisionId } = useTemplateStore.getState()
+
+          const result = await archiveApi.createArchiveWithFiles({
+            business_id: `TMP_${Date.now()}`,
+            business_type: "临时档案",
+            division_id: selectedDivisionId ?? 1,
+            archive_type: archiveTypeCode,
+            datasource: "1100",
+            files: uploadedFiles,
+          })
+
+          useTemplateStore.getState().setUploadedArchiveId(result.archiveId)
+          useTemplateStore.getState().setUploadedPreviewUrls(result.previewUrls)
+          useTemplateStore.getState().setArchiveFiles(
+            result.files.map((f) => ({
+              id: f.id,
+              file_path: f.file_path,
+              file_name: f.file_name,
+              page_number: f.page_number,
+            })),
+          )
+        } catch (error) {
+          console.error("[OCR] 上传文件失败:", error)
+        } finally {
+          isUploadingRef.current = false
+        }
+      }
+      doUpload()
+    }
+  }, [uploadMode, uploadedFiles, uploadedArchiveId, uploadArchiveType, processState])
 
   const addFiles = (files: File[]) => addUploadedFiles(files)
   const removeFile = (index: number) => removeUploadedFile(index)
@@ -431,12 +514,14 @@ export function TemplateValidationPage() {
                     ocrModel={ocrModel}
                     systemPrompt={systemPrompt}
                     userPrompt={userPrompt}
+                    workflowId={workflowId}
                     ocrModels={ocrModels}
                     archiveTypes={archiveTypes.map(t => ({ type_code: t, type_name: t }))}
                     currentArchiveType={archiveTypeLabel}
                     promptHistory={promptHistory}
                     promptTemplates={promptTemplates}
                     onSetOcrModel={setOcrModel}
+                    onSetWorkflowId={setWorkflowId}
                     onSetSystemPrompt={setSystemPrompt}
                     onSetUserPrompt={setUserPrompt}
                     onRegenerateUserPrompt={regenerateUserPrompt}
@@ -462,72 +547,57 @@ export function TemplateValidationPage() {
           </ScrollArea>
         </div>
 
-        <div className="flex w-full lg:w-1/2 flex-col gap-3 order-1 lg:order-2">
-          {/* 有结果数据或处理中时，ResultViewer 显示在 ImagePreview 上方 */}
-          {(result && result.fields && result.fields.length > 0) ||
-          processState === "loading" ? (
-            <>
-              <Card className="shrink-0 overflow-hidden !bg-white dark:!bg-slate-800 !border-slate-200 dark:!border-slate-700">
-                <ResultViewer
-                  processState={processState}
-                  progress={progress}
-                  currentStep={currentStep}
-                  estimatedTime={estimatedTime}
-                  result={result}
-                  highlightedAnnotationId={highlightedAnnotationId}
-                  onSelectField={handleSelectResultField}
-                  satisfactionRating={store.satisfactionRating}
-                  satisfactionFeedback={store.satisfactionFeedback}
-                  onSetSatisfactionRating={setSatisfactionRating}
-                  onSetSatisfactionFeedback={setSatisfactionFeedback}
-                  onSubmitFeedback={submitFeedback}
-                />
-              </Card>
-              <Card className="shrink-0 overflow-hidden !bg-white dark:!bg-slate-800 !border-slate-200 dark:!border-slate-700">
-                <ImagePreview
-                  imageUrls={uploadedPreviewUrls}
-                  currentPage={previewPage}
-                  totalPages={previewTotalPages}
-                  zoom={zoom}
-                  rotation={rotation}
-                  showAnnotations={showAnnotations}
-                  annotations={previewAnnotations}
-                  archiveFiles={archiveFiles}
-                  onPrevPage={() => setPreviewPage(previewPage - 1)}
-                  onNextPage={() => setPreviewPage(previewPage + 1)}
-                  onGoToPage={setPreviewPage}
-                  onZoom={setZoom}
-                  onRotate={() => setRotation((rotation + 90) % 360)}
-                  onToggleAnnotations={() => setShowAnnotations(!showAnnotations)}
-                  onAnnotationClick={(id) => handleSelectResultField(id)}
-                  highlightedAnnotationId={highlightedAnnotationId}
-                />
-              </Card>
-            </>
-          ) : (
-            <>
-              <Card className="flex-1 overflow-hidden !bg-white dark:!bg-slate-800 !border-slate-200 dark:!border-slate-700">
-                <ImagePreview
-                  imageUrls={uploadedPreviewUrls}
-                  currentPage={previewPage}
-                  totalPages={previewTotalPages}
-                  zoom={zoom}
-                  rotation={rotation}
-                  showAnnotations={showAnnotations}
-                  annotations={previewAnnotations}
-                  archiveFiles={archiveFiles}
-                  onPrevPage={() => setPreviewPage(previewPage - 1)}
-                  onNextPage={() => setPreviewPage(previewPage + 1)}
-                  onGoToPage={setPreviewPage}
-                  onZoom={setZoom}
-                  onRotate={() => setRotation((rotation + 90) % 360)}
-                  onToggleAnnotations={() => setShowAnnotations(!showAnnotations)}
-                  onAnnotationClick={(id) => handleSelectResultField(id)}
-                  highlightedAnnotationId={highlightedAnnotationId}
-                />
-              </Card>
-            </>
-          )}
+        <div className="flex w-full lg:w-1/2 flex-col gap-3 order-1 lg:order-2 h-full min-h-0 overflow-hidden">
+          {/* ResultViewer - 有结果数据或处理中时显示，带过渡动画 */}
+          <div
+            className={cn(
+              "shrink-0 overflow-hidden transition-all duration-300 ease-in-out",
+              (result && result.fields && result.fields.length > 0) ||
+                processState === "loading"
+                ? "opacity-100 max-h-[500px]"
+                : "opacity-0 max-h-0"
+            )}
+          >
+            <Card className="!bg-white dark:!bg-slate-800 !border-slate-200 dark:!border-slate-700">
+              <ResultViewer
+                processState={processState}
+                progress={progress}
+                currentStep={currentStep}
+                estimatedTime={estimatedTime}
+                result={result}
+                highlightedAnnotationId={highlightedAnnotationId}
+                onSelectField={handleSelectResultField}
+                satisfactionRating={store.satisfactionRating}
+                satisfactionFeedback={store.satisfactionFeedback}
+                onSetSatisfactionRating={setSatisfactionRating}
+                onSetSatisfactionFeedback={setSatisfactionFeedback}
+                onSubmitFeedback={submitFeedback}
+              />
+            </Card>
+          </div>
+
+          {/* ImagePreview - 始终显示 */}
+          <Card className="shrink-0 overflow-hidden !bg-white dark:!bg-slate-800 !border-slate-200 dark:!border-slate-700">
+            <ImagePreview
+              imageUrls={uploadedPreviewUrls}
+              currentPage={previewPage}
+              totalPages={previewTotalPages}
+              zoom={zoom}
+              rotation={rotation}
+              showAnnotations={showAnnotations}
+              annotations={previewAnnotations}
+              archiveFiles={archiveFiles}
+              onPrevPage={() => setPreviewPage(previewPage - 1)}
+              onNextPage={() => setPreviewPage(previewPage + 1)}
+              onGoToPage={setPreviewPage}
+              onZoom={setZoom}
+              onRotate={() => setRotation((rotation + 90) % 360)}
+              onToggleAnnotations={() => setShowAnnotations(!showAnnotations)}
+              onAnnotationClick={(id) => handleSelectResultField(id)}
+              highlightedAnnotationId={highlightedAnnotationId}
+              isPreparingPreview={isPreparingUploadPreview}
+            />
+          </Card>
         </div>
       </div>
     </div>

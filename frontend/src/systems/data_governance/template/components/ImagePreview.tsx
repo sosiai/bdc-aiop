@@ -13,13 +13,14 @@ import {
   Download,
   Eye,
   EyeOff,
+  Loader2,
   Maximize2,
   RotateCw,
   X,
   ZoomIn,
   ZoomOut,
 } from "lucide-react"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -76,6 +77,8 @@ export interface ImagePreviewProps {
   onAnnotationClick?: (id: string, label: string) => void
   /** 当前高亮的标注ID（用于滚动到该标注） */
   highlightedAnnotationId?: string | null
+  /** 预览是否仍在生成中 */
+  isPreparingPreview?: boolean
 }
 
 /** 缩放选项：25% - 200% */
@@ -104,9 +107,11 @@ export function ImagePreview({
   onToggleAnnotations,
   onAnnotationClick,
   highlightedAnnotationId,
+  isPreparingPreview = false,
 }: ImagePreviewProps) {
   /** 图片滚动容器 ref */
   const scrollContainerRef = useRef<HTMLDivElement>(null)
+  const previewViewportRef = useRef<HTMLDivElement>(null)
 
   /** 当前图片 URL */
   const imageUrl = imageUrls?.[currentPage - 1]
@@ -125,6 +130,10 @@ export function ImagePreview({
   }>({
     width: 800,
     height: 600,
+  })
+  const [viewportSize, setViewportSize] = useState({
+    width: 0,
+    height: 0,
   })
 
   /** 打开 Lightbox */
@@ -218,6 +227,26 @@ export function ImagePreview({
     }
   }, [highlightedAnnotationId])
 
+  /** 追踪预览区域尺寸，用于自动适配整页显示 */
+  useEffect(() => {
+    const viewport = previewViewportRef.current
+    if (!viewport) return
+
+    const updateViewportSize = () => {
+      setViewportSize({
+        width: viewport.clientWidth,
+        height: viewport.clientHeight,
+      })
+    }
+
+    updateViewportSize()
+
+    const observer = new ResizeObserver(updateViewportSize)
+    observer.observe(viewport)
+
+    return () => observer.disconnect()
+  }, [])
+
   /** 处理图片加载获取实际尺寸 */
   const handleImageLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
     const img = e.currentTarget
@@ -273,10 +302,41 @@ export function ImagePreview({
 
   /** 当前文件是否是 PDF */
   const currentFile = _archiveFiles?.[currentPage - 1]
-  const isPdf = (currentFile?.file_path?.toLowerCase().endsWith(".pdf") || currentFile?.file_name?.toLowerCase().endsWith(".pdf")) ?? false
+  const isPreviewEndpoint = imageUrl?.includes("/preview") ?? false
+  const isPdf =
+    !isPreviewEndpoint &&
+    ((currentFile?.file_path?.toLowerCase().endsWith(".pdf") ||
+      currentFile?.file_name?.toLowerCase().endsWith(".pdf")) ??
+      false)
+  const rotatedDimensions =
+    rotation % 180 === 0
+      ? imageDimensions
+      : {
+          width: imageDimensions.height,
+          height: imageDimensions.width,
+        }
+  const fitScale = useMemo(() => {
+    if (!viewportSize.width || !viewportSize.height) return 1
+
+    const horizontalPadding = 32
+    const verticalPadding = 32
+    const availableWidth = Math.max(viewportSize.width - horizontalPadding, 1)
+    const availableHeight = Math.max(viewportSize.height - verticalPadding, 1)
+
+    return Math.min(
+      availableWidth / rotatedDimensions.width,
+      availableHeight / rotatedDimensions.height,
+    )
+  }, [
+    rotatedDimensions.height,
+    rotatedDimensions.width,
+    viewportSize.height,
+    viewportSize.width,
+  ])
+  const displayScale = fitScale * zoom
 
   return (
-    <div className="flex flex-col h-full min-h-0">
+    <div className="flex flex-col">
       {/* 工具栏 */}
       <div className="flex items-center justify-between p-2 border-b border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shrink-0">
         <div className="flex items-center gap-1">
@@ -339,29 +399,33 @@ export function ImagePreview({
         )}
       </div>
 
-      {/* 图片显示区域 - flex-1 自动填充剩余高度 */}
-      <div ref={scrollContainerRef} className="flex-1 min-h-0 !bg-slate-50 dark:!bg-slate-800 flex items-center justify-center p-2 overflow-hidden">
+      {/* 图片显示区域 */}
+      <div
+        ref={scrollContainerRef}
+        className="relative !bg-slate-50 dark:!bg-slate-800 overflow-auto min-h-[300px] max-h-[70vh]"
+      >
+        <div
+          ref={previewViewportRef}
+          className="flex min-h-[300px] items-center justify-center p-4"
+        >
         {imageUrl ? (
           isPdf ? (
-            /* PDF - 点击可弹屏，自适应容器大小 */
-            <div
-              className="w-full h-full flex items-center justify-center cursor-zoom-in"
-              onClick={openLightbox}
-            >
-              <iframe
-                src={imageUrl}
-                className="max-w-full max-h-full border-0 shadow-lg"
-                title={`档案第 ${currentPage} 页`}
-                loading="lazy"
-              />
-            </div>
+            /* PDF - 填满容器，无缩放变换 */
+            <iframe
+              src={imageUrl}
+              className="w-full h-full border-0 shadow-lg"
+              title={`档案第 ${currentPage} 页`}
+              loading="lazy"
+            />
           ) : (
             /* 图片 - 应用缩放和旋转变换 */
             <div
               className="relative cursor-zoom-in"
               onClick={openLightbox}
               style={{
-                transform: `rotate(${rotation}deg) scale(${zoom})`,
+                width: imageDimensions.width,
+                height: imageDimensions.height,
+                transform: `rotate(${rotation}deg) scale(${displayScale})`,
                 transformOrigin: "center center",
                 transition: "transform 0.2s",
               }}
@@ -369,7 +433,7 @@ export function ImagePreview({
               <img
                 src={imageUrl}
                 alt={`档案第 ${currentPage} 页`}
-                className="max-w-full max-h-full object-contain shadow-lg"
+                className="h-full w-full object-contain shadow-lg"
                 onLoad={handleImageLoad}
                 style={{ userSelect: 'none' }}
               />
@@ -419,11 +483,22 @@ export function ImagePreview({
           )
         ) : (
           <div className="flex flex-col items-center justify-center text-slate-400 dark:text-slate-500">
-            <Maximize2 className="h-12 w-12 mb-2 opacity-50" />
-            <p className="text-sm">请先选择档案</p>
-            <p className="text-xs mt-1">选择档案后将在此显示预览</p>
+            {isPreparingPreview ? (
+              <>
+                <Loader2 className="mb-2 h-12 w-12 animate-spin opacity-50" />
+                <p className="text-sm">PDF 正在生成预览</p>
+                <p className="mt-1 text-xs">转换完成后将自动显示分页图片</p>
+              </>
+            ) : (
+              <>
+                <Maximize2 className="h-12 w-12 mb-2 opacity-50" />
+                <p className="text-sm">请先选择档案</p>
+                <p className="text-xs mt-1">选择档案后将在此显示预览</p>
+              </>
+            )}
           </div>
         )}
+        </div>
       </div>
 
       {/* 页码缩略图导航 */}
@@ -504,16 +579,17 @@ export function ImagePreview({
               return isPdfInLightbox ? (
                 <iframe
                   src={imageUrl}
-                  className="max-w-full max-h-full border-0"
+                  className="w-full h-full border-0"
                   title={`档案第 ${currentPage} 页`}
                 />
               ) : (
                 <img
                   src={imageUrl}
                   alt={`档案第 ${currentPage} 页`}
-                  className="object-contain shadow-lg"
+                  className="max-w-full max-h-full object-contain shadow-lg"
                   style={{
                     transform: `rotate(${lightboxRotation}deg) scale(${lightboxZoom})`,
+                    transformOrigin: "center center",
                     transition: "transform 0.2s",
                   }}
                 />
