@@ -295,6 +295,7 @@ def list_archive_types(
             "category": t.category,
             "parent_code": t.parent_code,
             "match_keywords": t.match_keywords,
+            "exclude_keywords": t.exclude_keywords,
             "match_logic": t.match_logic,
             "priority": t.priority,
             "is_public": t.is_public,
@@ -318,12 +319,73 @@ def get_archive_type(session: SessionDep, type_id: int) -> dict:
         "category": archive_type.category,
         "parent_code": archive_type.parent_code,
         "match_keywords": archive_type.match_keywords,
+        "exclude_keywords": archive_type.exclude_keywords,
         "match_logic": archive_type.match_logic,
         "priority": archive_type.priority,
         "is_public": archive_type.is_public,
         "division_id": archive_type.division_id,
         "sort_order": archive_type.sort_order,
     }
+
+
+@router.post("/api/v1/dg/archive-types/match", response_model=dict)
+def match_archive_type(
+    session: SessionDep,
+    file_name: str,
+    division_id: int | None = None,
+) -> dict:
+    """
+    根据文件名匹配档案类型
+
+    - **file_name**: 文件名（不含路径）
+    - **division_id**: 区县ID（可选）
+    """
+    from typing import Optional
+
+    query = select(ArchiveType).where(ArchiveType.is_active == True)
+
+    if division_id is not None:
+        query = query.where(
+            (ArchiveType.division_id == division_id) | (ArchiveType.is_public == True)
+        )
+
+    archive_types = session.exec(query.order_by(ArchiveType.priority.desc())).all()
+
+    file_name_lower = file_name.lower()
+    matched = None
+
+    for archive_type in archive_types:
+        # 1. 检查排除关键字
+        if archive_type.exclude_keywords:
+            excluded = False
+            for kw in archive_type.exclude_keywords.keys():
+                if kw.lower() in file_name_lower:
+                    excluded = True
+                    break
+            if excluded:
+                continue
+
+        # 2. 检查匹配关键字
+        if archive_type.match_keywords:
+            keywords = list(archive_type.match_keywords.keys())
+            if archive_type.match_logic == "all":
+                if all(kw.lower() in file_name_lower for kw in keywords):
+                    matched = archive_type
+                    break
+            else:  # "any"
+                if any(kw.lower() in file_name_lower for kw in keywords):
+                    matched = archive_type
+                    break
+
+    if matched:
+        return {
+            "matched": True,
+            "type_code": matched.type_code,
+            "type_name": matched.type_name,
+            "priority": matched.priority,
+        }
+    else:
+        return {"matched": False, "type_code": None, "type_name": None, "priority": None}
 
 
 @router.post(
@@ -368,6 +430,7 @@ def create_archive_type(
         "category": archive_type.category,
         "parent_code": archive_type.parent_code,
         "match_keywords": archive_type.match_keywords,
+        "exclude_keywords": archive_type.exclude_keywords,
         "match_logic": archive_type.match_logic,
         "priority": archive_type.priority,
         "is_public": archive_type.is_public,

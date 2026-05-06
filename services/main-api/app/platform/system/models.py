@@ -109,7 +109,8 @@ class ArchiveTypeBase(SQLModel):
     type_name: str = Field(max_length=100, description="类型名称")
     category: Optional[str] = Field(default=None, max_length=50, description="分类")
     parent_code: Optional[str] = Field(default=None, max_length=50, description="父级类型编码")
-    match_keywords: Optional[dict[str, Any]] = Field(default=None, sa_type=SA_JSON, description="匹配关键字")
+    match_keywords: Optional[dict[str, Any]] = Field(default=None, sa_type=SA_JSON, description="匹配关键字，格式: {keyword: index}")
+    exclude_keywords: Optional[dict[str, Any]] = Field(default=None, sa_type=SA_JSON, description="排除关键字，格式: {keyword: index}")
     match_logic: str = Field(default="any", max_length=20, description="匹配逻辑：any/all")
     priority: int = Field(default=0, description="档案类型优先级")
     sort_order: int = Field(default=0, description="排序号")
@@ -130,6 +131,7 @@ class ArchiveTypeUpdate(SQLModel):
     category: Optional[str] = None
     parent_code: Optional[str] = None
     match_keywords: Optional[dict[str, Any]] = None
+    exclude_keywords: Optional[dict[str, Any]] = None
     match_logic: Optional[str] = None
     priority: Optional[int] = None
     sort_order: Optional[int] = None
@@ -185,6 +187,13 @@ class DataSourceBase(SQLModel):
     is_active: bool = Field(default=True, description="是否启用")
     last_test_at: Optional[datetime] = Field(default=None, description="最后测试时间")
     last_test_status: Optional[str] = Field(default=None, max_length=20, description="最后测试状态")
+    # 图片获取接口配置
+    fetch_url: Optional[str] = Field(default=None, max_length=500, description="图片获取接口URL")
+    fetch_headers: Optional[dict[str, Any]] = Field(default=None, sa_type=SA_JSON, description="请求头")
+    fetch_cookies: Optional[str] = Field(default=None, max_length=1000, description="Cookies")
+    fetch_timeout: int = Field(default=30, description="超时时间(秒)")
+    fetch_retry_count: int = Field(default=3, description="重试次数")
+    fetch_retry_delay: int = Field(default=2, description="重试间隔(秒)")
 
 
 class DataSourceCreate(DataSourceBase):
@@ -208,6 +217,12 @@ class DataSourceUpdate(SQLModel):
     is_active: Optional[bool] = None
     last_test_at: Optional[datetime] = None
     last_test_status: Optional[str] = None
+    fetch_url: Optional[str] = None
+    fetch_headers: Optional[dict[str, Any]] = None
+    fetch_cookies: Optional[str] = None
+    fetch_timeout: Optional[int] = None
+    fetch_retry_count: Optional[int] = None
+    fetch_retry_delay: Optional[int] = None
 
 
 class DataSource(DataSourceBase, table=True):

@@ -51,6 +51,7 @@ interface ArchiveTypeItem {
   category: string | null
   parent_code: string | null
   match_keywords: Record<string, unknown> | null
+  exclude_keywords: Record<string, unknown> | null
   match_logic: string
   priority: number
   is_public: boolean
@@ -64,6 +65,7 @@ interface ArchiveTypeFormData {
   category: string
   parent_code: string
   match_keywords: string[]
+  exclude_keywords: string[]
   match_logic: string
   priority: number
   is_public: boolean
@@ -76,6 +78,7 @@ const initialFormData: ArchiveTypeFormData = {
   category: "",
   parent_code: "",
   match_keywords: [],
+  exclude_keywords: [],
   match_logic: "any",
   priority: 0,
   is_public: true,
@@ -155,12 +158,22 @@ export function ArchiveTypeListPage() {
         keywordsArray = Object.keys(archiveType.match_keywords)
       }
     }
+    // 解析 exclude_keywords 为数组
+    let excludeKeywordsArray: string[] = []
+    if (archiveType.exclude_keywords) {
+      if (Array.isArray(archiveType.exclude_keywords)) {
+        excludeKeywordsArray = archiveType.exclude_keywords as unknown as string[]
+      } else if (typeof archiveType.exclude_keywords === "object") {
+        excludeKeywordsArray = Object.keys(archiveType.exclude_keywords)
+      }
+    }
     setFormData({
       type_code: archiveType.type_code,
       type_name: archiveType.type_name,
       category: archiveType.category || "",
       parent_code: archiveType.parent_code || "",
       match_keywords: keywordsArray,
+      exclude_keywords: excludeKeywordsArray,
       match_logic: archiveType.match_logic,
       priority: archiveType.priority,
       is_public: archiveType.is_public,
@@ -199,12 +212,22 @@ export function ArchiveTypeListPage() {
             }, {} as Record<string, unknown>)
           : null
 
+      // exclude_keywords 直接使用数组
+      const excludeKw: Record<string, unknown> | null =
+        formData.exclude_keywords.length > 0
+          ? formData.exclude_keywords.reduce((acc, kw, idx) => {
+              acc[kw] = idx
+              return acc
+            }, {} as Record<string, unknown>)
+          : null
+
       const payload = {
         type_code: formData.type_code.trim(),
         type_name: formData.type_name.trim(),
         category: formData.category || null,
         parent_code: formData.parent_code || null,
         match_keywords: keywords,
+        exclude_keywords: excludeKw,
         match_logic: formData.match_logic,
         priority: formData.priority,
         is_public: formData.is_public,
@@ -342,6 +365,7 @@ export function ArchiveTypeListPage() {
                   匹配逻辑
                 </TableHead>
                 <TableHead className="p-3 text-xs font-bold">关键字</TableHead>
+                <TableHead className="p-3 text-xs font-bold">排除关键字</TableHead>
                 <TableHead className="p-3 text-xs font-bold w-[100px]">
                   优先级
                 </TableHead>
@@ -355,7 +379,7 @@ export function ArchiveTypeListPage() {
               {loading ? (
                 <TableRow>
                   <TableCell
-                    colSpan={8}
+                    colSpan={9}
                     className="text-center p-8 text-muted-foreground"
                   >
                     加载中...
@@ -364,7 +388,7 @@ export function ArchiveTypeListPage() {
               ) : filteredTypes.length === 0 ? (
                 <TableRow>
                   <TableCell
-                    colSpan={8}
+                    colSpan={9}
                     className="text-center p-8 text-muted-foreground"
                   >
                     {keyword || categoryFilter !== "all"
@@ -419,6 +443,30 @@ export function ArchiveTypeListPage() {
                           {Object.keys(archiveType.match_keywords).length > 3 && (
                             <Badge variant="outline" className="text-xs">
                               +{Object.keys(archiveType.match_keywords).length - 3}
+                            </Badge>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">-</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="p-3">
+                      {archiveType.exclude_keywords && Object.keys(archiveType.exclude_keywords).length > 0 ? (
+                        <div className="flex flex-wrap gap-1">
+                          {Object.keys(archiveType.exclude_keywords)
+                            .slice(0, 2)
+                            .map((kw) => (
+                              <Badge
+                                key={kw}
+                                variant="destructive"
+                                className="text-xs"
+                              >
+                                {kw}
+                              </Badge>
+                            ))}
+                          {Object.keys(archiveType.exclude_keywords).length > 2 && (
+                            <Badge variant="destructive" className="text-xs">
+                              +{Object.keys(archiveType.exclude_keywords).length - 2}
                             </Badge>
                           )}
                         </div>
@@ -632,6 +680,63 @@ export function ArchiveTypeListPage() {
                 />
                 <p className="text-xs text-muted-foreground">
                   点击关键字标签可删除
+                </p>
+              </div>
+            </div>
+
+            {/* 排除关键字 - 标签输入 */}
+            <div className="grid grid-cols-4 items-start gap-2">
+              <Label className="text-right text-xs pt-2">
+                排除关键字
+              </Label>
+              <div className="col-span-3 space-y-2">
+                {/* 排除关键字标签显示 */}
+                <div className="flex flex-wrap gap-1 min-h-[32px] p-2 border rounded-md bg-background">
+                  {formData.exclude_keywords.length === 0 ? (
+                    <span className="text-xs text-muted-foreground">暂无排除关键字</span>
+                  ) : (
+                    formData.exclude_keywords.map((kw, idx) => (
+                      <Badge
+                        key={idx}
+                        variant="secondary"
+                        className="cursor-pointer hover:bg-destructive hover:text-destructive-foreground"
+                        onClick={() => {
+                          setFormData({
+                            ...formData,
+                            exclude_keywords: formData.exclude_keywords.filter(
+                              (_, i) => i !== idx,
+                            ),
+                          })
+                        }}
+                      >
+                        {kw} ×
+                      </Badge>
+                    ))
+                  )}
+                </div>
+                {/* 输入框 */}
+                <Input
+                  placeholder="输入排除关键字后按回车添加"
+                  className="text-xs h-8"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault()
+                      const value = e.currentTarget.value.trim()
+                      if (
+                        value &&
+                        !formData.exclude_keywords.includes(value)
+                      ) {
+                        setFormData({
+                          ...formData,
+                          exclude_keywords: [...formData.exclude_keywords, value],
+                        })
+                        e.currentTarget.value = ""
+                      }
+                    }
+                  }}
+                />
+                <p className="text-xs text-muted-foreground">
+                  命中的文件将被排除，点击关键字标签可删除
                 </p>
               </div>
             </div>

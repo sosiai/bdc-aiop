@@ -63,6 +63,7 @@ export interface ArchiveTypeResponse {
   category: string | null
   parent_code: string | null
   match_keywords: Record<string, unknown> | null
+  exclude_keywords: Record<string, unknown> | null
   match_logic: string
   priority: number
   is_public: boolean
@@ -256,6 +257,7 @@ export const systemApi = {
     category?: string | null
     parent_code?: string | null
     match_keywords?: Record<string, unknown> | null
+    exclude_keywords?: Record<string, unknown> | null
     match_logic?: string
     priority?: number
     is_public?: boolean
@@ -278,6 +280,7 @@ export const systemApi = {
       category?: string | null
       parent_code?: string | null
       match_keywords?: Record<string, unknown> | null
+      exclude_keywords?: Record<string, unknown> | null
       match_logic?: string | null
       priority?: number | null
       is_public?: boolean | null
