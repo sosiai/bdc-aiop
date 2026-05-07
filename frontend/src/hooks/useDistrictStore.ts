@@ -52,13 +52,22 @@ export const useDistrictStore = create<DistrictStore>()(
       loadDivisions: async (userId?: string) => {
         set({ loading: true })
         try {
-          // 1. 获取区县树（扁平化）
+          // 1. 获取区县树
           const tree: DivisionTreeResponse[] =
             await Rbac权限模块Service.getDivisionTree()
-          const flatDivisions = flattenDivisionTree(tree)
+
+          // 2. 如果树没有子节点（只有根），直接获取所有区县列表
+          let flatDivisions: Division[] = []
+          if (tree.length > 0 && (!tree[0].children || tree[0].children.length === 0)) {
+            // 树形结构为空，获取所有区县
+            const allDivisions = await Rbac权限模块Service.getDivisions({ skip: 0, limit: 1000 })
+            flatDivisions = allDivisions.map((d) => ({ id: d.id, name: d.division_name }))
+          } else {
+            flatDivisions = flattenDivisionTree(tree)
+          }
           set({ divisions: flatDivisions })
 
-          // 2. 获取当前用户关联的区县
+          // 3. 获取当前用户关联的区县
           if (userId) {
             try {
               const userDivisions: UserDivisionResponse[] =

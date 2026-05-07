@@ -34,7 +34,8 @@ class ArchiveApiClient:
                 )
                 if resp.status_code == 200:
                     data = resp.json()
-                    return data.get("data")
+                    # archive-api 直接返回档案对象，不包装在 data 字段中
+                    return data if isinstance(data, dict) and "id" in data else data.get("data")
                 elif resp.status_code == 404:
                     return None
                 else:
@@ -152,16 +153,21 @@ class ArchiveApiClient:
         """
         async with httpx.AsyncClient(timeout=30.0) as client:
             try:
+                params = {
+                    "batch_id": batch_id,
+                    "has_file": True,
+                }
+                if division_id is not None:
+                    params["division_id"] = division_id
                 resp = await client.get(
                     f"{self.base_url}{self.api_prefix}/dg/archive",
-                    params={
-                        "batch_id": batch_id,
-                        "division_id": division_id,
-                        "has_file": True,
-                    },
+                    params=params,
                 )
                 if resp.status_code == 200:
                     data = resp.json()
+                    # archive-api 直接返回 {total, items}，不包装在 data 字段中
+                    if isinstance(data, dict) and "items" in data:
+                        return data.get("items", [])
                     return data.get("data", {}).get("items", [])
                 else:
                     resp.raise_for_status()

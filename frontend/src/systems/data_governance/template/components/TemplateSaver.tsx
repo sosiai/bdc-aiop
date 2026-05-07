@@ -89,8 +89,8 @@ export function TemplateSaver({
               </Label>
             </div>
             <div className="flex items-center space-x-2">
-              <RadioGroupItem value="official" id="official" />
-              <Label htmlFor="official" className="text-xs cursor-pointer">
+              <RadioGroupItem value="OFFICIAL" id="OFFICIAL" />
+              <Label htmlFor="OFFICIAL" className="text-xs cursor-pointer">
                 正式
               </Label>
             </div>
@@ -131,7 +131,7 @@ export function TemplateSaver({
                 模板状态：
               </div>
               <div className="font-medium text-right">
-                {templateStatus === "draft" ? "草稿" : "正式"}
+                {templateStatus === "DRAFT" ? "草稿" : "正式"}
               </div>
             </div>
           </CardContent>

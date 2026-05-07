@@ -102,6 +102,7 @@ class OcrTemplateCreate(BaseModel):
     user_prompt: str | None = None
     output_schema: dict[str, Any] | None = None
     division_id: int | None = None
+    workflow_id: str | None = Field(default=None, max_length=100)  # 测绘院大模型流程ID
     version: TemplateVersionCreate | None = None
 
 
@@ -117,6 +118,7 @@ class OcrTemplateUpdate(BaseModel):
     system_prompt: str | None = None
     user_prompt: str | None = None
     output_schema: dict[str, Any] | None = None
+    workflow_id: str | None = Field(default=None, max_length=100)  # 测绘院大模型流程ID
     change_description: str | None = None
 
 
@@ -253,7 +255,6 @@ class OcrResultFieldResponse(BaseModel):
     audited_by: int | None
     audited_at: datetime | None
     audit_comment: str | None
-    source_field_id: str | None
     created_at: datetime
 
 

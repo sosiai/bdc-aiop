@@ -7,8 +7,8 @@
  *   pnpm fetch-openapi && pnpm merge-openapi && pnpm generate-client
  */
 
-export type TemplateStatus = "draft" | "official" | "deprecated"
-export type ModelProvider = "ollama" | "internal" | "custom"
+export type TemplateStatus = "DRAFT" | "OFFICIAL" | "DEPRECATED"
+export type ModelProvider = "ollama" | "internal" | "custom" | "ceyuan"
 export type VersionChangeType = "create" | "update" | "publish" | "deprecate"
 
 export interface OcrReturnFieldResponse {
@@ -38,6 +38,7 @@ export interface OcrTemplateResponse {
   description?: string
   model_name: string
   model_provider: ModelProvider
+  workflow_id?: string
   status: TemplateStatus
   current_version: number
   division_id?: number
@@ -49,6 +50,7 @@ export interface OcrTemplateDetailResponse extends OcrTemplateResponse {
   system_prompt?: string
   user_prompt?: string
   output_schema?: Record<string, unknown>
+  workflow_id?: string
   versions: TemplateVersionResponse[]
 }
 
@@ -58,6 +60,8 @@ export interface OcrTemplateCreate {
   archive_id?: number
   description?: string
   model_name?: string
+  model_provider?: ModelProvider
+  workflow_id?: string
   system_prompt?: string
   user_prompt?: string
   output_schema?: Record<string, unknown>
@@ -99,6 +103,8 @@ export interface OcrTemplateUpdate {
   archive_id?: number
   description?: string
   model_name?: string
+  model_provider?: ModelProvider
+  workflow_id?: string
   system_prompt?: string
   user_prompt?: string
   output_schema?: Record<string, unknown>

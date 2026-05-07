@@ -1,5 +1,68 @@
 # 院内部署配置
-# TODO: 配置院内 Worker + Ollama 服务
-version: "3.8"
+# 院内 Worker + Ollama 服务（院内部署，连接政务云侧 MQ）
+# 使用: docker compose -f compose.intranet.yml up -d
+
 services:
-  # TODO: Add intranet services
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: bdc-rabbitmq
+    restart: unless-stopped
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      - RABBITMQ_DEFAULT_USER=${RABBITMQ_USER:-guest}
+      - RABBITMQ_DEFAULT_PASS=${RABBITMQ_PASSWORD:-guest}
+    healthcheck:
+      test: rabbitmq-diagnostics -q ping
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - bdc-network
+
+  ocr-worker:
+    image: bdc-ocr-worker:latest
+    container_name: bdc-ocr-worker
+    restart: unless-stopped
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      - POSTGRES_SERVER=${POSTGRES_SERVER:-postgres}
+      - POSTGRES_PORT=${POSTGRES_PORT:-5432}
+      - POSTGRES_USER=${POSTGRES_USER:-postgres}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
+      - POSTGRES_DB=${POSTGRES_DB:-bdc_aiop}
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USER=${RABBITMQ_USER:-guest}
+      - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD:-guest}
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-glm-ocr:latest}
+      - OCR_API_URL=${OCR_API_URL:-http://ocr-api:8000}
+      - MINIO_ENDPOINT=${MINIO_ENDPOINT:-minio:9000}
+      - MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY:-minioadmin}
+      - MINIO_SECRET_KEY=${MINIO_SECRET_KEY:-minioadmin}
+      - MINIO_BUCKET=archive
+    networks:
+      - bdc-network
+
+  # Ollama 本地模型服务（院内私有部署）
+  ollama:
+    image: ollama/ollama:latest
+    container_name: bdc-ollama
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama-data:/root/.ollama
+    networks:
+      - bdc-network
+
+volumes:
+  ollama-data:
+
+networks:
+  bdc-network:
+    driver: bridge

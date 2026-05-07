@@ -69,6 +69,14 @@ const DB_TYPE_OPTIONS = [
   { value: "mysql", label: "MySQL" },
 ]
 
+/** 字段类型选项 */
+const FIELD_TYPE_OPTIONS = [
+  { value: "text", label: "文本" },
+  { value: "number", label: "数字" },
+  { value: "date", label: "日期" },
+  { value: "datetime", label: "日期时间" },
+]
+
 interface DataSourceFormData {
   name: string
   db_type: string
@@ -95,10 +103,43 @@ const initialDataSourceForm: DataSourceFormData = {
   is_public: true,
 }
 
+/** 目标别名映射 - 对应 bdc_business_source 表字段（业务类型除外） */
+const TARGET_ALIASES = [
+  { alias: "business_id", label: "业务ID" },
+  { alias: "division_id", label: "区县ID" },
+  { alias: "datasource", label: "数据源" },
+]
+
+/** 批次分类 */
+const BATCH_CATEGORY_OPTIONS = [
+  { value: "registered", label: "登记类业务" },
+  { value: "non_registered", label: "非登记类业务" },
+]
+
+/** 导入方式 */
+const IMPORT_MODE_OPTIONS = [
+  { value: "sql", label: "数据源SQL导入" },
+  { value: "excel", label: "Excel文件导入" },
+]
+
+interface ColumnMapping {
+  sourceColumn: string
+  targetAlias: string
+}
+
 interface CreateBatchFormValues {
   batch_name: string
   division_id: number
+  batch_category: "registered" | "non_registered"
+  import_mode: "sql" | "excel"
+  // SQL导入字段
   data_source_id?: number
+  table_name: string
+  column_mappings: ColumnMapping[]
+  where_conditions: string
+  // Excel导入字段
+  excel_file?: File
+  // 兼容旧字段
   sql_content?: string
   query_conditions?: string
 }
@@ -163,6 +204,9 @@ export function ArchiveBatchListPage() {
   const [detailBatch, setDetailBatch] = useState<ArchiveBatchResponse | null>(null)
   const [batchArchives, setBatchArchives] = useState<ArchiveResponse[]>([])
   const [loadingArchives, setLoadingArchives] = useState(false)
+  const [archivesPage, setArchivesPage] = useState(1)
+  const [archivesPageSize] = useState(50)
+  const [archivesTotal, setArchivesTotal] = useState(0)
 
   // 查看批次详情
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
@@ -363,8 +407,8 @@ export function ArchiveBatchListPage() {
       toast.error("请先选择数据源")
       return
     }
-    if (!values.sql_content?.trim()) {
-      toast.error("请输入SQL语句")
+    if (!values.table_name?.trim()) {
+      toast.error("请输入表名")
       return
     }
 
@@ -372,12 +416,15 @@ export function ArchiveBatchListPage() {
     setPreviewData(null)
     setPreviewOpen(true)
     try {
+      // 生成SQL内容
+      const sqlContent = generateSqlContent(values)
+
       const queryConditions = values.query_conditions
         ? JSON.parse(values.query_conditions)
         : undefined
       const response = await archiveApi.previewBatch({
         data_source_id: values.data_source_id,
-        sql_content: values.sql_content,
+        sql_content: sqlContent,
         division_id: values.division_id,
         query_conditions: queryConditions,
       })
@@ -398,26 +445,76 @@ export function ArchiveBatchListPage() {
     defaultValues: {
       batch_name: "",
       division_id: 1, // 默认区县
+      batch_category: "registered",
+      import_mode: "sql",
       data_source_id: undefined,
+      table_name: "",
+      column_mappings: [
+        { sourceColumn: "", targetAlias: "business_id" },
+        { sourceColumn: "", targetAlias: "division_id" },
+        { sourceColumn: "", targetAlias: "datasource" },
+      ],
+      where_conditions: "",
       sql_content: "",
       query_conditions: "",
     },
   })
 
+  // 生成SQL的函数
+  const generateSqlContent = (values: CreateBatchFormValues): string => {
+    if (!values.table_name) return ""
+
+    // 构建SELECT子句 - 根据用户映射
+    const selectClauses: string[] = values.column_mappings
+      .filter(col => col.sourceColumn.trim() !== "")
+      .map(col => `${col.sourceColumn.trim()} AS ${col.targetAlias}`)
+
+    if (selectClauses.length === 0) return "请至少填入一列映射"
+
+    // 构建WHERE子句 - 区县条件自动拼接
+    let whereClause = `division_id = {{division_id}}`
+    if (values.where_conditions.trim()) {
+      whereClause += ` AND ${values.where_conditions.trim()}`
+    }
+
+    return `SELECT
+    ${selectClauses.join(",\n    ")}
+FROM ${values.table_name}
+WHERE ${whereClause}`
+  }
+
   // 提交新建批次
   const handleCreateBatch = async (values: CreateBatchFormValues) => {
     setCreating(true)
     try {
-      const queryConditions = values.query_conditions
-        ? JSON.parse(values.query_conditions)
-        : undefined
-      await archiveApi.createBatch({
-        batch_name: values.batch_name,
-        division_id: values.division_id,
-        data_source_id: values.data_source_id,
-        sql_content: values.sql_content,
-        query_conditions: queryConditions,
-      })
+      if (values.import_mode === "sql") {
+        // SQL导入
+        const sqlContent = generateSqlContent(values)
+        const queryConditions = values.query_conditions
+          ? JSON.parse(values.query_conditions)
+          : undefined
+        await archiveApi.createBatch({
+          batch_name: values.batch_name,
+          division_id: values.division_id,
+          batch_category: values.batch_category,
+          data_source_id: values.data_source_id,
+          sql_content: sqlContent,
+          query_conditions: queryConditions,
+        })
+      } else {
+        // Excel导入
+        if (!values.excel_file) {
+          toast.error("请选择Excel文件")
+          setCreating(false)
+          return
+        }
+        const formData = new FormData()
+        formData.append("file", values.excel_file)
+        formData.append("batch_name", values.batch_name)
+        formData.append("division_id", String(values.division_id))
+        formData.append("batch_category", values.batch_category)
+        await archiveApi.uploadExcelBatch(formData)
+      }
       toast.success("批次创建成功")
       setShowCreateDialog(false)
       form.reset()
@@ -680,98 +777,243 @@ export function ArchiveBatchListPage() {
                 )}
               />
 
-              {/* 数据源下拉 */}
+              {/* 批次分类 */}
               <FormField
                 control={form.control}
-                name="data_source_id"
+                name="batch_category"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>数据源</FormLabel>
-                    <div className="flex gap-2">
-                      <Select
-                        value={field.value ? String(field.value) : ""}
-                        onValueChange={(v) => field.onChange(Number(v))}
-                      >
-                        <SelectTrigger className="flex-1">
-                          <SelectValue placeholder="请选择数据源" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {loadingDataSources ? (
-                            <SelectItem value="loading" disabled>
-                              加载中...
-                            </SelectItem>
-                          ) : dataSources.length === 0 ? (
-                            <SelectItem value="empty" disabled>
-                              暂无数据源
-                            </SelectItem>
-                          ) : (
-                            dataSources.map((ds) => (
-                              <SelectItem key={ds.id} value={String(ds.id)}>
-                                {ds.name} ({ds.host})
-                              </SelectItem>
-                            ))
-                          )}
-                        </SelectContent>
-                      </Select>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={openDataSourceDialog}
-                      >
-                        <Plus className="h-4 w-4 mr-1" />
-                        新建
-                      </Button>
-                    </div>
-                    {dataSources.length === 0 && (
-                      <p className="text-xs text-muted-foreground mt-1">
-                        暂无可用数据源，请点击"新建"创建数据源
-                      </p>
+                    <FormLabel>业务分类</FormLabel>
+                    <Select
+                      value={field.value}
+                      onValueChange={field.onChange}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="请选择业务分类" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {BATCH_CATEGORY_OPTIONS.map((opt) => (
+                          <SelectItem key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              {/* 导入方式 */}
+              <FormField
+                control={form.control}
+                name="import_mode"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>数据获取方式</FormLabel>
+                    <Select
+                      value={field.value}
+                      onValueChange={field.onChange}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="请选择导入方式" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {IMPORT_MODE_OPTIONS.map((opt) => (
+                          <SelectItem key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              {/* SQL导入模式 - 数据源下拉 */}
+              {form.watch("import_mode") === "sql" && (
+                <>
+                  <FormField
+                    control={form.control}
+                    name="data_source_id"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>数据源</FormLabel>
+                        <div className="flex gap-2">
+                          <Select
+                            value={field.value ? String(field.value) : ""}
+                            onValueChange={(v) => field.onChange(Number(v))}
+                          >
+                            <SelectTrigger className="flex-1">
+                              <SelectValue placeholder="请选择数据源" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {loadingDataSources ? (
+                                <SelectItem value="loading" disabled>
+                                  加载中...
+                                </SelectItem>
+                              ) : dataSources.length === 0 ? (
+                                <SelectItem value="empty" disabled>
+                                  暂无数据源
+                                </SelectItem>
+                              ) : (
+                                dataSources.map((ds) => (
+                                  <SelectItem key={ds.id} value={String(ds.id)}>
+                                    {ds.name} ({ds.host})
+                                  </SelectItem>
+                                ))
+                              )}
+                            </SelectContent>
+                          </Select>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={openDataSourceDialog}
+                          >
+                            <Plus className="h-4 w-4 mr-1" />
+                            新建
+                          </Button>
+                        </div>
+                        {dataSources.length === 0 && (
+                          <p className="text-xs text-muted-foreground mt-1">
+                            暂无可用数据源，请点击"新建"创建数据源
+                          </p>
+                        )}
+                        <FormMessage />
+                      </FormItem>
                     )}
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+                  />
 
-              {/* SQL编辑器 */}
-              <FormField
-                control={form.control}
-                name="sql_content"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>SQL查询</FormLabel>
-                    <FormControl>
-                      <textarea
-                        {...field}
-                        placeholder={`请输入SQL查询语句\n\n示例:\n${EXAMPLE_SQL}`}
-                        className="w-full min-h-[150px] px-3 py-2 text-xs font-mono border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-ring resize-y"
-                        value={field.value || ""}
-                      />
-                    </FormControl>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      支持 &#123;&#123;division_id&#125;&#125; 作为区县变量占位符
+                  {/* 表名 */}
+                  <FormField
+                    control={form.control}
+                    name="table_name"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>表名 <span className="text-red-500">*</span></FormLabel>
+                        <FormControl>
+                          <Input
+                            placeholder="如: HD_TTDIGITALSCANIMG.DSIMAGE101 或 V_SALES_CONTRACT"
+                            {...field}
+                          />
+                        </FormControl>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          输入查询的表名或视图名
+                        </p>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </>
+              )}
+
+              {/* Excel导入模式 - 文件上传 */}
+              {form.watch("import_mode") === "excel" && (
+                <FormField
+                  control={form.control}
+                  name="excel_file"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Excel文件 <span className="text-red-500">*</span></FormLabel>
+                      <FormControl>
+                        <Input
+                          type="file"
+                          accept=".xlsx,.xls"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0]
+                            field.onChange(file)
+                          }}
+                          className="file:mr-4 file:py-1 file:px-3 file:rounded file:border file:text-xs"
+                        />
+                      </FormControl>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        上传Excel文件，文件格式要求：business_id, business_type, datasource 列
+                      </p>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
+
+              {/* SQL导入模式 - 列映射 */}
+              {form.watch("import_mode") === "sql" && (
+                <>
+                  {/* 列映射 - 源列名对应目标别名 */}
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <Label>列映射 <span className="text-red-500">*</span></Label>
+                      <span className="text-xs text-muted-foreground">源表列名 → 目标字段</span>
+                    </div>
+                    <div className="border rounded-md p-3 space-y-2">
+                      {TARGET_ALIASES.map((target) => {
+                        const mapping = form.watch("column_mappings").find(
+                          (m) => m.targetAlias === target.alias
+                        )
+                        return (
+                          <div key={target.alias} className="flex items-center gap-2">
+                            <span className="text-xs text-muted-foreground w-[80px] shrink-0">
+                              {target.label}
+                            </span>
+                            <span className="text-xs text-muted-foreground">=</span>
+                            <Input
+                              placeholder={`源表列名`}
+                              value={mapping?.sourceColumn || ""}
+                              onChange={(e) => {
+                                const current = form.getValues("column_mappings")
+                                const updated = current.map((m) =>
+                                  m.targetAlias === target.alias
+                                    ? { ...m, sourceColumn: e.target.value }
+                                    : m
+                                )
+                                form.setValue("column_mappings", updated)
+                              }}
+                              className="flex-1 text-xs h-8"
+                            />
+                          </div>
+                        )
+                      })}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      输入源表中的实际列名，系统会自动映射到目标字段
                     </p>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+                  </div>
 
-              <FormField
-                control={form.control}
-                name="query_conditions"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>查询条件（JSON）</FormLabel>
-                    <FormControl>
-                      <Input
-                        placeholder='{"field": "value"}（可选）'
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+                  {/* WHERE条件 */}
+                  <FormField
+                    control={form.control}
+                    name="where_conditions"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>查询条件（可选）</FormLabel>
+                        <FormControl>
+                          <Input
+                            placeholder="如: status = '有效' AND biz_year = 2024"
+                            {...field}
+                          />
+                        </FormControl>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          系统会自动拼接 division_id 条件，其他条件请在此输入
+                        </p>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </>
+              )}
+
+              {/* SQL预览 - 仅SQL模式显示 */}
+              {form.watch("import_mode") === "sql" && (
+                <div className="space-y-2">
+                  <Label>SQL预览</Label>
+                  <div className="p-3 bg-muted rounded-md text-xs font-mono whitespace-pre-wrap">
+                    {form.watch("table_name") && form.getValues("column_mappings").some(m => m.sourceColumn.trim() !== "")
+                      ? generateSqlContent(form.getValues())
+                      : "请输入表名和列映射后查看SQL预览"}
+                  </div>
+                </div>
+              )}
 
               <DialogFooter>
                 <Button
@@ -781,14 +1023,16 @@ export function ArchiveBatchListPage() {
                 >
                   取消
                 </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={form.handleSubmit(handlePreview)}
-                  disabled={previewing}
-                >
-                  {previewing ? "预览中..." : "预览"}
-                </Button>
+                {form.watch("import_mode") === "sql" && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={form.handleSubmit(handlePreview)}
+                    disabled={previewing}
+                  >
+                    {previewing ? "预览中..." : "预览"}
+                  </Button>
+                )}
                 <Button type="submit" disabled={creating}>
                   {creating ? "创建中..." : "创建"}
                 </Button>
@@ -1069,10 +1313,54 @@ export function ArchiveBatchListPage() {
                 </div>
                 <div>
                   <label className="text-sm font-medium text-muted-foreground">
-                    数据来源
+                    业务分类
                   </label>
-                  <p className="text-sm">{detailBatch.source_type}</p>
+                  <p className="text-sm">
+                    {(detailBatch as unknown as { batch_category?: string }).batch_category === "registered"
+                      ? "登记类业务"
+                      : (detailBatch as unknown as { batch_category?: string }).batch_category === "non_registered"
+                        ? "非登记类业务"
+                        : detailBatch.source_type || "-"}
+                  </p>
                 </div>
+                <div>
+                  <label className="text-sm font-medium text-muted-foreground">
+                    数据获取方式
+                  </label>
+                  <p className="text-sm">
+                    {(detailBatch as unknown as { source_type?: string }).source_type === "non_registered"
+                      ? "Excel文件导入"
+                      : "数据源SQL导入"}
+                  </p>
+                </div>
+                {(detailBatch as unknown as { source_type?: string }).source_type !== "non_registered" && detailBatch.data_source_id && (
+                  <div>
+                    <label className="text-sm font-medium text-muted-foreground">
+                      数据源ID
+                    </label>
+                    <p className="text-sm">{detailBatch.data_source_id}</p>
+                  </div>
+                )}
+                {(detailBatch as unknown as { source_type?: string }).source_type === "non_registered" && (
+                  <div>
+                    <label className="text-sm font-medium text-muted-foreground">
+                      文件路径
+                    </label>
+                    <p className="text-sm truncate" title={(detailBatch as unknown as { file_path?: string }).file_path}>
+                      {(detailBatch as unknown as { file_path?: string }).file_path || "-"}
+                    </p>
+                  </div>
+                )}
+                {(detailBatch as unknown as { sql_content?: string }).sql_content && (
+                  <div className="col-span-2">
+                    <label className="text-sm font-medium text-muted-foreground">
+                      SQL内容
+                    </label>
+                    <pre className="mt-1 p-2 bg-muted rounded text-xs overflow-auto max-h-32">
+                      {(detailBatch as unknown as { sql_content?: string }).sql_content}
+                    </pre>
+                  </div>
+                )}
                 <div>
                   <label className="text-sm font-medium text-muted-foreground">
                     总数/已完成
@@ -1157,60 +1445,86 @@ export function ArchiveBatchListPage() {
                 </Button>
               </div>
 
-              {/* 批次下的档案列表 */}
-              <div>
-                <label className="text-sm font-medium text-muted-foreground mb-2 block">
-                  档案列表
+              {/* 档案统计概览 */}
+              <div className="pt-4 border-t">
+                <label className="text-sm font-medium text-muted-foreground mb-3 block">
+                  档案统计概览
                 </label>
                 {loadingArchives ? (
                   <p className="text-sm text-muted-foreground">加载中...</p>
-                ) : batchArchives.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">暂无档案</p>
                 ) : (
-                  <div className="border rounded-md max-h-[300px] overflow-y-auto">
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead className="text-xs">业务号</TableHead>
-                          <TableHead className="text-xs">档案类型</TableHead>
-                          <TableHead className="text-xs">页数</TableHead>
-                          <TableHead className="text-xs">状态</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {batchArchives.map((archive) => (
-                          <TableRow key={archive.id}>
-                            <TableCell className="text-xs">
-                              {archive.business_id}
-                            </TableCell>
-                            <TableCell className="text-xs">
-                              {archive.archive_type || "-"}
-                            </TableCell>
-                            <TableCell className="text-xs">
-                              {archive.page_count}页
-                            </TableCell>
-                            <TableCell className="text-xs">
-                              <Badge
-                                variant="secondary"
-                                className={
-                                  archive.file_status === "ready"
-                                    ? "bg-green-100 text-green-700"
-                                    : archive.file_status === "failed"
-                                      ? "bg-red-100 text-red-700"
-                                      : "bg-yellow-100 text-yellow-700"
-                                }
-                              >
-                                {archive.file_status === "ready"
-                                  ? "已处理"
-                                  : archive.file_status === "failed"
-                                    ? "失败"
-                                    : "待处理"}
-                              </Badge>
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
+                  <div className="grid grid-cols-4 gap-4">
+                    {/* 总数统计 */}
+                    <div className="border rounded-lg p-4 bg-muted/30">
+                      <div className="text-2xl font-bold text-primary">
+                        {detailBatch.total_count || 0}
+                      </div>
+                      <div className="text-xs text-muted-foreground mt-1">
+                        档案总数
+                      </div>
+                      <div className="text-xs text-muted-foreground mt-2">
+                        已处理: {(detailBatch as unknown as { completed_count?: number }).completed_count || 0}
+                      </div>
+                    </div>
+
+                    {/* 无档案业务数 */}
+                    <div className="border rounded-lg p-4 bg-muted/30">
+                      <div className="text-2xl font-bold text-orange-600">
+                        {(detailBatch as unknown as { missing_file_count?: number }).missing_file_count || 0}
+                      </div>
+                      <div className="text-xs text-muted-foreground mt-1">
+                        无档案业务
+                      </div>
+                      <div className="text-xs text-muted-foreground mt-2">
+                        {detailBatch.total_count > 0
+                          ? `${Math.round(((detailBatch as unknown as { missing_file_count?: number }).missing_file_count || 0) / detailBatch.total_count * 100)}%`
+                          : "0%"} 无档案率
+                      </div>
+                    </div>
+
+                    {/* 预处理进度 */}
+                    <div className="border rounded-lg p-4 bg-muted/30">
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm">预处理进度</span>
+                        <span className="text-xs text-muted-foreground">
+                          {detailBatch.total_count > 0
+                            ? Math.round(((detailBatch as unknown as { completed_count?: number }).completed_count || 0) / detailBatch.total_count * 100)
+                            : 0}%
+                        </span>
+                      </div>
+                      <div className="mt-2 h-2 bg-background rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-primary transition-all"
+                          style={{
+                            width: `${detailBatch.total_count > 0
+                              ? ((detailBatch as unknown as { completed_count?: number }).completed_count || 0) / detailBatch.total_count * 100
+                              : 0}%`
+                          }}
+                        />
+                      </div>
+                      <div className="flex justify-between text-xs text-muted-foreground mt-2">
+                        <span>待处理: {(detailBatch as unknown as { pending_count?: number }).pending_count || (detailBatch.total_count || 0) - ((detailBatch as unknown as { completed_count?: number }).completed_count || 0)}</span>
+                        <span>已完成: {(detailBatch as unknown as { completed_count?: number }).completed_count || 0}</span>
+                      </div>
+                    </div>
+
+                    {/* 档案类型分布（需API支持） */}
+                    <div className="border rounded-lg p-4 bg-muted/30">
+                      <div className="text-sm font-medium mb-2">档案类型分布</div>
+                      <div className="space-y-1 text-xs">
+                        <div className="flex justify-between">
+                          <span className="text-muted-foreground">登记类档案</span>
+                          <span className="font-medium">-</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-muted-foreground">非登记类档案</span>
+                          <span className="font-medium">-</span>
+                        </div>
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-2">
+                        点击档案类型查看分布
+                      </p>
+                    </div>
                   </div>
                 )}
               </div>

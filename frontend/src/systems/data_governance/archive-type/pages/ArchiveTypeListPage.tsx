@@ -40,8 +40,8 @@ import { systemApi } from "../../template/api/system-client"
 
 /** 匹配逻辑选项 */
 const MATCH_LOGIC_OPTIONS = [
-  { value: "any", label: "匹配任意关键字" },
-  { value: "all", label: "匹配所有关键字" },
+  { value: "fuzzy", label: "模糊匹配（文件名包含任一关键字）" },
+  { value: "exact", label: "精确匹配（文件名完全包含所有关键字）" },
 ]
 
 interface ArchiveTypeItem {
@@ -79,7 +79,7 @@ const initialFormData: ArchiveTypeFormData = {
   parent_code: "",
   match_keywords: [],
   exclude_keywords: [],
-  match_logic: "any",
+  match_logic: "fuzzy",
   priority: 0,
   is_public: true,
   sort_order: 0,
@@ -416,14 +416,14 @@ export function ArchiveTypeListPage() {
                       <Badge
                         variant="outline"
                         className={
-                          archiveType.match_logic === "all"
+                          archiveType.match_logic === "exact"
                             ? "bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-400"
                             : "bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400"
                         }
                       >
-                        {archiveType.match_logic === "all"
-                          ? "全部匹配"
-                          : "任意匹配"}
+                        {archiveType.match_logic === "exact"
+                          ? "精确匹配"
+                          : "模糊匹配"}
                       </Badge>
                     </TableCell>
                     <TableCell className="p-3">

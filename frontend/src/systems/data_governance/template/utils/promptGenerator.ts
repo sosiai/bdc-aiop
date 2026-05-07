@@ -72,23 +72,33 @@ export function generateUserPromptWithMappings(
   fields: FieldWithMapping[],
 ): string {
   if (!fields.length) {
-    return "任务：请根据档案内容提取所需字段信息\n\n注意：\n- 找不到时直接输出空字符串\n- 严格遵守 JSON Schema 规范输出 JSON"
+    return "任务：请根据档案内容提取所需字段信息\n\n提取关键字说明：\n\n注意事项：\n- 找不到对应字段时直接输出空字符串，不要编造数据\n- 严格按照字段说明提取，不要混淆相似字段\n- 输出结果必须符合 JSON Schema 规范"
   }
 
   const fieldNames = fields.map((f) => f.field.name).join("、")
   let prompt = `任务：提取${fieldNames}\n\n提取关键字说明：\n`
 
   fields.forEach(({ field, mappings }) => {
+    // 构建提取说明
+    let extractDesc = ""
+
     if (mappings.length > 0) {
-      // 使用提取关键字的描述，如果有的话
-      const keywordDescs = mappings
+      // 使用映射的 description 作为提取说明
+      const descriptions = mappings
         .filter((m) => m.description)
-        .map((m) => m.description)
-        .join("；")
-      prompt += `\n- ${field.name}：${keywordDescs || field.description || "无特殊说明"}`
-    } else {
-      prompt += `\n- ${field.name}：${field.description || "无特殊说明"}`
+        .map((m) => `提取${m.description}的内容`)
+      if (descriptions.length > 0) {
+        extractDesc = descriptions.join("；")
+      }
     }
+
+    if (!extractDesc) {
+      extractDesc = field.description
+        ? `提取${field.description}的内容`
+        : "无特殊说明"
+    }
+
+    prompt += `\n- ${field.name}：${extractDesc}`
 
     if (field.isEnum && field.enumValues?.length) {
       prompt += `，可选值为：${field.enumValues.join("、")}`

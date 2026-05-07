@@ -155,7 +155,8 @@
 | type_name | VARCHAR(100) | N | - | - | 类型名称，如 买卖合同 |
 | category | VARCHAR(50) | Y | - | - | 分类 |
 | parent_code | VARCHAR(50) | Y | - | - | 父级类型编码 |
-| match_keywords | JSON | Y | - | - | 匹配关键字 ["合同", "契约", "补充协议"] |
+| match_keywords | JSON | Y | - | - | 匹配关键字 {"合同": 0, "契约": 1} |
+| exclude_keywords | JSON | Y | - | - | 排除关键字 {"补充协议": 0, "变更": 1} |
 | match_logic | VARCHAR(20) | Y | 'any' | - | 匹配逻辑：any/all |
 | priority | INTEGER | Y | 0 | - | 档案类型优先级 |
 | sort_order | INTEGER | Y | 0 | - | 排序号 |
@@ -331,6 +332,7 @@
 | id | BIGINT | N | - | PK | 主键 |
 | batch_no | VARCHAR(50) | N | - | UK | 批次编号 |
 | batch_name | VARCHAR(200) | N | - | - | 批次名称 |
+| category | VARCHAR(20) | Y | 'registered' | - | 批次分类：registered/non_registered |
 | division_id | BIGINT | N | - | FK | 所属区县 |
 | data_source_id | BIGINT | Y | - | FK | 数据源ID |
 | data_source_sql_id | BIGINT | Y | - | FK | SQL模板ID |
@@ -343,7 +345,7 @@
 | created_at | TIMESTAMP TZ | Y | NOW() | - | 创建时间 |
 | updated_at | TIMESTAMP TZ | Y | NOW() | - | 更新时间 |
 
-**索引**: PRIMARY KEY (id), UNIQUE (batch_no), INDEX (division_id), INDEX (status), INDEX (data_source_sql_id)
+**索引**: PRIMARY KEY (id), UNIQUE (batch_no), INDEX (division_id), INDEX (status), INDEX (data_source_sql_id), INDEX (category)
 
 ---
 
@@ -406,6 +408,9 @@
 | business_id | VARCHAR(100) | N | - | - | 业务号 |
 | business_type | VARCHAR(50) | N | - | - | 业务类型 |
 | datasource | VARCHAR(20) | N | - | - | 数据来源：1100/2020/1910 |
+| imgno | VARCHAR(100) | Y | - | - | 图片编号（用于文件获取） |
+| instid | BIGINT | Y | - | - | 实例ID（用于2020数据源） |
+| img_urls | VARCHAR(500) | Y | - | - | 图片URL模板（用于1910数据源） |
 | dyid | VARCHAR(100) | Y | - | - | 登记系统DYID |
 | maintype_id | VARCHAR(50) | Y | - | - | 主类型ID |
 | maintype_name | VARCHAR(100) | Y | - | - | 主类型名称 |
@@ -417,7 +422,7 @@
 | created_at | TIMESTAMP TZ | Y | NOW() | - | 创建时间 |
 | updated_at | TIMESTAMP TZ | Y | NOW() | - | 更新时间 |
 
-**索引**: PRIMARY KEY (id), INDEX (batch_id), INDEX (business_id), INDEX (division_id), INDEX (datasource), UNIQUE (batch_id, business_id, datasource)
+**索引**: PRIMARY KEY (id), INDEX (batch_id), INDEX (business_id), INDEX (division_id), INDEX (datasource), INDEX (imgno), INDEX (instid), UNIQUE (batch_id, business_id, datasource)
 
 ---
 
@@ -772,6 +777,7 @@
 | bdc_archive_batch | idx_division | INDEX | division_id |
 | bdc_archive_batch | idx_status | INDEX | status |
 | bdc_archive_batch | idx_source_sql | INDEX | data_source_sql_id |
+| bdc_archive_batch | idx_category | INDEX | category |
 | bdc_archive | pk_archive | PRIMARY | id |
 | bdc_archive | uk_archive | UNIQUE | business_id, archive_type, datasource, archive_code |
 | bdc_archive | idx_business | INDEX | business_id |
@@ -789,6 +795,8 @@
 | bdc_business_source | idx_business | INDEX | business_id |
 | bdc_business_source | idx_division | INDEX | division_id |
 | bdc_business_source | idx_datasource | INDEX | datasource |
+| bdc_business_source | idx_imgno | INDEX | imgno |
+| bdc_business_source | idx_instid | INDEX | instid |
 
 ### 4.3 ocr-api 索引
 
@@ -921,6 +929,7 @@
 
 ---
 
-**文档版本**: 1.0
+**文档版本**: 1.1
 **创建时间**: 2026-03-17
-**最后更新**: 2026-03-22
+**最后更新**: 2026-05-07
+**更新内容**: 添加 exclude_keywords 字段到 archive_type，添加 category 字段到 archive_batch，添加 imgno/instid/img_urls 字段到 business_source

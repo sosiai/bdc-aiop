@@ -216,6 +216,20 @@ async def create_validation(
             "output_schema": current_version.output_schema,
         }
 
+        # 测绘院大模型配置（model_provider=ceyuan 时使用，需要 workflow_id）
+        if model_provider_str == "ceyuan":
+            if not template.workflow_id:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"选择测绘院大模型时必须配置 workflow_id（流程ID）",
+                )
+            payload["ceyuan_config"] = {
+                "workflow_id": template.workflow_id,
+                "model_name": template.model_name,
+                "system_prompt": current_version.system_prompt or "",
+                "user_prompt": current_version.user_prompt or "",
+            }
+
         message_id = await mq_producer.publish_task(
             queue_name=queue_name,
             payload=payload,
@@ -396,10 +410,27 @@ async def get_validation_results(
         field_results=[
             OcrResultResponse(
                 id=r.id,
-                field_name=r.field_name,
-                field_value=r.field_value,
-                confidence=r.confidence,
-                source_field_id=r.source_field_id,
+                subtask_id=r.subtask_id,
+                business_id=r.business_id,
+                business_type=r.business_type,
+                division_id=r.division_id,
+                archive_id=r.archive_id,
+                archive_type=r.archive_type,
+                archive_file_uuids=r.archive_file_uuids,
+                archive_code=r.archive_code,
+                ocr_template_id=r.ocr_template_id,
+                ocr_result_json=r.ocr_result_json,
+                parse_status=r.parse_status,
+                parse_error=r.parse_error,
+                audit_status=r.audit_status,
+                audit_type=r.audit_type,
+                audit_rule=r.audit_rule,
+                audited_by=r.audited_by,
+                audited_at=r.audited_at,
+                audit_comment=r.audit_comment,
+                is_synced=r.is_synced,
+                synced_at=r.synced_at,
+                sync_fail_reason=r.sync_fail_reason,
             )
             for r in results
         ],
@@ -721,7 +752,6 @@ async def list_validation_fields(
                 audited_by=f.audited_by,
                 audited_at=f.audited_at,
                 audit_comment=f.audit_comment,
-                source_field_id=f.source_field_id,
                 created_at=f.created_at,
             ).model_dump()
             for f in paginated_fields

@@ -6,10 +6,8 @@
 import axios from "axios"
 
 const SYSTEM_API_BASE = "/api/v1/dg"
-const MAIN_API_URL = import.meta.env.VITE_MAIN_API_URL ?? ""
-
 const systemApiClient = axios.create({
-  baseURL: MAIN_API_URL,
+  baseURL: "/api/v1/dg",
   timeout: 30000,
   headers: {
     "Content-Type": "application/json",

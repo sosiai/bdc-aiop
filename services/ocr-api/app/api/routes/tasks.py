@@ -197,7 +197,7 @@ async def create_task(
             "imgno": archive_id,  # 图像编号
             "img_type": template.archive_type,  # OCR 图像类型
             "file_paths": file_paths,  # MinIO 文件路径列表
-            "model_provider": template.model_provider.value,  # ollama / internal / custom
+            "model_provider": template.model_provider.value,  # ollama / internal / custom / ceyuan
             "concurrency": task_data.concurrency,  # 并发数限制
             # Ollama 配置（model_provider=ollama 时使用）
             "ollama_config": {
@@ -210,6 +210,20 @@ async def create_task(
             "ocr_flow_config": ocr_flow_config,
             "output_schema": current_version.output_schema,
         }
+
+        # 测绘院大模型配置（model_provider=ceyuan 时使用，需要 workflow_id）
+        if template.model_provider.value == "ceyuan":
+            if not template.workflow_id:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"选择测绘院大模型时必须配置 workflow_id（流程ID）",
+                )
+            payload["ceyuan_config"] = {
+                "workflow_id": template.workflow_id,
+                "model_name": template.model_name,
+                "system_prompt": current_version.system_prompt or "",
+                "user_prompt": current_version.user_prompt or "",
+            }
 
         # 发送 MQ 消息
         message_id = await mq_producer.publish_task(
@@ -495,6 +509,20 @@ async def resume_task(
             "ocr_flow_config": ocr_flow_config,
             "output_schema": current_version.output_schema,
         }
+
+        # 测绘院大模型配置（model_provider=ceyuan 时使用，需要 workflow_id）
+        if template.model_provider.value == "ceyuan":
+            if not template.workflow_id:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"选择测绘院大模型时必须配置 workflow_id（流程ID）",
+                )
+            payload["ceyuan_config"] = {
+                "workflow_id": template.workflow_id,
+                "model_name": template.model_name,
+                "system_prompt": current_version.system_prompt or "",
+                "user_prompt": current_version.user_prompt or "",
+            }
 
         queue_name = subtask.queue_name or settings.OCR_QUEUE_NORMAL
         priority = task.priority.value if hasattr(task.priority, "value") else task.priority

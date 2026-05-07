@@ -58,7 +58,13 @@ async def create_template(
     - **version**: 初始版本配置
     """
     template_dict = template_data.model_dump()
-    template = await crud.create_template(session, template_dict)
+    try:
+        template = await crud.create_template(session, template_dict)
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e),
+        )
 
     return MessageResponse(
         success=True,
@@ -179,7 +185,13 @@ async def update_template(
         )
 
     template_dict = template_data.model_dump(exclude_unset=True)
-    template = await crud.update_template(session, template_id, template_dict)
+    try:
+        template = await crud.update_template(session, template_id, template_dict)
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e),
+        )
 
     if not template:
         raise HTTPException(

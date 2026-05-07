@@ -337,3 +337,62 @@ def mark_archive_generated(
         count += 1
     session.commit()
     return count
+
+
+def get_batch_stats(*, session: Session, batch_id: int) -> dict:
+    """
+    获取批次统计信息
+
+    - business_count: 业务来源数量 (bdc_business_source)
+    - archive_type_count: 档案类型数量 (bdc_archive)
+    - file_count: 文件总数 (bdc_archive_file)
+    - preprocessed_count: 已预处理文件数
+    - pending_count: 待处理文件数
+    """
+    from sqlalchemy import func, distinct
+    from app.systems.data_governance.archive.models import ArchiveFile
+
+    # 1. 业务来源数量
+    business_stmt = select(func.count(BusinessSource.id)).where(
+        BusinessSource.batch_id == batch_id
+    )
+    business_count = session.exec(business_stmt).first() or 0
+
+    # 2. 档案类型数量 (distinct archive_type)
+    archive_type_stmt = select(func.count(distinct(Archive.archive_type))).where(
+        Archive.batch_id == batch_id
+    )
+    archive_type_count = session.exec(archive_type_stmt).first() or 0
+
+    # 3. 文件总数 (关联 archive -> archive_file)
+    file_stmt = select(func.count(ArchiveFile.id)).join(
+        Archive, ArchiveFile.archive_id == Archive.id
+    ).where(Archive.batch_id == batch_id)
+    file_count = session.exec(file_stmt).first() or 0
+
+    # 4. 已预处理文件数
+    preprocessed_stmt = select(func.count(ArchiveFile.id)).join(
+        Archive, ArchiveFile.archive_id == Archive.id
+    ).where(
+        Archive.batch_id == batch_id,
+        ArchiveFile.is_preprocessed == True
+    )
+    preprocessed_count = session.exec(preprocessed_stmt).first() or 0
+
+    # 5. 待处理文件数 (file_status = PENDING)
+    pending_stmt = select(func.count(ArchiveFile.id)).join(
+        Archive, ArchiveFile.archive_id == Archive.id
+    ).where(
+        Archive.batch_id == batch_id,
+        Archive.file_status == ArchiveFileStatus.PENDING
+    )
+    pending_count = session.exec(pending_stmt).first() or 0
+
+    return {
+        "batch_id": batch_id,
+        "business_count": business_count,
+        "archive_type_count": archive_type_count,
+        "file_count": file_count,
+        "preprocessed_count": preprocessed_count,
+        "pending_count": pending_count,
+    }

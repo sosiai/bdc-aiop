@@ -16,7 +16,9 @@ from app.core.config import settings
 from app.core.db import get_db_session
 from app.core.archive_client import archive_client
 from app import crud
-from app.models import SubtaskStatus
+from app.models import SubtaskStatus, OcrResult, TemplateVersion
+from app.events import event_bus, TaskProgressEvent, EventType
+from sqlalchemy import select
 
 logger = logging.getLogger(__name__)
 
@@ -129,6 +131,70 @@ class ResultConsumer:
                     f"status={subtask.status}, "
                     f"task_status={task.status if task else 'N/A'}"
                 )
+
+                # 发布任务进度事件
+                if task:
+                    progress_event = TaskProgressEvent(
+                        event_type=EventType.TASK_PROGRESS,
+                        task_id=task.id,
+                        progress=task.progress or 0.0,
+                        completed_count=task.completed_count or 0,
+                        failed_count=task.failed_count or 0,
+                        total_count=task.total_count or 0,
+                        status=task.status.value if hasattr(task.status, 'value') else str(task.status),
+                    )
+                    await event_bus.publish_task_progress(progress_event)
+
+                # 自动调用字段映射引擎解析 OCR 结果
+                if status == "SUCCESS" and ocr_result_json:
+                    try:
+                        # 查询刚创建的 OcrResult
+                        result_record = await session.execute(
+                            select(OcrResult).where(OcrResult.subtask_id == subtask_id)
+                        )
+                        ocr_result = result_record.scalar_one_or_none()
+
+                        if ocr_result:
+                            # 获取模板 ID（从 template_version_id 获取 template_id）
+                            template_id = None
+                            if subtask.template_version_id:
+                                version_record = await session.execute(
+                                    select(TemplateVersion).where(
+                                        TemplateVersion.id == subtask.template_version_id
+                                    )
+                                )
+                                version = version_record.scalar_one_or_none()
+                                if version:
+                                    template_id = version.template_id
+
+                            logger.info(
+                                f"Result Consumer: 开始解析 OCR 结果: "
+                                f"ocr_result_id={ocr_result.id}, template_id={template_id}"
+                            )
+
+                            # 调用字段映射引擎
+                            fields, unions = await crud.parse_and_merge_ocr_result(
+                                session=session,
+                                ocr_result_id=ocr_result.id,
+                                ocr_json=ocr_result_json,
+                                template_id=template_id,
+                            )
+
+                            # 更新解析状态
+                            ocr_result.parse_status = "completed"
+                            await session.flush()
+
+                            logger.info(
+                                f"Result Consumer: OCR 结果解析完成: "
+                                f"fields={len(fields)}, unions={len(unions)}"
+                            )
+                    except Exception as e:
+                        logger.error(f"Result Consumer: OCR 结果解析失败: {e}")
+                        # 标记解析失败（不影响主任务状态）
+                        if ocr_result:
+                            ocr_result.parse_status = "failed"
+                            ocr_result.parse_error = str(e)
+                            await session.flush()
             else:
                 logger.warning(f"Result Consumer: 子任务 {subtask_id} 不存在")
 

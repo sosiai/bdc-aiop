@@ -145,6 +145,47 @@ class MQProducer:
         except Exception:
             return False
 
+    async def publish_preprocess_stats(
+        self,
+        batch_id: int,
+        archive_file_id: int,
+        success: bool,
+    ) -> bool:
+        """
+        发布预处理完成统计消息
+
+        Args:
+            batch_id: 批次ID
+            archive_file_id: 档案文件ID
+            success: 预处理是否成功
+
+        Returns:
+            是否发布成功
+        """
+        await self.connect()
+
+        message_body = {
+            "batch_id": batch_id,
+            "archive_file_id": archive_file_id,
+            "success": success,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+
+        message = Message(
+            body=json.dumps(message_body, ensure_ascii=False).encode(),
+            content_type="application/json",
+            delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
+        )
+
+        try:
+            await self._channel.default_exchange.publish(
+                message,
+                routing_key="archive.preprocess.stats",
+            )
+            return True
+        except Exception:
+            return False
+
 
 # 全局 MQ 生产者实例
 mq_producer = MQProducer()

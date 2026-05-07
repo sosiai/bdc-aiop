@@ -2,16 +2,17 @@
 档案管理 API 路由
 """
 import uuid
-from typing import Optional
+from typing import Any, Optional
 
 from fastapi import APIRouter, HTTPException, Query, UploadFile, File, status, Response
 from sqlmodel import Session
 
 from app.core.deps import SessionDep
 from app.core.external_db import external_db_manager
+from app.core.mq_producer import mq_producer
 from app.core.storage import storage_manager
 from app.systems.data_governance.archive import crud as archive_crud
-from app.systems.data_governance.archive.models import ArchiveFileStatus
+from app.systems.data_governance.archive.models import ArchiveFileStatus, BusinessSource
 from app.systems.data_governance.archive.schemas import (
     ArchiveBatchCreateRequest,
     ArchiveBatchResponse,
@@ -29,6 +30,7 @@ from app.systems.data_governance.archive.schemas import (
     BatchImportResponse,
     BatchPreprocessRequest,
     BatchPreprocessResponse,
+    BatchStatsResponse,
     BatchStatusUpdateRequest,
     BatchTriggerResponse,
     BusinessSourceCreateRequest,
@@ -101,6 +103,19 @@ async def get_batch(
     if not batch:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="批次不存在")
     return ArchiveBatchResponse.model_validate(batch)
+
+
+@router.get("/batches/{batch_id}/stats", response_model=BatchStatsResponse)
+async def get_batch_stats(
+    session: SessionDep,
+    batch_id: int,
+) -> BatchStatsResponse:
+    """获取批次统计信息"""
+    batch = archive_crud.get_archive_batch(session=session, batch_id=batch_id)
+    if not batch:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="批次不存在")
+    stats = archive_crud.get_batch_stats(session=session, batch_id=batch_id)
+    return BatchStatsResponse(**stats)
 
 
 @router.put("/batches/{batch_id}", response_model=ArchiveBatchResponse)
@@ -253,7 +268,7 @@ async def batch_download_archives(
     for archive_id in request.archive_ids:
         archive = archive_crud.get_archive(session=session, archive_id=archive_id)
         if archive:
-            files = archive_crud.get_archive_files(session=session, archive_id=archive_id)
+            files, _ = archive_crud.get_archive_files(session=session, archive_id=archive_id)
             archives.append({
                 "id": archive.id,
                 "business_id": archive.business_id,
@@ -312,28 +327,190 @@ async def import_archives_from_datasource(
     """
     从数据源导入档案
 
-    根据批次的 data_source_id 和 query_conditions，
-    模拟从外部数据源查询并创建档案记录。
-    实际实现需要根据配置的外部数据库连接执行 SQL 查询。
+    根据批次的 data_source_sql_id 从 bdc_data_source_sql 表获取 SQL 模板，
+    连接外部数据库执行查询，将结果批量插入到 bdc_business_source 表。
+    支持事务处理，失败时自动回滚。
     """
     batch = archive_crud.get_archive_batch(session=session, batch_id=batch_id)
     if not batch:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="批次不存在")
 
-    # 模拟从数据源查询 - 实际实现需要连接外部数据库
-    # 这里先实现基础逻辑，根据 query_conditions 模拟导入
     query_conditions = batch.query_conditions or {}
-
-    # 模拟导入逻辑：创建示例档案记录
     imported_count = 0
     failed_count = 0
     failed_business_ids = []
 
-    # 如果批次设置了数据源ID和查询条件，则尝试导入
-    if batch.data_source_id or batch.data_source_sql_id:
-        # TODO: 实际实现需要根据 data_source_id 连接外部数据库执行 SQL
-        # 目前模拟创建 0 条记录，提示需要配置实际数据源
-        pass
+    # 如果批次设置了 data_source_sql_id，则从 SQL 模板执行导入
+    if batch.data_source_sql_id:
+        from sqlmodel import select
+        from app.systems.data_governance.archive.models import DataSourceSql, DataSource
+
+        # 1. 获取 SQL 模板
+        sql_template_record = session.get(DataSourceSql, batch.data_source_sql_id)
+        if not sql_template_record:
+            return BatchImportResponse(
+                success=False,
+                message=f"SQL模板 {batch.data_source_sql_id} 不存在",
+                imported_count=0,
+                failed_count=0,
+                failed_business_ids=[],
+            )
+
+        if not sql_template_record.is_active:
+            return BatchImportResponse(
+                success=False,
+                message=f"SQL模板 {batch.data_source_sql_id} 未启用",
+                imported_count=0,
+                failed_count=0,
+                failed_business_ids=[],
+            )
+
+        # 2. 获取数据源配置
+        ds_config = session.get(DataSource, sql_template_record.data_source_id)
+        if not ds_config:
+            return BatchImportResponse(
+                success=False,
+                message=f"数据源 {sql_template_record.data_source_id} 不存在",
+                imported_count=0,
+                failed_count=0,
+                failed_business_ids=[],
+            )
+
+        if not ds_config.is_active:
+            return BatchImportResponse(
+                success=False,
+                message=f"数据源 {sql_template_record.data_source_id} 未启用",
+                imported_count=0,
+                failed_count=0,
+                failed_business_ids=[],
+            )
+
+        # 3. 解析 SQL 模板，注入查询条件
+        sql = sql_template_record.sql_template
+        params: dict[str, Any] = {}
+
+        # 从 query_conditions 中提取参数
+        if query_conditions:
+            for key, value in query_conditions.items():
+                params[key] = value
+
+        # 注入 division_id 过滤（必需）
+        sql = external_db_manager.inject_division_filter(
+            sql,
+            batch.division_id,
+            "division_id"
+        )
+        params["current_division_id"] = batch.division_id
+
+        # 4. 解析 SQL 别名，验证必需字段
+        aliases = external_db_manager.parse_sql_aliases(sql)
+        missing_required = external_db_manager.validate_required_aliases(aliases)
+        if missing_required:
+            return BatchImportResponse(
+                success=False,
+                message=f"SQL缺少必需别名: {', '.join(missing_required)}",
+                imported_count=0,
+                failed_count=0,
+                failed_business_ids=[],
+            )
+
+        try:
+            # 5. 获取外部数据库引擎并执行查询
+            ds_config_dict = ds_config.model_dump()
+            engine = external_db_manager.get_engine(ds_config_dict)
+            rows = external_db_manager.execute_query(engine, sql, params)
+
+            if not rows:
+                # 没有数据，更新批次总数并返回
+                archive_crud.update_archive_batch(
+                    session=session,
+                    batch=batch,
+                    batch_in={"total_count": 0}
+                )
+                return BatchImportResponse(
+                    success=True,
+                    message="查询结果为空",
+                    imported_count=0,
+                    failed_count=0,
+                    failed_business_ids=[],
+                )
+
+            # 6. 批量插入到 bdc_business_source
+            # 字段别名到 BusinessSource 字段的映射
+            field_mapping = {
+                "business_id": "business_id",
+                "datasource": "datasource",
+                "division_id": "division_id",
+                "business_type": "business_type",
+                "dyid": "dyid",
+                "maintype_id": "maintype_id",
+                "maintype_name": "maintype_name",
+                "subtype_id": "subtype_id",
+                "subtype_name": "subtype_name",
+            }
+
+            # 用于批量插入的记录列表
+            business_sources_to_insert: list[dict[str, Any]] = []
+
+            for row in rows:
+                try:
+                    # 构建业务来源记录
+                    source_data = dict(row)  # 保留原始数据
+                    source_in: dict[str, Any] = {
+                        "batch_id": batch_id,
+                        "source_data": source_data,
+                        "division_id": batch.division_id,
+                    }
+
+                    # 映射字段（别名不区分大小写）
+                    for alias_key, target_field in field_mapping.items():
+                        alias_lower = alias_key.lower()
+                        if alias_lower in row:
+                            source_in[target_field] = row[alias_lower]
+                        elif target_field in ["business_id", "datasource", "division_id", "business_type"]:
+                            # 必需字段如果没有值，抛出错误
+                            raise ValueError(f"必需字段 {alias_key} 值为空")
+
+                    # 设置默认值
+                    if "is_archive_gen" not in source_in:
+                        source_in["is_archive_gen"] = False
+
+                    business_sources_to_insert.append(source_in)
+
+                except Exception as row_err:
+                    failed_count += 1
+                    biz_id = row.get("business_id", "unknown")
+                    failed_business_ids.append(str(biz_id))
+
+            # 7. 批量插入（使用事务保证原子性）
+            if business_sources_to_insert:
+                try:
+                    # 直接使用 session.add 而非 crud.create_business_source
+                    # 因为 crud 函数内部会 commit，导致事务无法统一回滚
+                    for source_in in business_sources_to_insert:
+                        source = BusinessSource(**source_in)
+                        session.add(source)
+                    session.flush()  # 刷入数据库但未提交
+                    session.commit()  # 提交事务
+                    imported_count = len(business_sources_to_insert)
+                except Exception as insert_err:
+                    session.rollback()
+                    return BatchImportResponse(
+                        success=False,
+                        message=f"批量插入失败，已回滚: {str(insert_err)}",
+                        imported_count=0,
+                        failed_count=0,
+                        failed_business_ids=[],
+                    )
+
+        except Exception as e:
+            return BatchImportResponse(
+                success=False,
+                message=f"查询外部数据源失败: {str(e)}",
+                imported_count=imported_count,
+                failed_count=failed_count,
+                failed_business_ids=failed_business_ids,
+            )
 
     # 更新批次总数
     archive_crud.update_archive_batch(
@@ -378,13 +555,25 @@ async def trigger_batch_preprocess(
     )
 
     triggered_count = 0
+    archive_ids_to_process = []
+
     for archive in archives:
-        files = archive_crud.get_archive_files(session=session, archive_id=archive.id)
+        files, _ = archive_crud.get_archive_files(session=session, archive_id=archive.id)
         for file in files:
             if not file.is_preprocessed:
-                # TODO: 发布预处理任务到 MQ
-                # mq_producer.publish_preprocess_task(...)
+                archive_ids_to_process.append(archive.id)
                 triggered_count += 1
+
+    # 批量发布预处理任务到 MQ
+    if archive_ids_to_process:
+        await mq_producer.publish_batch_task(
+            batch_id=batch_id,
+            division_id=batch.division_id,
+            archive_type=batch.archive_type or "",
+            source_type=batch.source_type,
+            archive_ids=archive_ids_to_process,
+            priority=2,
+        )
 
     # 更新批次状态为处理中
     archive_crud.update_archive_batch(
@@ -421,7 +610,7 @@ async def preprocess_archive(
     if not archive:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="档案不存在")
 
-    files = archive_crud.get_archive_files(session=session, archive_id=archive_id)
+    files, _ = archive_crud.get_archive_files(session=session, archive_id=archive_id)
 
     if not files:
         return ArchivePreprocessResponse(
@@ -432,10 +621,17 @@ async def preprocess_archive(
 
     # 初始化预处理器
     preprocessor = PreprocessorService(
-        storage_manager=storage_manager,
-        default_dpi=request.dpi,
-        default_quality=request.quality,
+        storage=storage_manager,
+        pdf_config={"dpi": request.dpi or 150, "quality": request.quality or 95},
     )
+
+    # 将字符串 preprocess_type 转换为 PreprocessType 枚举
+    preprocess_type_map = {
+        "pdf_to_image": PreprocessType.PDF_ONLY,
+        "image_compress": PreprocessType.IMAGE_ONLY,
+        "all": PreprocessType.AUTO,
+    }
+    preprocess_type_enum = preprocess_type_map.get(request.preprocess_type, PreprocessType.AUTO)
 
     processed_count = 0
     failed_files = []
@@ -457,43 +653,108 @@ async def preprocess_archive(
             original_data = storage_manager.download_file(file.file_path)
 
             # 2. 预处理
-            new_path, metadata = preprocessor.preprocess_file(
-                file_data=original_data,
+            result = preprocessor.preprocess_file(
+                file_bytes=original_data,
                 filename=file.file_name,
-                preprocess_type=request.preprocess_type,
-                dpi=request.dpi,
-                quality=request.quality,
+                preprocess_type=preprocess_type_enum,
             )
 
-            # 3. 更新文件记录
-            update_data: dict = {
-                "is_preprocessed": True,
-                "preprocess_params": {
-                    "preprocess_type": request.preprocess_type,
-                    "dpi": request.dpi,
-                    "quality": request.quality,
-                    **metadata,
-                },
-            }
+            # 3. 获取所有页面路径
+            all_paths = result.stored_path.split(",") if result.stored_path else []
+            page_count = result.metadata.page_count
 
-            # 如果返回了新的存储路径，更新 file_path
-            if "stored_path" in metadata:
-                update_data["file_path"] = metadata["stored_path"]
-            elif "stored_paths" in metadata and metadata["stored_paths"]:
-                update_data["file_path"] = metadata["stored_paths"][0]
+            # 如果是多页PDF，创建多个文件记录
+            if page_count > 1 and len(all_paths) > 1:
+                # 更新第一条记录（第一页）
+                first_path = all_paths[0]
+                update_data: dict = {
+                    "is_preprocessed": True,
+                    "page_number": 1,
+                    "file_path": first_path,
+                    "preprocess_params": {
+                        "preprocess_type": request.preprocess_type,
+                        "dpi": request.dpi,
+                        "quality": request.quality,
+                        "page_count": page_count,
+                        "original_size": result.metadata.original_size,
+                        "processed_size": result.metadata.processed_size,
+                        "original_file_id": file.id,
+                    },
+                }
+                archive_crud.update_archive_file(
+                    session=session,
+                    file_record=file,
+                    file_in=update_data,
+                )
+                processed_count += 1
 
-            # 更新尺寸信息
-            if "processed_width" in metadata:
-                update_data["width"] = metadata["processed_width"]
-            if "processed_height" in metadata:
-                update_data["height"] = metadata["processed_height"]
+                # 为第2-N页创建新的文件记录
+                for page_idx, page_path in enumerate(all_paths[1:], start=2):
+                    new_file_data = {
+                        "archive_id": archive.id,
+                        "file_uuid": f"{file.file_uuid}_page_{page_idx}",
+                        "file_name": file.file_name,
+                        "file_path": page_path,
+                        "file_size": None,
+                        "file_type": "image/jpeg",
+                        "page_number": page_idx,
+                        "width": None,
+                        "height": None,
+                        "dpi": request.dpi or 150,
+                        "is_preprocessed": True,
+                        "preprocess_params": {
+                            "preprocess_type": request.preprocess_type,
+                            "dpi": request.dpi,
+                            "quality": request.quality,
+                            "page_count": page_count,
+                            "original_size": result.metadata.original_size,
+                            "processed_size": result.metadata.processed_size,
+                            "original_file_id": file.id,
+                        },
+                        "storage_location": "minio",
+                    }
+                    archive_crud.create_archive_file(session=session, file_in=new_file_data)
+                    processed_count += 1
 
-            archive_crud.update_archive_file(
-                session=session,
-                file_record=file,
-                file_in=update_data,
+                # 更新档案的页数
+                current_page_count = archive.page_count or 0
+                new_total_pages = current_page_count + page_count - 1
+                archive_crud.update_archive(
+                    session=session,
+                    archive=archive,
+                    archive_in={"page_count": new_total_pages}
+                )
+
+            else:
+                # 单页文件，直接更新记录
+                update_data: dict = {
+                    "is_preprocessed": True,
+                    "preprocess_params": {
+                        "preprocess_type": request.preprocess_type,
+                        "dpi": request.dpi,
+                        "quality": request.quality,
+                        "page_count": page_count,
+                        "original_size": result.metadata.original_size,
+                        "processed_size": result.metadata.processed_size,
+                    },
+                }
+
+                if all_paths:
+                    update_data["file_path"] = all_paths[0]
+
+                archive_crud.update_archive_file(
+                    session=session,
+                    file_record=file,
+                    file_in=update_data,
+                )
+                processed_count += 1
+
+            # 发送成功统计消息
+            await mq_producer.publish_preprocess_stats(
+                batch_id=archive.batch_id or 0,
+                archive_file_id=file.id,
+                success=True,
             )
-            processed_count += 1
 
         except Exception as e:
             failed_files.append({"file_id": file.id, "error": str(e)})
@@ -502,6 +763,12 @@ async def preprocess_archive(
                 session=session,
                 file_record=file,
                 file_in={"preprocess_fail_reason": str(e)},
+            )
+            # 发送失败统计消息
+            await mq_producer.publish_preprocess_stats(
+                batch_id=archive.batch_id or 0,
+                archive_file_id=file.id,
+                success=False,
             )
 
     # 更新档案状态
@@ -542,10 +809,17 @@ async def batch_preprocess_archives(
 
     # 初始化预处理器
     preprocessor = PreprocessorService(
-        storage_manager=storage_manager,
-        default_dpi=request.dpi,
-        default_quality=request.quality,
+        storage=storage_manager,
+        pdf_config={"dpi": request.dpi or 150, "quality": request.quality or 95},
     )
+
+    # 将字符串 preprocess_type 转换为 PreprocessType 枚举
+    preprocess_type_map = {
+        "pdf_to_image": PreprocessType.PDF_ONLY,
+        "image_compress": PreprocessType.IMAGE_ONLY,
+        "all": PreprocessType.AUTO,
+    }
+    preprocess_type_enum = preprocess_type_map.get(request.preprocess_type, PreprocessType.AUTO)
 
     for archive_id in request.archive_ids:
         try:
@@ -555,7 +829,7 @@ async def batch_preprocess_archives(
                 failed_count += 1
                 continue
 
-            files = archive_crud.get_archive_files(session=session, archive_id=archive_id)
+            files, _ = archive_crud.get_archive_files(session=session, archive_id=archive_id)
 
             # 更新档案状态为处理中
             archive_crud.update_archive(
@@ -575,41 +849,99 @@ async def batch_preprocess_archives(
                     original_data = storage_manager.download_file(file.file_path)
 
                     # 2. 预处理
-                    new_path, metadata = preprocessor.preprocess_file(
-                        file_data=original_data,
+                    result = preprocessor.preprocess_file(
+                        file_bytes=original_data,
                         filename=file.file_name,
-                        preprocess_type=request.preprocess_type,
-                        dpi=request.dpi,
-                        quality=request.quality,
+                        preprocess_type=preprocess_type_enum,
                     )
 
-                    # 3. 更新文件记录
-                    update_data: dict = {
-                        "is_preprocessed": True,
-                        "preprocess_params": {
-                            "preprocess_type": request.preprocess_type,
-                            "dpi": request.dpi,
-                            "quality": request.quality,
-                            **metadata,
-                        },
-                    }
+                    # 3. 获取所有页面路径
+                    all_paths = result.stored_path.split(",") if result.stored_path else []
+                    page_count = result.metadata.page_count
 
-                    if "stored_path" in metadata:
-                        update_data["file_path"] = metadata["stored_path"]
-                    elif "stored_paths" in metadata and metadata["stored_paths"]:
-                        update_data["file_path"] = metadata["stored_paths"][0]
+                    # 如果是多页PDF，创建多个文件记录
+                    if page_count > 1 and len(all_paths) > 1:
+                        # 更新第一条记录（第一页）
+                        first_path = all_paths[0]
+                        update_data: dict = {
+                            "is_preprocessed": True,
+                            "page_number": 1,
+                            "file_path": first_path,
+                            "preprocess_params": {
+                                "preprocess_type": request.preprocess_type,
+                                "dpi": request.dpi,
+                                "quality": request.quality,
+                                "page_count": page_count,
+                                "original_size": result.metadata.original_size,
+                                "processed_size": result.metadata.processed_size,
+                                "original_file_id": file.id,
+                            },
+                        }
+                        archive_crud.update_archive_file(
+                            session=session,
+                            file_record=file,
+                            file_in=update_data,
+                        )
+                        processed_count += 1
 
-                    if "processed_width" in metadata:
-                        update_data["width"] = metadata["processed_width"]
-                    if "processed_height" in metadata:
-                        update_data["height"] = metadata["processed_height"]
+                        # 为第2-N页创建新的文件记录
+                        for page_idx, page_path in enumerate(all_paths[1:], start=2):
+                            new_file_data = {
+                                "archive_id": archive.id,
+                                "file_uuid": f"{file.file_uuid}_page_{page_idx}",
+                                "file_name": file.file_name,
+                                "file_path": page_path,
+                                "file_size": None,
+                                "file_type": "image/jpeg",
+                                "page_number": page_idx,
+                                "width": None,
+                                "height": None,
+                                "dpi": request.dpi or 150,
+                                "is_preprocessed": True,
+                                "preprocess_params": {
+                                    "preprocess_type": request.preprocess_type,
+                                    "dpi": request.dpi,
+                                    "quality": request.quality,
+                                    "page_count": page_count,
+                                    "original_size": result.metadata.original_size,
+                                    "processed_size": result.metadata.processed_size,
+                                    "original_file_id": file.id,
+                                },
+                                "storage_location": "minio",
+                            }
+                            archive_crud.create_archive_file(session=session, file_in=new_file_data)
+                            processed_count += 1
 
-                    archive_crud.update_archive_file(
-                        session=session,
-                        file_record=file,
-                        file_in=update_data,
+                    else:
+                        # 单页文件，直接更新记录
+                        update_data: dict = {
+                            "is_preprocessed": True,
+                            "preprocess_params": {
+                                "preprocess_type": request.preprocess_type,
+                                "dpi": request.dpi,
+                                "quality": request.quality,
+                                "page_count": page_count,
+                                "original_size": result.metadata.original_size,
+                                "processed_size": result.metadata.processed_size,
+                            },
+                        }
+
+                        if all_paths:
+                            update_data["file_path"] = all_paths[0]
+
+                        archive_crud.update_archive_file(
+                            session=session,
+                            file_record=file,
+                            file_in=update_data,
+                        )
+                        processed_count += 1
+
+                    # 发送成功统计消息
+                    await mq_producer.publish_preprocess_stats(
+                        batch_id=archive.batch_id or 0,
+                        archive_file_id=file.id,
+                        success=True,
                     )
-                    processed_count += 1
 
                 except Exception as e:
                     archive_crud.update_archive_file(
@@ -618,6 +950,13 @@ async def batch_preprocess_archives(
                         file_in={"preprocess_fail_reason": str(e)},
                     )
                     archive_failed = True
+
+                    # 发送失败统计消息
+                    await mq_producer.publish_preprocess_stats(
+                        batch_id=archive.batch_id or 0,
+                        archive_file_id=file.id,
+                        success=False,
+                    )
 
             # 更新档案状态
             final_status = ArchiveFileStatus.COMPLETED if not archive_failed else ArchiveFileStatus.FAILED
@@ -695,24 +1034,45 @@ async def preview_archive_file(
     if not file.file_path:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="文件路径不存在")
 
-    # 从 MinIO 下载文件
-    content = storage_manager.download_file(object_key=file.file_path)
+    # 根据存储位置获取文件内容
+    if file.storage_location == "local":
+        # 本地文件直接读取
+        try:
+            with open(file.file_path, "rb") as f:
+                content = f.read()
+        except FileNotFoundError:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="文件不存在")
+        except Exception as e:
+            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"读取文件失败: {str(e)}")
+    else:
+        # MinIO/OSS 从对象存储下载
+        content = storage_manager.download_file(object_key=file.file_path)
 
     # 根据文件类型设置 Content-Type
+    # 优先使用 file_path 的扩展名（预处理后可能是 .jpg），否则用 file_type
+    actual_ext = (file.file_path.rsplit(".", 1)[-1].lower() if "." in (file.file_path or "") else "")
     content_type_map = {
         "jpg": "image/jpeg",
         "jpeg": "image/jpeg",
         "png": "image/png",
         "pdf": "application/pdf",
     }
-    content_type = content_type_map.get(file.file_type or "", "application/octet-stream")
+    content_type = content_type_map.get(actual_ext or file.file_type or "", "application/octet-stream")
+
+    # 构建 CSP header，允许同源 iframe 预览 PDF
+    # frame-ancestors 控制谁能在 iframe/embed/object 中嵌套此资源
+    csp = "frame-ancestors 'self'"
+
+    # 安全的文件名（只保留ASCII字符）
+    safe_filename = "".join(c if c.isascii() else "_" for c in file.file_name)
 
     return Response(
         content=content,
         media_type=content_type,
         headers={
-            "Content-Disposition": f'inline; filename="{file.file_name}"',
+            "Content-Disposition": f'inline; filename="{safe_filename}"',
             "Cache-Control": "public, max-age=3600",
+            "Content-Security-Policy": csp,
         },
     )
 
@@ -742,11 +1102,14 @@ async def download_archive_file(
     }
     content_type = content_type_map.get(file.file_type or "", "application/octet-stream")
 
+    # 安全的文件名（只保留ASCII字符）
+    safe_filename = "".join(c if c.isascii() else "_" for c in file.file_name)
+
     return Response(
         content=content,
         media_type=content_type,
         headers={
-            "Content-Disposition": f'attachment; filename="{file.file_name}"',
+            "Content-Disposition": f'attachment; filename="{safe_filename}"',
             "Cache-Control": "no-cache",
         },
     )
@@ -795,7 +1158,7 @@ async def upload_archive_file(
         )
 
     # 获取已存在的文件数量，用于确定页码
-    existing_files = archive_crud.get_archive_files(session=session, archive_id=archive_id)
+    existing_files, _ = archive_crud.get_archive_files(session=session, archive_id=archive_id)
     page_number = len(existing_files) + 1
 
     # 上传到 MinIO

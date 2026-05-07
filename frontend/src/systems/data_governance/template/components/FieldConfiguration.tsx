@@ -16,7 +16,7 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -30,6 +30,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { cn } from "@/lib/utils"
 import type { BusinessField, OcrReturnField } from "../types"
 import { SchemaPreviewSheet } from "./SchemaPreviewSheet"
 
@@ -88,6 +89,9 @@ export function FieldConfiguration({
 }: FieldConfigurationProps) {
   const [searchKeyword, setSearchKeyword] = useState("")
   const [schemaPreviewOpen, setSchemaPreviewOpen] = useState(false)
+  const [contentWidth, setContentWidth] = useState<string | undefined>(undefined)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const [popoverOpen, setPopoverOpen] = useState(false)
   const [draggingMapping, setDraggingMapping] = useState<{
     fieldId: string
     mappingId: string
@@ -100,6 +104,12 @@ export function FieldConfiguration({
       f.name.toLowerCase().includes(searchKeyword.toLowerCase()),
     )
   }, [businessFields, searchKeyword])
+
+  useEffect(() => {
+    if (popoverOpen && triggerRef.current) {
+      setContentWidth(`${triggerRef.current.offsetWidth}px`)
+    }
+  }, [popoverOpen])
 
   const selectedFields = useMemo(
     () => businessFields.filter((field) => selectedFieldIds.includes(field.id)),
@@ -209,7 +219,7 @@ export function FieldConfiguration({
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
             <Label className="text-xs font-bold text-slate-700 dark:text-slate-200">
-              Step1: 选择业务字段
+              步骤 1：选择业务字段
             </Label>
             <Button
               type="button"
@@ -223,9 +233,10 @@ export function FieldConfiguration({
             </Button>
           </div>
           <div className="flex gap-2">
-            <Popover>
+            <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
               <PopoverTrigger asChild>
                 <Button
+                  ref={triggerRef}
                   variant="outline"
                   className="w-full justify-between text-xs"
                   size="sm"
@@ -238,7 +249,7 @@ export function FieldConfiguration({
                   <ChevronDown className="h-3 w-3 opacity-50" />
                 </Button>
               </PopoverTrigger>
-              <PopoverContent className="w-[320px] p-2" align="start">
+              <PopoverContent className="p-2" align="start" style={{ width: contentWidth }}>
                 <div className="mb-2">
                   <Input
                     placeholder="搜索字段..."
@@ -310,7 +321,7 @@ export function FieldConfiguration({
         {selectedFieldIds.length > 0 && (
           <div className="space-y-3">
             <Label className="text-xs font-bold text-slate-700 dark:text-slate-200">
-              Step2: 配置提取关键字
+              步骤 2：配置提取关键字
             </Label>
             {selectedFieldIds.map((fieldId) => {
               const field = businessFields.find((f) => f.id === fieldId)
@@ -348,6 +359,12 @@ export function FieldConfiguration({
                             <Badge variant="secondary" className="text-[10px]">
                               {mappings.length} 条映射
                             </Badge>
+                            <ChevronDown
+                              className={cn(
+                                "h-3 w-3 shrink-0 transition-transform duration-200 text-slate-400",
+                                isExpanded && "rotate-180"
+                              )}
+                            />
                           </div>
                           <div className="text-[11px] text-slate-500 dark:text-slate-400">
                             {field.description || "未填写字段说明"}

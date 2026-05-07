@@ -19,6 +19,9 @@ dependencies = [
     "psycopg2-binary>=2.9",
     "alembic>=1.13",
     "greenlet>=3.3.2",
+    "sse-starlette>=2.0.0",
+    "pytest>=9.0.3",
+    "pytest-asyncio>=1.3.0",
 ]
 
 [build-system]
@@ -30,3 +33,7 @@ bdc-aiop-shared = { path = "../../packages/shared" }
 
 [tool.hatch.build.targets.wheel]
 packages = ["app"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

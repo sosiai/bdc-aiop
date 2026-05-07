@@ -141,6 +141,14 @@ export function useSystemData() {
       // 同步到 store
       const store = useTemplateStore.getState()
       store.setOcrModels(convertedModels)
+
+      // 如果当前没有选中模型或选中的模型不在列表中，默认选中第一个
+      const currentModel = store.ocrModel
+      if (!currentModel || !convertedModels.some(m => m.name === currentModel)) {
+        if (convertedModels.length > 0) {
+          store.setOcrModel(convertedModels[0].name)
+        }
+      }
     } catch (error) {
       console.error("加载 OCR 模型失败:", error)
       setOcrModelsError("加载 OCR 模型失败")

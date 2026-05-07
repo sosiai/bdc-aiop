@@ -203,6 +203,81 @@ class ArchiveFile(ArchiveFileBase, table=True):
 
 
 # ============================================================================
+# 数据源表 (bdc_data_source)
+# ============================================================================
+
+
+class DataSourceBase(SQLModel):
+    """数据源基础属性"""
+    source_name: str = Field(max_length=100, description="数据源名称")
+    db_type: str = Field(max_length=20, description="数据库类型：oracle/sqlserver/postgresql/mysql")
+    host: Optional[str] = Field(default=None, max_length=255, description="主机地址")
+    port: Optional[int] = Field(default=None, description="端口")
+    database_name: Optional[str] = Field(default=None, max_length=100, description="数据库名")
+    username: Optional[str] = Field(default=None, max_length=100, description="用户名")
+    password_enc: Optional[str] = Field(default=None, max_length=255, description="密码（加密）")
+    connection_url: Optional[str] = Field(default=None, max_length=500, description="完整连接URL")
+    schema_name: Optional[str] = Field(default=None, max_length=100, description="Schema名称")
+    is_active: bool = Field(default=True, description="是否启用")
+    description: Optional[str] = Field(default=None, description="描述")
+
+
+class DataSource(DataSourceBase, table=True):
+    """
+    数据源表 (bdc_data_source)
+
+    索引: PRIMARY KEY (id), INDEX (db_type), INDEX (is_active)
+    """
+    __tablename__ = "bdc_data_source"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    created_at: Optional[datetime] = Field(
+        default_factory=get_datetime_utc,
+        description="创建时间"
+    )
+    updated_at: Optional[datetime] = Field(
+        default_factory=get_datetime_utc,
+        description="更新时间"
+    )
+
+
+# ============================================================================
+# 数据源 SQL 模板表 (bdc_data_source_sql)
+# ============================================================================
+
+
+class DataSourceSqlBase(SQLModel):
+    """SQL模板基础属性"""
+    data_source_id: int = Field(description="数据源ID")
+    source_type: str = Field(max_length=20, description="数据来源类型：1100/2020/1910")
+    archive_type: str = Field(max_length=50, description="档案类型编码")
+    sql_template: str = Field(description="SQL模板")
+    params_schema: Optional[dict[str, Any]] = Field(default=None, sa_type=JSON, description="参数Schema定义")
+    result_schema: Optional[dict[str, Any]] = Field(default=None, sa_type=JSON, description="结果Schema定义")
+    description: Optional[str] = Field(default=None, description="描述")
+    is_active: bool = Field(default=True, description="是否启用")
+
+
+class DataSourceSql(DataSourceSqlBase, table=True):
+    """
+    数据源 SQL 模板表 (bdc_data_source_sql)
+
+    索引: PRIMARY KEY (id), INDEX (data_source_id), INDEX (source_type, archive_type)
+    """
+    __tablename__ = "bdc_data_source_sql"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    created_at: Optional[datetime] = Field(
+        default_factory=get_datetime_utc,
+        description="创建时间"
+    )
+    updated_at: Optional[datetime] = Field(
+        default_factory=get_datetime_utc,
+        description="更新时间"
+    )
+
+
+# ============================================================================
 # 业务来源表 (bdc_business_source)
 # ============================================================================
 

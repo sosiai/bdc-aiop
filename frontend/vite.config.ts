@@ -127,6 +127,14 @@ export default defineConfig({
         target: "http://localhost:8000",
         changeOrigin: true,
       },
+      "/api/v1/dg/data-sources": {
+        target: "http://localhost:8000",
+        changeOrigin: true,
+      },
+      "/api/v1/dg/data-source-sqls": {
+        target: "http://localhost:8000",
+        changeOrigin: true,
+      },
       "/api/v1/dg/statistics": {
         target: "http://localhost:8001",
         changeOrigin: true,

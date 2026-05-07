@@ -5,7 +5,7 @@
  * @module systems/data_governance/template/hooks/useModelConfig
  */
 
-import { useCallback } from "react"
+import { useCallback, useEffect } from "react"
 import { useTemplateStore } from "../stores/templateStore"
 import {
   generateSystemPrompt,
@@ -32,6 +32,18 @@ export const OCR_MODELS = [
     name: "自定义模型",
     provider: "custom" as const,
     description: "接入第三方模型，灵活配置",
+  },
+  {
+    id: "paddleocr",
+    name: "PaddleOCR",
+    provider: "paddleocr" as const,
+    description: "PaddleOCR 本地检测+识别",
+  },
+  {
+    id: "ceyuan",
+    name: "测绘院大模型",
+    provider: "ceyuan" as const,
+    description: "测绘院大模型，需要配置 workflow_id",
   },
 ]
 
@@ -64,12 +76,14 @@ export function useModelConfig() {
 
   const {
     ocrModel,
+    workflowId,
     systemPrompt,
     userPrompt,
     selectedFieldIds,
     businessFields,
     fieldMappings,
     setOcrModel,
+    setWorkflowId,
     setSystemPrompt,
     setUserPrompt,
     promptHistory,
@@ -97,6 +111,17 @@ export function useModelConfig() {
     },
     [setOcrModel],
   )
+
+  /** 默认选中第一个模型 */
+  useEffect(() => {
+    if (!ocrModel) {
+      // 从 OCR_MODELS 常量中获取第一个
+      const firstModel = OCR_MODELS[0]?.name
+      if (firstModel) {
+        setOcrModel(firstModel)
+      }
+    }
+  }, [ocrModel, setOcrModel])
 
   /** 设置系统提示词 */
   const handleSetSystemPrompt = useCallback(
@@ -136,6 +161,7 @@ export function useModelConfig() {
   return {
     // State
     ocrModel,
+    workflowId,
     systemPrompt,
     userPrompt,
     userPromptLength,
@@ -146,6 +172,7 @@ export function useModelConfig() {
     promptHistory,
     // Actions
     setOcrModel: handleSetOcrModel,
+    setWorkflowId,
     setSystemPrompt: handleSetSystemPrompt,
     setUserPrompt: handleSetUserPrompt,
     regenerateUserPrompt,

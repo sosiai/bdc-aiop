@@ -211,3 +211,8 @@ logs/
 dist/
 # Added by code-review-graph
 .code-review-graph/
+.xhawk/
+.codex/hooks.json
+.gemini/settings.json
+.cursor/hooks.json
+.opencode/plugins/xh-hooks.js

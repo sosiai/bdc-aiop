@@ -18,6 +18,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { useTaskEvents, type TaskProgressEvent } from "@/hooks/useTaskEvents"
 import { ocrApi } from "@/systems/data_governance/template/api"
 import type { OcrSubtaskResponse } from "@/systems/data_governance/template/api/ocr-types"
 
@@ -113,6 +114,25 @@ export function TaskDetailPage({ taskId }: TaskDetailPageProps) {
   useEffect(() => {
     loadTaskDetail()
   }, [loadTaskDetail])
+
+  // SSE 实时进度更新
+  useTaskEvents({
+    taskId,
+    onMessage: useCallback((event: TaskProgressEvent) => {
+      // 更新任务进度
+      setTask((prev: any) => prev ? {
+        ...prev,
+        progress: event.progress,
+        completed_count: event.completed_count,
+        failed_count: event.failed_count,
+        total_count: event.total_count,
+        status: event.status,
+      } : null)
+    }, []),
+    onError: useCallback((error: Event) => {
+      console.error("SSE 连接错误:", error)
+    }, []),
+  })
 
   // 暂停任务
   const handlePause = async () => {

@@ -333,3 +333,19 @@ class DataSourceImportRequest(BaseModel):
     sql_content: str = Field(description="SQL查询语句（使用别名映射）")
     division_id: int = Field(description="所属区县ID")
     query_conditions: Optional[dict[str, Any]] = Field(default=None, description="额外查询条件")
+
+
+# ============================================================================
+# 批次统计 Schema
+# ============================================================================
+
+class BatchStatsResponse(BaseModel):
+    """批次统计响应"""
+    batch_id: int = Field(description="批次ID")
+    business_count: int = Field(default=0, description="业务来源数量")
+    archive_type_count: int = Field(default=0, description="档案类型数量")
+    file_count: int = Field(default=0, description="文件总数")
+    preprocessed_count: int = Field(default=0, description="已预处理文件数")
+    pending_count: int = Field(default=0, description="待处理文件数")
+
+    model_config = {"from_attributes": True}

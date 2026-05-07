@@ -3,7 +3,7 @@ API 路由主文件
 """
 from fastapi import APIRouter
 
-from app.api.routes import alert_rules, prompt_templates, statistics, templates, tasks, validations
+from app.api.routes import alert_rules, events, prompt_templates, statistics, templates, tasks, validations
 
 api_router = APIRouter()
 
@@ -18,6 +18,9 @@ api_router.include_router(validations.router)
 
 # 统计路由
 api_router.include_router(statistics.router)
+
+# 事件路由 (SSE)
+api_router.include_router(events.router)
 
 # 预警规则路由
 api_router.include_router(alert_rules.router)

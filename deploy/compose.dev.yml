@@ -1,9 +1,10 @@
-version: "3.8"
+name: bdc
 
 services:
   # PostgreSQL with pg_vector
   postgres:
     image: pgvector/pgvector:pg16
+    platform: linux/amd64
     container_name: bdc-postgres
     restart: unless-stopped
     ports:
@@ -26,6 +27,7 @@ services:
   # RabbitMQ with Management UI
   rabbitmq:
     image: rabbitmq:3-management
+    platform: linux/amd64
     container_name: bdc-rabbitmq
     restart: unless-stopped
     ports:
@@ -45,6 +47,7 @@ services:
   # MinIO Object Storage
   minio:
     image: minio/minio:latest
+    platform: linux/amd64
     container_name: bdc-minio
     restart: unless-stopped
     ports:
@@ -67,6 +70,7 @@ services:
   # Redis Cache
   redis:
     image: redis:7-alpine
+    platform: linux/amd64
     container_name: bdc-redis
     restart: unless-stopped
     ports:
@@ -184,6 +188,7 @@ services:
   # OCR Worker
   ocr-worker:
     image: bdc-ocr-worker:latest
+    platform: linux/amd64
     container_name: bdc-ocr-worker
     restart: unless-stopped
     depends_on:

@@ -86,6 +86,7 @@ export const archiveApi = {
   async createBatch(params: {
     batch_name: string
     division_id: number
+    batch_category?: "registered" | "non_registered"
     source_type?: string
     data_source_id?: number
     sql_content?: string
@@ -114,6 +115,20 @@ export const archiveApi = {
       data?: { rows: Record<string, unknown>[]; total_count: number }
       message?: string
     }>(`${ARCHIVE_API_BASE}/batches/preview`, params)
+    return response.data
+  },
+
+  /** 上传Excel创建批次（非登记类业务） */
+  async uploadExcelBatch(formData: FormData): Promise<{ success: boolean; message: string; data?: ArchiveBatchResponse }> {
+    const response = await archiveApiClient.post<{
+      success: boolean
+      message: string
+      data?: ArchiveBatchResponse
+    }>(`${ARCHIVE_API_BASE}/batches/upload-excel`, formData, {
+      headers: {
+        "Content-Type": "multipart/form-data",
+      },
+    })
     return response.data
   },
 
@@ -244,7 +259,7 @@ export const archiveApi = {
     files: File[]
   }): Promise<{
     archiveId: number
-    files: Array<{ id: number; file_path: string; page_number: number }>
+    files: Array<{ id: number; file_path: string; page_number: number; file_name: string }>
     previewUrls: string[]
   }> {
     // 1. 创建档案
@@ -253,10 +268,13 @@ export const archiveApi = {
     // 2. 上传文件
     await this.uploadArchiveFiles(archive.id, params.files)
 
-    // 3. 获取档案文件列表（包含文件ID）
+    // 3. 预处理（PDF转图片）
+    await this.preprocessArchive(archive.id, "pdf_to_image", 150)
+
+    // 4. 获取档案文件列表（包含文件ID和预处理后的路径）
     const archiveFiles = await this.getArchiveFiles(archive.id)
 
-    // 4. 生成预览URL
+    // 5. 生成预览URL
     const previewUrls = archiveFiles.items.map(
       (f) => `/api/v1/dg/archive/files/${f.id}/preview`,
     )
@@ -267,6 +285,7 @@ export const archiveApi = {
         id: f.id,
         file_path: f.file_path ?? "",
         page_number: f.page_number,
+        file_name: f.file_name,
       })),
       previewUrls,
     }

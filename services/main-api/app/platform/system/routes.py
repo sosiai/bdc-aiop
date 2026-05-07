@@ -328,11 +328,17 @@ def get_archive_type(session: SessionDep, type_id: int) -> dict:
     }
 
 
-@router.post("/api/v1/dg/archive-types/match", response_model=dict)
+from pydantic import BaseModel
+
+class MatchRequest(BaseModel):
+    file_name: str
+    division_id: int | None = None
+
+
+@router.post("/archive-types/match", response_model=dict)
 def match_archive_type(
     session: SessionDep,
-    file_name: str,
-    division_id: int | None = None,
+    request: MatchRequest,
 ) -> dict:
     """
     根据文件名匹配档案类型
@@ -344,14 +350,14 @@ def match_archive_type(
 
     query = select(ArchiveType).where(ArchiveType.is_active == True)
 
-    if division_id is not None:
+    if request.division_id is not None:
         query = query.where(
-            (ArchiveType.division_id == division_id) | (ArchiveType.is_public == True)
+            (ArchiveType.division_id == request.division_id) | (ArchiveType.is_public == True)
         )
 
     archive_types = session.exec(query.order_by(ArchiveType.priority.desc())).all()
 
-    file_name_lower = file_name.lower()
+    file_name_lower = request.file_name.lower()
     matched = None
 
     for archive_type in archive_types:
@@ -365,14 +371,15 @@ def match_archive_type(
             if excluded:
                 continue
 
-        # 2. 检查匹配关键字
+        # 2. 检查匹配关键字（支持模糊匹配和精确匹配）
         if archive_type.match_keywords:
             keywords = list(archive_type.match_keywords.keys())
-            if archive_type.match_logic == "all":
+            if archive_type.match_logic == "exact":
+                # 精确匹配：文件名必须包含所有关键字
                 if all(kw.lower() in file_name_lower for kw in keywords):
                     matched = archive_type
                     break
-            else:  # "any"
+            else:  # "fuzzy" - 模糊匹配：文件名包含任一关键字即匹配
                 if any(kw.lower() in file_name_lower for kw in keywords):
                     matched = archive_type
                     break

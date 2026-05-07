@@ -56,6 +56,7 @@ interface FieldState {
 /** 模型设置状态 */
 interface ModelState {
   ocrModel: string
+  workflowId: string
   systemPrompt: string
   userPrompt: string
   /** 用户提示词历史记录 */
@@ -201,6 +202,7 @@ export interface TemplateStore
 
   // ===== 模型 Actions =====
   setOcrModel: (model: string) => void
+  setWorkflowId: (workflowId: string) => void
   setSystemPrompt: (prompt: string) => void
   setUserPrompt: (prompt: string) => void
   loadPromptHistory: () => void
@@ -333,6 +335,7 @@ const initialFieldState: FieldState = {
 
 const initialModelState: ModelState = {
   ocrModel: "本地多模态模型",
+  workflowId: "",
   systemPrompt: `## Role 你是一位有多年经验的 OCR 识别专家\n## Goal 需要通过给定的内容按照 JSON SCHEMA 要求输出结果\n## Rule 生成时，请遵循 json schema 中的 description 和 pattern 的指引；严禁输出没有指明的内容，严禁编造不存在的值`,
   userPrompt: "",
   promptHistory: [],
@@ -362,7 +365,7 @@ const initialPreviewState: PreviewState = {
 
 const initialTemplateState: TemplateState = {
   templateName: "",
-  templateStatus: "draft",
+  templateStatus: "DRAFT",
   changeDescription: "",
   currentTemplateId: null,
 }
@@ -432,13 +435,33 @@ export const useTemplateStore = create<TemplateStore>()((set, get) => ({
   setSelectedArchiveId: (id) => set({ selectedArchiveId: id }),
   setUploadedFiles: (files) => set({ uploadedFiles: files }),
   addUploadedFiles: (files) =>
-    set((s) => ({
-      uploadedFiles: [...s.uploadedFiles, ...files].slice(0, 10),
-    })),
+    set((s) => {
+      const newUploadedFiles = [...s.uploadedFiles, ...files].slice(0, 10)
+      const startPage = s.archiveFiles.length
+      const newArchiveFiles = files.map((file, i) => ({
+        id: -1 - s.archiveFiles.length - i, // 临时负数 ID
+        file_name: file.name,
+        page_number: startPage + i + 1,
+      }))
+      return {
+        uploadedFiles: newUploadedFiles,
+        archiveFiles: [...s.archiveFiles, ...newArchiveFiles],
+      }
+    }),
   removeUploadedFile: (index) =>
-    set((s) => ({
-      uploadedFiles: s.uploadedFiles.filter((_, i) => i !== index),
-    })),
+    set((s) => {
+      const newUploadedFiles = s.uploadedFiles.filter((_, i) => i !== index)
+      const newArchiveFiles = s.archiveFiles.filter((_, i) => {
+        // 跳过被删除文件对应的 archiveFiles 条目
+        // 上传模式下 archiveFiles 和 uploadedFiles 是一一对应的
+        if (s.uploadedFiles.length !== s.archiveFiles.length) return true
+        return i !== index
+      })
+      return {
+        uploadedFiles: newUploadedFiles,
+        archiveFiles: newArchiveFiles,
+      }
+    }),
   setUploadDragOver: (over) => set({ uploadDragOver: over }),
   setUploadArchiveType: (type) => set({ uploadArchiveType: type }),
   setLoadingBatches: (loading) => set({ loadingBatches: loading }),
@@ -546,7 +569,8 @@ export const useTemplateStore = create<TemplateStore>()((set, get) => ({
   setExpandedFieldIds: (ids) => set({ expandedFieldIds: ids }),
 
   // ===== 模型 Actions =====
-  setOcrModel: (model) => set({ ocrModel: model }),
+  setOcrModel: (model) => set({ ocrModel: model || "本地多模态模型" }),
+  setWorkflowId: (workflowId) => set({ workflowId }),
   setSystemPrompt: (prompt) => set({ systemPrompt: prompt }),
   setUserPrompt: (prompt) => {
     // 添加到历史记录

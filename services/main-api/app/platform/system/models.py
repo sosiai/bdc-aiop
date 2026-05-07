@@ -111,7 +111,7 @@ class ArchiveTypeBase(SQLModel):
     parent_code: Optional[str] = Field(default=None, max_length=50, description="父级类型编码")
     match_keywords: Optional[dict[str, Any]] = Field(default=None, sa_type=SA_JSON, description="匹配关键字，格式: {keyword: index}")
     exclude_keywords: Optional[dict[str, Any]] = Field(default=None, sa_type=SA_JSON, description="排除关键字，格式: {keyword: index}")
-    match_logic: str = Field(default="any", max_length=20, description="匹配逻辑：any/all")
+    match_logic: str = Field(default="fuzzy", max_length=20, description="匹配逻辑：fuzzy/exact")
     priority: int = Field(default=0, description="档案类型优先级")
     sort_order: int = Field(default=0, description="排序号")
     is_public: bool = Field(default=True, description="是否全局共享")

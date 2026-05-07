@@ -1,6 +1,8 @@
 """
 OCR API CRUD Operations
 """
+import asyncio
+import logging
 from datetime import datetime, timezone
 from typing import Any
 
@@ -24,6 +26,7 @@ from app.models import (
     TaskType,
     TemplateField,
     TemplateFieldMapping,
+    TemplateStatus,
     TemplateValidation,
     TemplateVersion,
     VersionChangeType,
@@ -48,6 +51,18 @@ async def create_template(
     template_create: dict[str, Any],
 ) -> OcrTemplate:
     """创建 OCR 模板"""
+    # 检查模板名称是否已存在
+    template_name = template_create.get("name")
+    if template_name:
+        existing = await session.execute(
+            model_select(OcrTemplate).where(
+                OcrTemplate.name == template_name,
+                OcrTemplate.is_deleted == False,
+            )
+        )
+        if existing.scalar_one_or_none():
+            raise ValueError(f"模板名称 '{template_name}' 已存在")
+
     template = OcrTemplate(**template_create)
     session.add(template)
     await session.flush()
@@ -141,7 +156,14 @@ async def get_templates(
     if archive_type:
         query = query.where(OcrTemplate.archive_type == archive_type)
     if status:
-        query = query.where(OcrTemplate.status == status)
+        # 统一转换为小写进行验证和比较
+        status_lower = status.lower()
+        try:
+            TemplateStatus(status_lower)
+        except ValueError:
+            return [], 0
+        # 使用 cast 将枚举转换为字符串进行比较
+        query = query.where(OcrTemplate.status.cast(String) == status_lower)
 
     # 计数
     count_result = await session.execute(
@@ -166,6 +188,19 @@ async def update_template(
     template = await get_template(session, template_id)
     if not template:
         return None
+
+    # 检查模板名称是否与其他模板冲突（排除自身）
+    new_name = template_update.get("name")
+    if new_name and new_name != template.name:
+        existing = await session.execute(
+            model_select(OcrTemplate).where(
+                OcrTemplate.name == new_name,
+                OcrTemplate.id != template_id,
+                OcrTemplate.is_deleted == False,
+            )
+        )
+        if existing.scalar_one_or_none():
+            raise ValueError(f"模板名称 '{new_name}' 已存在")
 
     # 更新基础字段
     for key, value in template_update.items():
@@ -556,45 +591,6 @@ async def get_subtask(
     return result.scalar_one_or_none()
 
 
-async def update_subtask_result(
-    session: AsyncSession,
-    subtask_id: int,
-    results: list[dict[str, Any]],
-) -> OcrSubtask | None:
-    """更新子任务结果"""
-    subtask = await get_subtask(session, subtask_id)
-    if not subtask:
-        return None
-
-    # 删除旧结果
-    old_results = await session.execute(
-        model_select(OcrResult).where(OcrResult.subtask_id == subtask_id)
-    )
-    for r in old_results.scalars().all():
-        await session.delete(r)
-
-    # 插入新结果
-    for r_data in results:
-        result = OcrResult(
-            subtask_id=subtask_id,
-            field_name=r_data["field_name"],
-            field_value=r_data.get("field_value"),
-            field_bbox=r_data.get("field_bbox"),
-            confidence=r_data.get("confidence"),
-            source_field_id=r_data.get("source_field_id"),
-        )
-        session.add(result)
-
-    subtask.status = SubtaskStatus.COMPLETED
-    subtask.completed_at = get_datetime_utc()
-    if "processing_time_ms" in results[0] if results else False:
-        subtask.processing_time_ms = results[0].get("processing_time_ms")
-
-    await session.flush()
-    await session.refresh(subtask)
-    return subtask
-
-
 async def update_subtask_from_worker_result(
     session: AsyncSession,
     subtask_id: int,
@@ -634,7 +630,7 @@ async def update_subtask_from_worker_result(
         subtask.completed_at = get_datetime_utc()
         subtask.error_message = None
 
-        if result_json and "fields" in result_json:
+        if result_json:
             # 删除旧结果
             old_results = await session.execute(
                 model_select(OcrResult).where(OcrResult.subtask_id == subtask_id)
@@ -642,22 +638,18 @@ async def update_subtask_from_worker_result(
             for r in old_results.scalars().all():
                 await session.delete(r)
 
-            # 插入新结果
-            for field_data in result_json.get("fields", []):
-                result = OcrResult(
-                    subtask_id=subtask_id,
-                    business_id=subtask.business_id if subtask else f"BIZ-{subtask_id}",
-                    business_type="VALIDATION",  # 验证任务的业务类型
-                    division_id=subtask.division_id if subtask and hasattr(subtask, 'division_id') else 0,
-                    archive_type=subtask.archive_type if subtask and hasattr(subtask, 'archive_type') else "UNKNOWN",
-                    ocr_result_json=result_json,  # 完整的 OCR 结果 JSON
-                    field_name=field_data.get("field_name", ""),
-                    field_value=field_data.get("field_value"),
-                    field_bbox=field_data.get("field_bbox"),
-                    confidence=field_data.get("confidence"),
-                    source_field_id=field_data.get("source_field_id"),
-                )
-                session.add(result)
+            # 插入新结果（每个 subtask 对应一个 OcrResult，包含完整的 OCR JSON）
+            result = OcrResult(
+                subtask_id=subtask_id,
+                business_id=subtask.business_id if subtask else f"BIZ-{subtask_id}",
+                business_type="VALIDATION",  # 验证任务的业务类型
+                division_id=subtask.division_id if subtask and hasattr(subtask, 'division_id') else 0,
+                archive_id=subtask.archive_id if subtask and hasattr(subtask, 'archive_id') else None,
+                archive_type=subtask.archive_type if subtask and hasattr(subtask, 'archive_type') else "UNKNOWN",
+                ocr_result_json=result_json,  # 完整的 OCR 结果 JSON
+                parse_status="pending",  # 等待后续解析流程处理
+            )
+            session.add(result)
     else:  # FAILED
         subtask.status = SubtaskStatus.FAILED
         subtask.completed_at = get_datetime_utc()
@@ -696,22 +688,23 @@ async def update_subtask_from_worker_result(
                 validation.ocr_result_json = result_json
             await session.flush()
 
-            # 根据置信度阈值创建校验任务
+            # 根据置信度阈值创建校验任务（使用统一审核规则）
             if (
                 status == "SUCCESS"
                 and result_json and "fields" in result_json
                 and archive_client is not None
             ):
-                confidence_threshold = settings.VERIFICATION_CONFIDENCE_THRESHOLD
-                sample_rate = settings.VERIFICATION_SAMPLE_RATE
+                from app.services.field_mapping import auto_audit_field
 
                 for field_data in result_json.get("fields", []):
-                    confidence = field_data.get("confidence")
-                    if confidence is None:
-                        continue
+                    # 使用统一审核函数
+                    audit_result = auto_audit_field({
+                        "field_value": field_data.get("value"),
+                        "field_confidence": field_data.get("confidence"),
+                    })
 
-                    # 低置信度字段：直接创建校验任务
-                    if confidence < confidence_threshold:
+                    # 仅对需要审核的字段创建校验任务
+                    if audit_result["audit_status"] == "pending":
                         await _create_verification_task(
                             archive_client=archive_client,
                             validation_id=validation.id,
@@ -719,17 +712,6 @@ async def update_subtask_from_worker_result(
                             field_data=field_data,
                             verification_type="LOW_CONFIDENCE",
                         )
-                    # 抽样校验：根据采样率决定是否创建
-                    elif confidence >= confidence_threshold and sample_rate < 1.0:
-                        import random
-                        if random.random() < sample_rate:
-                            await _create_verification_task(
-                                archive_client=archive_client,
-                                validation_id=validation.id,
-                                archive_id=subtask.archive_id,
-                                field_data=field_data,
-                                verification_type="SAMPLE",
-                            )
 
     return subtask, task
 
@@ -1226,37 +1208,43 @@ async def get_statistics_overview(
             return query.where(OcrTask.division_id.in_(division_ids))
         return query
 
-    # 1. 今日处理量（子任务维度）
-    subtask_query = model_select(OcrSubtask).where(
+    # 1. 今日处理量（子任务维度，需要通过 JOIN 获取 division_id）
+    subtask_query = model_select(OcrSubtask).join(
+        OcrTask, OcrTask.id == OcrSubtask.task_id
+    ).where(
         OcrSubtask.completed_at >= today_start,
         OcrSubtask.completed_at <= today_end,
         cast(OcrSubtask.status, String) == "COMPLETED",
     )
     if division_ids is not None and len(division_ids) > 0:
-        subtask_query = subtask_query.where(OcrSubtask.division_id.in_(division_ids))
+        subtask_query = subtask_query.where(OcrTask.division_id.in_(division_ids))
     today_result = await session.execute(select(func.count()).select_from(subtask_query.subquery()))
     today_processed = today_result.scalar() or 0
 
-    # 2. 今日总子任务数
-    today_total_query = model_select(OcrSubtask).where(
+    # 2. 今日总子任务数（需要通过 JOIN 获取 division_id）
+    today_total_query = model_select(OcrSubtask).join(
+        OcrTask, OcrTask.id == OcrSubtask.task_id
+    ).where(
         OcrSubtask.created_at >= today_start,
         OcrSubtask.created_at <= today_end,
     )
     if division_ids is not None and len(division_ids) > 0:
-        today_total_query = today_total_query.where(OcrSubtask.division_id.in_(division_ids))
+        today_total_query = today_total_query.where(OcrTask.division_id.in_(division_ids))
     today_total_result = await session.execute(select(func.count()).select_from(today_total_query.subquery()))
     today_total = today_total_result.scalar() or 0
 
     # 3. 今日识别成功率
     today_success_rate = (today_processed / today_total * 100) if today_total > 0 else 0.0
 
-    # 4. 平均处理时间
-    avg_time_query = model_select(func.avg(OcrSubtask.processing_time_ms)).where(
+    # 4. 平均处理时间（需要通过 JOIN 获取 division_id）
+    avg_time_query = model_select(func.avg(OcrSubtask.processing_time_ms)).join(
+        OcrTask, OcrTask.id == OcrSubtask.task_id
+    ).where(
         OcrSubtask.processing_time_ms.isnot(None),
         cast(OcrSubtask.status, String) == "COMPLETED",
     )
     if division_ids is not None and len(division_ids) > 0:
-        avg_time_query = avg_time_query.where(OcrSubtask.division_id.in_(division_ids))
+        avg_time_query = avg_time_query.where(OcrTask.division_id.in_(division_ids))
     avg_time_result = await session.execute(avg_time_query)
     avg_time = avg_time_result.scalar() or 0.0
 
@@ -1290,8 +1278,36 @@ async def get_statistics_overview(
         "processing_tasks": processing_tasks,
         "completed_tasks": completed_tasks,
         "failed_tasks": failed_tasks,
-        "queue_backlog": {"high": 0, "normal": 0, "low": 0},  # TODO: 从 RabbitMQ 获取
+        "queue_backlog": await _get_queue_backlog_from_rabbitmq(),
     }
+
+
+async def _get_queue_backlog_from_rabbitmq() -> dict[str, int]:
+    """
+    从 RabbitMQ 获取真实队列积压
+
+    Returns:
+        队列积压字典 {"high": int, "normal": int, "low": int}
+    """
+    from app.core.mq import mq_producer
+    from app.core.config import settings
+
+    try:
+        # 并行获取三个队列的消息数
+        high_count, normal_count, low_count = await asyncio.gather(
+            mq_producer.get_queue_message_count(settings.OCR_QUEUE_HIGH),
+            mq_producer.get_queue_message_count(settings.OCR_QUEUE_NORMAL),
+            mq_producer.get_queue_message_count(settings.OCR_QUEUE_LOW),
+        )
+        return {
+            "high": high_count,
+            "normal": normal_count,
+            "low": low_count,
+        }
+    except Exception as e:
+        # 如果 RabbitMQ 不可用，返回默认值
+        logger.warning(f"获取队列积压失败: {e}")
+        return {"high": 0, "normal": 0, "low": 0}
 
 
 async def get_task_trend(
@@ -1330,36 +1346,42 @@ async def get_task_trend(
         created_result = await session.execute(created_query)
         created_count = created_result.scalar() or 0
 
-        # 完成任务数
-        completed_query = select(func.count(OcrSubtask.id)).where(
+        # 完成任务数（通过 JOIN 获取 division_id）
+        completed_query = select(func.count(OcrSubtask.id)).join(
+            OcrTask, OcrTask.id == OcrSubtask.task_id
+        ).where(
             OcrSubtask.completed_at >= day_start,
             OcrSubtask.completed_at <= day_end,
             cast(OcrSubtask.status, String) == "COMPLETED",
         )
         if division_ids is not None and len(division_ids) > 0:
-            completed_query = completed_query.where(OcrSubtask.division_id.in_(division_ids))
+            completed_query = completed_query.where(OcrTask.division_id.in_(division_ids))
         completed_result = await session.execute(completed_query)
         completed_count = completed_result.scalar() or 0
 
-        # 成功任务数
-        success_query = select(func.count(OcrSubtask.id)).where(
+        # 成功任务数（通过 JOIN 获取 division_id）
+        success_query = select(func.count(OcrSubtask.id)).join(
+            OcrTask, OcrTask.id == OcrSubtask.task_id
+        ).where(
             OcrSubtask.completed_at >= day_start,
             OcrSubtask.completed_at <= day_end,
             cast(OcrSubtask.status, String) == "COMPLETED",
         )
         if division_ids is not None and len(division_ids) > 0:
-            success_query = success_query.where(OcrSubtask.division_id.in_(division_ids))
+            success_query = success_query.where(OcrTask.division_id.in_(division_ids))
         success_result = await session.execute(success_query)
         success_count = success_result.scalar() or 0
 
-        # 失败任务数
-        failed_query = select(func.count(OcrSubtask.id)).where(
+        # 失败任务数（通过 JOIN 获取 division_id）
+        failed_query = select(func.count(OcrSubtask.id)).join(
+            OcrTask, OcrTask.id == OcrSubtask.task_id
+        ).where(
             OcrSubtask.completed_at >= day_start,
             OcrSubtask.completed_at <= day_end,
             cast(OcrSubtask.status, String) == "FAILED",
         )
         if division_ids is not None and len(division_ids) > 0:
-            failed_query = failed_query.where(OcrSubtask.division_id.in_(division_ids))
+            failed_query = failed_query.where(OcrTask.division_id.in_(division_ids))
         failed_result = await session.execute(failed_query)
         failed_count = failed_result.scalar() or 0
 
@@ -1391,14 +1413,16 @@ async def get_archive_type_stats(
     Returns:
         各档案类型统计列表
     """
-    # 获取所有档案类型的统计
+    # 获取所有档案类型的统计（通过 JOIN 获取 division_id）
     query = select(
         OcrSubtask.archive_type,
         func.count(OcrSubtask.id).label("total_count"),
+    ).join(
+        OcrTask, OcrTask.id == OcrSubtask.task_id
     ).group_by(OcrSubtask.archive_type)
 
     if division_ids is not None and len(division_ids) > 0:
-        query = query.where(OcrSubtask.division_id.in_(division_ids))
+        query = query.where(OcrTask.division_id.in_(division_ids))
 
     result = await session.execute(query)
     rows = result.all()
@@ -1407,23 +1431,27 @@ async def get_archive_type_stats(
     for row in rows:
         archive_type = row.archive_type or "UNKNOWN"
 
-        # 成功数
-        success_query = select(func.count(OcrSubtask.id)).where(
+        # 成功数（通过 JOIN 获取 division_id）
+        success_query = select(func.count(OcrSubtask.id)).join(
+            OcrTask, OcrTask.id == OcrSubtask.task_id
+        ).where(
             OcrSubtask.archive_type == archive_type,
             cast(OcrSubtask.status, String) == "COMPLETED",
         )
         if division_ids is not None and len(division_ids) > 0:
-            success_query = success_query.where(OcrSubtask.division_id.in_(division_ids))
+            success_query = success_query.where(OcrTask.division_id.in_(division_ids))
         success_result = await session.execute(success_query)
         success_count = success_result.scalar() or 0
 
-        # 失败数
-        failed_query = select(func.count(OcrSubtask.id)).where(
+        # 失败数（通过 JOIN 获取 division_id）
+        failed_query = select(func.count(OcrSubtask.id)).join(
+            OcrTask, OcrTask.id == OcrSubtask.task_id
+        ).where(
             OcrSubtask.archive_type == archive_type,
             cast(OcrSubtask.status, String) == "FAILED",
         )
         if division_ids is not None and len(division_ids) > 0:
-            failed_query = failed_query.where(OcrSubtask.division_id.in_(division_ids))
+            failed_query = failed_query.where(OcrTask.division_id.in_(division_ids))
         failed_result = await session.execute(failed_query)
         failed_count = failed_result.scalar() or 0
 
@@ -1827,7 +1855,6 @@ async def create_ocr_result_fields(
             audited_by=field_data.get("audited_by"),
             audited_at=field_data.get("audited_at"),
             audit_comment=field_data.get("audit_comment"),
-            source_field_id=field_data.get("source_field_id"),
         )
         session.add(field)
         result_fields.append(field)

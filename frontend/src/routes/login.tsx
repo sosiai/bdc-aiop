@@ -75,7 +75,7 @@ function Login() {
           className="flex flex-col gap-6"
         >
           <div className="flex flex-col items-center gap-2 text-center">
-            <h1 className="text-2xl font-bold">登录到您的账户</h1>
+            <h1 className="text-2xl font-bold">不动产AIOP平台</h1>
           </div>
 
           <div className="grid gap-4">
@@ -89,6 +89,7 @@ function Login() {
                     <Input
                       data-testid="email-input"
                       placeholder="用户名"
+                      autoComplete="username"
                       {...field}
                     />
                   </FormControl>
@@ -115,6 +116,7 @@ function Login() {
                     <PasswordInput
                       data-testid="password-input"
                       placeholder="密码"
+                      autoComplete="current-password"
                       {...field}
                     />
                   </FormControl>

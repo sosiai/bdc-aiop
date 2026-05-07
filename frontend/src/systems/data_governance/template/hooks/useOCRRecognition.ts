@@ -417,6 +417,15 @@ export function useOCRRecognition() {
           finalArchiveId = String(result.archiveId)
           useTemplateStore.getState().setUploadedArchiveId(result.archiveId)
           useTemplateStore.getState().setUploadedPreviewUrls(result.previewUrls)
+          // 更新 archiveFiles，使用真实文件信息（包括预处理后的文件名）
+          useTemplateStore.getState().setArchiveFiles(
+            result.files.map((f) => ({
+              id: f.id,
+              file_path: f.file_path,
+              file_name: f.file_name,
+              page_number: f.page_number,
+            })),
+          )
         } catch (uploadError: unknown) {
           // 详细错误日志
           const errorMessage =
@@ -438,6 +447,7 @@ export function useOCRRecognition() {
 
       const outputSchema = buildOutputSchema()
       let templateId = currentTemplateId
+      const { workflowId: wfId } = useTemplateStore.getState()
 
       if (templateId) {
         // 更新已有模板
@@ -447,6 +457,7 @@ export function useOCRRecognition() {
           user_prompt: userPrompt,
           output_schema: outputSchema,
           change_description: "验证测试",
+          workflow_id: wfId || undefined,
         } as OcrTemplateUpdate)
       } else {
         // 创建新模板
@@ -464,6 +475,7 @@ export function useOCRRecognition() {
           system_prompt: systemPrompt,
           user_prompt: userPrompt,
           output_schema: outputSchema,
+          workflow_id: wfId || undefined,
         } as OcrTemplateCreate)
 
         if (createResponse.data?.template_id) {
@@ -475,9 +487,11 @@ export function useOCRRecognition() {
 
       setCurrentStep("正在创建验证任务...")
 
+      const store = useTemplateStore.getState()
       const validationResponse = await ocrApi.createValidation({
         template_id: parseInt(templateId, 10),
         archive_id: finalArchiveId ? parseInt(finalArchiveId, 10) : undefined,
+        division_id: store.selectedDivisionId ?? undefined,
       })
 
       if (!validationResponse.data?.validation_id)

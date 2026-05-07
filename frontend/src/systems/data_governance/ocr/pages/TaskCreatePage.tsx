@@ -6,16 +6,7 @@ import { ArrowLeft, Info } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
 import {
   Select,
   SelectContent,
@@ -23,8 +14,19 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Textarea } from "@/components/ui/textarea"
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
 import { archiveApi, ocrApi } from "@/systems/data_governance/template/api"
+import { systemApi } from "@/systems/data_governance/template/api/system-client"
+import type { ArchiveTypeResponse } from "@/systems/data_governance/template/api/system-client"
+import type {
+  ArchiveBatchResponse,
+} from "@/systems/data_governance/template/api/types"
 import type {
   OcrTaskCreate,
   OcrTemplateResponse,
@@ -53,6 +55,8 @@ export function TaskCreatePage() {
   const navigate = useNavigate()
 
   const [templates, setTemplates] = useState<OcrTemplateResponse[]>([])
+  const [archiveTypes, setArchiveTypes] = useState<ArchiveTypeResponse[]>([])
+  const [batches, setBatches] = useState<ArchiveBatchResponse[]>([])
   const [loading, setLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [previewInfo, setPreviewInfo] = useState<{ batchName?: string; archiveCount?: number } | null>(null)
@@ -60,33 +64,58 @@ export function TaskCreatePage() {
   // Form state
   const [taskType, setTaskType] = useState<"batch" | "validation">("batch")
   const [priority, setPriority] = useState<"HIGH" | "NORMAL" | "LOW">("NORMAL")
-  const [templateId, setTemplateId] = useState<string | null>(null)
+  const [archiveType, setArchiveType] = useState<ArchiveTypeResponse | null>(null)
   const [batchId, setBatchId] = useState<string>("")
+  const [templateId, setTemplateId] = useState<string | null>(null)
   const [description, setDescription] = useState("")
   const [concurrency, setConcurrency] = useState<string>("5")
 
-  // Load templates on mount
+  // Load archive types and batches on mount
   useEffect(() => {
-    const loadTemplates = async () => {
+    const loadInitialData = async () => {
       setLoading(true)
       try {
-        const response = await ocrApi.listTemplates({ page_size: 100 })
+        // Load archive types
+        const types = await systemApi.listArchiveTypes({ is_active: true })
+        setArchiveTypes(types || [])
+
+        // Load batches (no status filter to show all available)
+        const batchResponse = await archiveApi.listBatches({ page_size: 100 })
+        if (batchResponse.items) {
+          setBatches(batchResponse.items)
+        }
+      } catch (error) {
+        console.error("加载初始数据失败:", error)
+        toast.error("加载初始数据失败")
+      } finally {
+        setLoading(false)
+      }
+    }
+    loadInitialData()
+  }, [])
+
+  // Load templates when archive type changes
+  useEffect(() => {
+    const loadTemplates = async () => {
+      if (!archiveType) {
+        setTemplates([])
+        return
+      }
+      setLoading(true)
+      try {
+        const response = await ocrApi.listTemplates({ page_size: 100, archive_type: archiveType.type_code })
         if (response.success && response.data) {
-          // Filter only official templates
-          const officialTemplates = response.data.filter(
-            (t) => t.status === "official",
-          )
+          const officialTemplates = response.data.filter((t) => t.status === "OFFICIAL")
           setTemplates(officialTemplates)
         }
       } catch (error) {
         console.error("加载模板列表失败:", error)
-        toast.error("加载模板列表失败")
       } finally {
         setLoading(false)
       }
     }
     loadTemplates()
-  }, [])
+  }, [archiveType])
 
   // Load batch preview info when batchId changes
   useEffect(() => {
@@ -113,13 +142,18 @@ export function TaskCreatePage() {
     async (e: React.FormEvent) => {
       e.preventDefault()
 
-      if (!templateId) {
-        toast.error("请选择模板")
+      if (!archiveType) {
+        toast.error("请选择档案类型")
         return
       }
 
-      if (taskType === "batch" && !batchId) {
-        toast.error("请输入批次ID")
+      if (!batchId) {
+        toast.error("请选择档案批次")
+        return
+      }
+
+      if (!templateId) {
+        toast.error("请选择OCR模板")
         return
       }
 
@@ -128,7 +162,7 @@ export function TaskCreatePage() {
         const taskData: OcrTaskCreate = {
           task_type: taskType,
           priority: priority,
-          template_id: parseInt(templateId!, 10),
+          template_id: parseInt(templateId, 10),
           description: description || undefined,
           concurrency: parseInt(concurrency, 10),
         }
@@ -154,8 +188,9 @@ export function TaskCreatePage() {
     [
       taskType,
       priority,
-      templateId,
+      archiveType,
       batchId,
+      templateId,
       description,
       concurrency,
       navigate,
@@ -190,151 +225,160 @@ export function TaskCreatePage() {
       <div className="flex-1 overflow-auto p-6">
         <div className="max-w-2xl mx-auto">
           <Card>
-            <CardHeader>
-              <CardTitle>任务配置</CardTitle>
-              <CardDescription>
-                填写任务参数以创建新的 OCR 识别任务
-              </CardDescription>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">创建 OCR 任务</CardTitle>
             </CardHeader>
             <CardContent>
-              <form onSubmit={handleSubmit} className="space-y-6">
-                {/* 任务类型 */}
-                <div className="space-y-2">
-                  <label className="text-sm font-medium">任务类型</label>
-                  <Select
-                    value={taskType}
-                    onValueChange={(v) =>
-                      setTaskType(v as "batch" | "validation")
-                    }
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {TASK_TYPE_OPTIONS.map((opt) => (
-                        <SelectItem key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+              <form onSubmit={handleSubmit} className="space-y-3">
+                <div className="grid grid-cols-2 gap-3">
+                  {/* 任务类型 */}
+                  <div className="space-y-1">
+                    <label className="text-xs font-medium">任务类型</label>
+                    <Select value={taskType} onValueChange={(v) => setTaskType(v as "batch" | "validation")}>
+                      <SelectTrigger className="w-full text-xs h-7">
+                        <SelectValue placeholder="选择任务类型" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {TASK_TYPE_OPTIONS.map((opt) => (
+                          <SelectItem key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
 
-                {/* 模板选择 */}
-                <div className="space-y-2">
-                  <label className="text-sm font-medium">
-                    OCR 模板 <span className="text-red-500">*</span>
-                  </label>
-                  <Select
-                    value={templateId || ""}
-                    onValueChange={(v) => setTemplateId(v)}
-                    disabled={loading}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="请选择模板" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {templates.map((t) => (
-                        <SelectItem key={t.id} value={t.id.toString()}>
-                          {t.name} ({t.archive_type})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {templates.length === 0 && !loading && (
-                    <p className="text-sm text-muted-foreground">
-                      暂无可用模板，请先创建并发布模板
-                    </p>
-                  )}
-                </div>
-
-                {/* 批次ID (批量任务) */}
-                {taskType === "batch" && (
-                  <div className="space-y-2">
-                    <label className="text-sm font-medium">
-                      批次 ID <span className="text-red-500">*</span>
+                  {/* 档案类型 */}
+                  <div className="space-y-1">
+                    <label className="text-xs font-medium">
+                      档案类型 <span className="text-red-500">*</span>
                     </label>
-                    <Input
-                      type="number"
-                      placeholder="请输入批次ID"
-                      value={batchId}
-                      onChange={(e) => setBatchId(e.target.value)}
-                      min={1}
-                    />
-                    <p className="text-sm text-muted-foreground">
-                      输入要处理的档案批次ID，系统将处理该批次下所有有文件的档案
-                    </p>
-                    {/* 批次预览信息 */}
+                    <Select
+                      value={archiveType?.id?.toString() || ""}
+                      onValueChange={(v) => {
+                        const selected = archiveTypes.find((t) => t.id.toString() === v)
+                        setArchiveType(selected || null)
+                        setTemplateId(null)
+                      }}
+                      disabled={loading}
+                    >
+                      <SelectTrigger className="w-full text-xs h-7">
+                        <SelectValue placeholder="选择档案类型" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {archiveTypes.map((t) => (
+                          <SelectItem key={t.id} value={t.id.toString()}>
+                            {t.type_name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                {/* 档案批次 (批量任务) */}
+                {taskType === "batch" && (
+                  <div className="space-y-1">
+                    <label className="text-xs font-medium">
+                      档案批次 <span className="text-red-500">*</span>
+                    </label>
+                    <Select value={batchId} onValueChange={(v) => setBatchId(v)} disabled={loading}>
+                      <SelectTrigger className="w-full text-xs h-7">
+                        <SelectValue placeholder="选择档案批次" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {batches.map((b) => (
+                          <SelectItem key={b.id} value={b.id.toString()}>
+                            {b.batch_name} ({b.batch_no})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                     {previewInfo && (
-                      <div className="flex items-center gap-2 p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-200 dark:border-blue-800">
-                        <Info className="h-4 w-4 text-blue-500 flex-shrink-0" />
-                        <div className="flex-1">
-                          <div className="text-sm font-medium text-blue-700 dark:text-blue-300">
-                            {previewInfo.batchName}
-                          </div>
-                          <div className="text-xs text-blue-600 dark:text-blue-400">
-                            预计处理 <Badge variant="secondary" className="text-xs">{previewInfo.archiveCount}</Badge> 个档案文件
-                          </div>
-                        </div>
+                      <div className="flex items-center gap-2 py-1 px-2 bg-blue-50 dark:bg-blue-900/20 rounded text-xs text-blue-600 dark:text-blue-400">
+                        <Info className="h-3 w-3" />
+                        {previewInfo.batchName} · 约 {previewInfo.archiveCount} 个档案
                       </div>
                     )}
                   </div>
                 )}
 
-                {/* 优先级 */}
-                <div className="space-y-2">
-                  <label className="text-sm font-medium">优先级</label>
-                  <Select
-                    value={priority}
-                    onValueChange={(v) =>
-                      setPriority(v as "HIGH" | "NORMAL" | "LOW")
-                    }
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {PRIORITY_OPTIONS.map((opt) => (
-                        <SelectItem key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                <div className="grid grid-cols-2 gap-3">
+                  {/* OCR 模板 */}
+                  <div className="space-y-1">
+                    <label className="text-xs font-medium">
+                      OCR 模板 <span className="text-red-500">*</span>
+                    </label>
+                    <Select
+                      value={templateId || ""}
+                      onValueChange={(v) => setTemplateId(v)}
+                      disabled={loading || !archiveType}
+                    >
+                      <SelectTrigger className="w-full text-xs h-7">
+                        <SelectValue placeholder={archiveType ? "选择模板" : "先选档案类型"} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {templates.length > 0 ? (
+                          templates.map((t) => (
+                            <SelectItem key={t.id} value={t.id.toString()}>
+                              {t.name}
+                            </SelectItem>
+                          ))
+                        ) : (
+                          <SelectItem value="empty" disabled>
+                            {archiveType ? "该档案类型下无可用模板" : "先选档案类型"}
+                          </SelectItem>
+                        )}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {/* 优先级 */}
+                  <div className="space-y-1">
+                    <label className="text-xs font-medium">优先级</label>
+                    <Select value={priority} onValueChange={(v) => setPriority(v as "HIGH" | "NORMAL" | "LOW")}>
+                      <SelectTrigger className="w-full text-xs h-7">
+                        <SelectValue placeholder="选择优先级" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {PRIORITY_OPTIONS.map((opt) => (
+                          <SelectItem key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
 
-                {/* 并发数 */}
-                <div className="space-y-2">
-                  <label className="text-sm font-medium">并发数</label>
-                  <Select
-                    value={concurrency}
-                    onValueChange={(v) => setConcurrency(v)}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {CONCURRENCY_OPTIONS.map((opt) => (
-                        <SelectItem key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <p className="text-sm text-muted-foreground">
-                    同时处理的档案数量，默认 5
-                  </p>
-                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  {/* 并发数 */}
+                  <div className="space-y-1">
+                    <label className="text-xs font-medium">并发数</label>
+                    <Select value={concurrency} onValueChange={(v) => setConcurrency(v)}>
+                      <SelectTrigger className="w-full text-xs h-7">
+                        <SelectValue placeholder="选择并发数" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {CONCURRENCY_OPTIONS.map((opt) => (
+                          <SelectItem key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
 
-                {/* 任务描述 */}
-                <div className="space-y-2">
-                  <label className="text-sm font-medium">任务描述</label>
-                  <Textarea
-                    placeholder="请输入任务描述（可选）"
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    rows={3}
-                  />
+                  {/* 任务描述 */}
+                  <div className="space-y-1">
+                    <label className="text-xs font-medium">任务描述</label>
+                    <Input
+                      placeholder="选填"
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                      className="w-full h-7 text-xs"
+                    />
+                  </div>
                 </div>
 
                 {/* 提交按钮 */}

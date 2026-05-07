@@ -1,84 +1,97 @@
 # BDC-AIOP
 
-新会话先读本文件；进入 `frontend/` 或 `services/*/` 时再读对应局部 `CLAUDE.md`。`docs/` 按需读取。
+新会话先读本文件；进入 `frontend/` 或 `services/*/` 时再读对应局部 `CLAUDE.md`。`docs/` 按需读取，不默认展开。
 
-## 技术栈
+## 项目事实
 
-| 类别 | 技术选型 |
-|------|----------|
-| 后端 | FastAPI + SQLModel + Pydantic v2 + aio-pika + uv |
-| 前端框架 | React 18 + Vite + TypeScript + Shadcn/UI + Tailwind CSS |
-| 前端工程 | TanStack Router/Query/Table + Zustand + pnpm |
-| 数据库 | PostgreSQL 16+ + pgvector；迁移统一由Alembic管理（`services/main-api/migrations/`） |
-| 缓存 | Redis 7（仅缓存，非主存储） |
-| 消息队列 | RabbitMQ 3.x |
-| 对象存储 | MinIO（开发）/ 政务云OSS（生产），统一通过boto3封装 |
-| 容器 | Docker + Docker Compose V5 |
-
-## 常用命令
-```bash
-docker compose up                        # 启动全栈
-cd frontend && pnpm dev                  # 前端开发服务器
-cd frontend && pnpm run generate-client  # 后端路由/Schema 变更后必须执行并提交产物
-pytest services//tests/            # 后端测试
-cd frontend && pnpm test                 # 前端测试
-```
+- 后端：FastAPI + SQLModel + Pydantic v2 + aio-pika + uv
+- 前端：React 18 + Vite + TypeScript + TanStack Router/Query/Table + Zustand + pnpm
+- 数据库：PostgreSQL 16+ + pgvector，迁移统一在 `services/main-api/migrations/`
+- 基础设施：Redis、RabbitMQ、MinIO / OSS、Docker Compose
 
 ## 全局硬约束
 
-- **服务隔离**：服务间只能通过 REST API 或 MQ 通信，禁止直接 import 其他服务模块
-- **API 响应**：`{ "success": bool, "data": any, "message": str, "code": int }`
-- **数据库**：表主键使用自增整型，禁止使用 UUID 作为主键；软删除（`is_deleted` + `deleted_at`）；时间统一 UTC；面积/金额用 `NUMERIC(12,4)`
-- **权限格式**：`{子系统}:{资源}:{操作}`，例如 `dg:ocr:submit`
-- **MQ**：队列与消息约定见 `docs/06-detail-design/mq-message-schema.md`
-- **前端**：禁止硬编码菜单/导航/下拉，必须通过 API 获取；后端 Schema 变更后必须执行 `pnpm run generate-client`
+- 服务间只能通过 REST API 或 MQ 通信，禁止直接 import 其他服务模块
+- API 响应格式统一为 `{ "success": bool, "data": any, "message": str, "code": int }`
+- 表主键使用自增整型，禁止使用 UUID 作为主键
+- 软删除统一使用 `is_deleted` + `deleted_at`
+- 时间统一 UTC
+- 面积、金额等精度字段使用 `NUMERIC(12,4)`
+- 权限格式统一为 `{子系统}:{资源}:{操作}`，例如 `dg:ocr:submit`
+- 前端禁止硬编码菜单、导航、下拉和业务字典，必须来自 API 或配置源
+- 后端 Schema 变更后，前端必须执行 `pnpm run generate-client`
 
-## 文档索引
+## 数据库安全约束（强制）
 
-`docs/00-overview.md` · `01-requirements/` · `02-design/` · `03-architecture/` · `04-data-model/` · `05-api/` · `06-detail-design/` · `07-testing/` · `08-deployment/`
+**禁止任何对数据库表和数据的删除操作！**
+- 禁止 DROP TABLE、DROP INDEX、DROP SEQUENCE 等 DDL 删除操作
+- 禁止 DELETE、TRUNCATE 等数据删除操作
+- 禁止 DROP DATABASE、DROP SCHEMA 等数据库/Schema 删除操作
+- 如需删除表或数据，必须经过明确同意和授权才能执行
 
-## Active Technologies
-- Python 3.11+ (FastAPI后端), React 18 + TypeScript (前端) + FastAPI, SQLModel, Pydantic v2, aio-pika, React 18, TanStack Router/Query/Table, Shadcn/UI, Tailwind CSS, Zustand (002-ocr-template-validation)
-- PostgreSQL 16+ (主数据), MinIO (对象存储), Redis (缓存) (002-ocr-template-validation)
+## 额外说明
 
-## Recent Changes
-- 002-ocr-template-validation: Added Python 3.11+ (FastAPI后端), React 18 + TypeScript (前端) + FastAPI, SQLModel, Pydantic v2, aio-pika, React 18, TanStack Router/Query/Table, Shadcn/UI, Tailwind CSS, Zustand
+- MQ 队列和消息约定按 `docs/06-detail-design/mq-message-schema.md`
+- 需要设计细节时，再按需查阅 `docs/`
 
-<!-- code-review-graph MCP tools -->
-## MCP Tools: code-review-graph
+# CLAUDE.md
+Behavioral guidelines to reduce common LLM coding mistakes. Merge with project-specific instructions as needed.
+**Tradeoff:** These guidelines bias toward caution over speed. For trivial tasks, use judgment.
+## 1. Think Before Coding
+**Don't assume. Don't hide confusion. Surface tradeoffs.**
 
-**IMPORTANT: This project has a knowledge graph. ALWAYS use the
-code-review-graph MCP tools BEFORE using Grep/Glob/Read to explore
-the codebase.** The graph is faster, cheaper (fewer tokens), and gives
-you structural context (callers, dependents, test coverage) that file
-scanning cannot.
+Before implementing:
+- State your assumptions explicitly. If uncertain, ask.
+- If multiple interpretations exist, present them - don't pick silently.
+- If a simpler approach exists, say so. Push back when warranted.
+- If something is unclear, stop. Name what's confusing. Ask.
 
-### When to use graph tools FIRST
+## 2. Simplicity First
 
-- **Exploring code**: `semantic_search_nodes` or `query_graph` instead of Grep
-- **Understanding impact**: `get_impact_radius` instead of manually tracing imports
-- **Code review**: `detect_changes` + `get_review_context` instead of reading entire files
-- **Finding relationships**: `query_graph` with callers_of/callees_of/imports_of/tests_for
-- **Architecture questions**: `get_architecture_overview` + `list_communities`
+**Minimum code that solves the problem. Nothing speculative.**
 
-Fall back to Grep/Glob/Read **only** when the graph doesn't cover what you need.
+- No features beyond what was asked.
+- No abstractions for single-use code.
+- No "flexibility" or "configurability" that wasn't requested.
+- No error handling for impossible scenarios.
+- If you write 200 lines and it could be 50, rewrite it.
 
-### Key Tools
+Ask yourself: "Would a senior engineer say this is overcomplicated?" If yes, simplify.
 
-| Tool | Use when |
-|------|----------|
-| `detect_changes` | Reviewing code changes — gives risk-scored analysis |
-| `get_review_context` | Need source snippets for review — token-efficient |
-| `get_impact_radius` | Understanding blast radius of a change |
-| `get_affected_flows` | Finding which execution paths are impacted |
-| `query_graph` | Tracing callers, callees, imports, tests, dependencies |
-| `semantic_search_nodes` | Finding functions/classes by name or keyword |
-| `get_architecture_overview` | Understanding high-level codebase structure |
-| `refactor_tool` | Planning renames, finding dead code |
+## 3. Surgical Changes
 
-### Workflow
+**Touch only what you must. Clean up only your own mess.**
 
-1. The graph auto-updates on file changes (via hooks).
-2. Use `detect_changes` for code review.
-3. Use `get_affected_flows` to understand impact.
-4. Use `query_graph` pattern="tests_for" to check coverage.
+When editing existing code:
+- Don't "improve" adjacent code, comments, or formatting.
+- Don't refactor things that aren't broken.
+- Match existing style, even if you'd do it differently.
+- If you notice unrelated dead code, mention it - don't delete it.
+
+When your changes create orphans:
+- Remove imports/variables/functions that YOUR changes made unused.
+- Don't remove pre-existing dead code unless asked.
+
+The test: Every changed line should trace directly to the user's request.
+
+## 4. Goal-Driven Execution
+
+**Define success criteria. Loop until verified.**
+
+Transform tasks into verifiable goals:
+- "Add validation" → "Write tests for invalid inputs, then make them pass"
+- "Fix the bug" → "Write a test that reproduces it, then make it pass"
+- "Refactor X" → "Ensure tests pass before and after"
+
+For multi-step tasks, state a brief plan:
+```
+1. [Step] → verify: [check]
+2. [Step] → verify: [check]
+3. [Step] → verify: [check]
+```
+
+Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
+
+---
+
+**These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.

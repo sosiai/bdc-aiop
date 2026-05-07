@@ -105,7 +105,7 @@ export interface Division {
 }
 
 /** 模板状态 */
-export type TemplateStatus = "draft" | "official" | "deprecated"
+export type TemplateStatus = "DRAFT" | "OFFICIAL" | "DEPRECATED"
 
 /** OCR 模型 */
 export interface OcrModel {

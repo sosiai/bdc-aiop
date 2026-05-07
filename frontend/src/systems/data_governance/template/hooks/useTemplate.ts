@@ -300,6 +300,7 @@ export function useTemplate() {
           system_prompt: systemPrompt,
           user_prompt: userPrompt,
           output_schema: outputSchema,
+          workflow_id: state.workflowId || undefined,
         } as OcrTemplateUpdate)
         toast.success("模板更新成功！")
       } else {
@@ -312,6 +313,7 @@ export function useTemplate() {
           system_prompt: systemPrompt,
           user_prompt: userPrompt,
           output_schema: outputSchema,
+          workflow_id: state.workflowId || undefined,
         } as OcrTemplateCreate)
 
         if (response.data?.template_id) {
@@ -324,10 +326,20 @@ export function useTemplate() {
       lastDraftSignatureRef.current = getDraftSignature(savedDraft)
       setDraftStatus("saved")
       return true
-    } catch (error) {
+    } catch (error: unknown) {
       console.error("保存模板失败:", error)
-      setValidationError({ section: "save", message: "保存失败，请重试" })
-      toast.error("保存失败，请重试")
+
+      // 提取后端错误信息
+      let errorMessage = "保存失败，请重试"
+      if (error && typeof error === "object" && "response" in error) {
+        const axiosError = error as { response?: { data?: { detail?: string } } }
+        if (axiosError.response?.data?.detail) {
+          errorMessage = axiosError.response.data.detail
+        }
+      }
+
+      setValidationError({ section: "save", message: errorMessage })
+      toast.error(errorMessage)
       return false
     }
   }, [buildDraft, getDraftSignature, setCurrentTemplateId, setValidationError])

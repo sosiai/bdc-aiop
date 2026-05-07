@@ -6,7 +6,7 @@
  */
 
 import { History, Lightbulb, RefreshCcw } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import type { KeyboardEvent } from "react"
 
 import { Button } from "@/components/ui/button"
@@ -17,6 +17,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import {
@@ -35,11 +36,13 @@ export interface ModelSettingsProps {
   systemPrompt: string
   /** 用户提示词 */
   userPrompt: string
+  /** 流程ID（测绘院大模型使用） */
+  workflowId?: string
   /** 可用的 OCR 模型列表（从 API 加载） */
   ocrModels?: Array<{
     id: string
     name: string
-    provider: "internal" | "ollama" | "custom"
+    provider: "internal" | "ollama" | "custom" | "ceyuan"
   }>
   /** 提示词模板列表 */
   promptTemplates?: Array<{ id: string; name: string; content: string; archive_type?: string }>
@@ -51,6 +54,8 @@ export interface ModelSettingsProps {
   currentArchiveType?: string
   /** 设置模型回调 */
   onSetOcrModel: (model: string) => void
+  /** 设置工作流ID回调（测绘院大模型） */
+  onSetWorkflowId?: (workflowId: string) => void
   /** 设置系统提示词回调 */
   onSetSystemPrompt: (prompt: string) => void
   /** 设置用户提示词回调 */
@@ -69,18 +74,25 @@ export function ModelSettings({
   ocrModel,
   systemPrompt,
   userPrompt,
+  workflowId = "",
   ocrModels = [],
   promptTemplates = [],
   promptHistory = [],
   archiveTypes = [],
   currentArchiveType,
   onSetOcrModel,
+  onSetWorkflowId,
   onSetSystemPrompt,
   onSetUserPrompt,
   onRegenerateUserPrompt,
 }: ModelSettingsProps) {
   // 模板筛选状态
   const [filterArchiveType, setFilterArchiveType] = useState<string>("all")
+
+  // 判断是否选择了测绘院大模型
+  const isCeyuanModel = ocrModels.some(
+    (m) => m.name === ocrModel && m.provider === "ceyuan",
+  )
 
   // 过滤模板列表
   const filteredTemplates = promptTemplates.filter((t) => {
@@ -118,9 +130,9 @@ export function ModelSettings({
           <Label className="text-xs font-bold text-slate-700 dark:text-slate-200">
             OCR 模型
           </Label>
-          <Select value={ocrModel} onValueChange={onSetOcrModel}>
+          <Select value={ocrModel || ""} onValueChange={onSetOcrModel}>
             <SelectTrigger className="w-full text-xs">
-              <SelectValue placeholder="选择 OCR 模型..." />
+              <SelectValue placeholder="请选择模型" />
             </SelectTrigger>
             <SelectContent>
               {ocrModels.length > 0 ? (
@@ -144,6 +156,25 @@ export function ModelSettings({
             </SelectContent>
           </Select>
         </div>
+
+        {/* 测绘院大模型流程ID（仅 ceyuan 时显示） */}
+        {isCeyuanModel ? (
+          <div className="space-y-2">
+            <Label className="text-xs font-bold text-slate-700 dark:text-slate-200">
+              流程 ID
+              <span className="text-red-500 ml-1">*</span>
+            </Label>
+            <Input
+              value={workflowId}
+              onChange={(e) => onSetWorkflowId?.(e.target.value)}
+              placeholder="请输入测绘院大模型流程ID"
+              className="text-xs"
+            />
+            <p className="text-[10px] text-slate-400">
+              选择测绘院大模型时必须配置，用于关联指定的处理流程
+            </p>
+          </div>
+        ) : null}
 
         {/* 系统提示词 */}
         <div className="space-y-2">

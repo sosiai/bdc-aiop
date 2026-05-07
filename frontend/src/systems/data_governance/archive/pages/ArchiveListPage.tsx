@@ -8,6 +8,17 @@ import { Database, Download, Eye, RefreshCw, Trash2 } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 import { DataListPage } from "@/components/DataListPage/DataListPage"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -34,6 +45,16 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { cn } from "@/lib/utils"
+import { useDebounce } from "@/hooks/useDebounce"
+import {
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationNext,
+  PaginationPrevious,
+} from "@/components/ui/pagination"
+import { Skeleton } from "@/components/ui/skeleton"
 import { archiveApi } from "@/systems/data_governance/template/api"
 import type {
   ArchiveBatchResponse,
@@ -84,6 +105,10 @@ export function ArchiveListPage() {
   const [selectedBatchId, setSelectedBatchId] = useState<string>("")
   const [selectedArchiveType, setSelectedArchiveType] = useState<string>("")
   const [keyword, setKeyword] = useState("")
+  const debouncedKeyword = useDebounce(keyword, 300)
+
+  // 删除确认对话框
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
 
   // 批量选择
   const [selectedArchiveIds, setSelectedArchiveIds] = useState<Set<number>>(new Set())
@@ -211,7 +236,7 @@ export function ArchiveListPage() {
         setLoading(false)
       }
     },
-    [selectedBatchId, selectedArchiveType, keyword],
+    [selectedBatchId, selectedArchiveType, debouncedKeyword],
   )
 
   // 初始化加载
@@ -228,6 +253,7 @@ export function ArchiveListPage() {
     setSelectedBatchId("")
     setSelectedArchiveType("")
     setKeyword("")
+    // debouncedKeyword 会自动同步
   }
 
   // 切换全选
@@ -253,7 +279,7 @@ export function ArchiveListPage() {
   // 批量删除
   const handleBatchDelete = async () => {
     if (selectedArchiveIds.size === 0) return
-    if (!confirm(`确定要删除选中的 ${selectedArchiveIds.size} 个档案吗？`)) return
+    setShowDeleteConfirm(false)
     setBatchOperating(true)
     try {
       const archiveIds = Array.from(selectedArchiveIds)
@@ -406,16 +432,35 @@ export function ArchiveListPage() {
             <Download className="mr-1 h-4 w-4" />
             批量下载
           </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleBatchDelete}
-            disabled={batchOperating}
-            className="h-8 text-xs text-red-500 hover:text-red-600"
-          >
-            <Trash2 className="mr-1 h-4 w-4" />
-            批量删除
-          </Button>
+          <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
+            <AlertDialogTrigger asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 text-xs text-red-500 hover:text-red-600"
+              >
+                <Trash2 className="mr-1 h-4 w-4" />
+                批量删除
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>确认删除</AlertDialogTitle>
+                <AlertDialogDescription>
+                  确定要删除选中的 {selectedArchiveIds.size} 个档案吗？此操作不可撤销。
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>取消</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={handleBatchDelete}
+                  className="bg-destructive text-white hover:bg-destructive/90"
+                >
+                  删除
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
           <Button
             variant="outline"
             size="sm"
@@ -476,14 +521,36 @@ export function ArchiveListPage() {
             </TableHeader>
             <TableBody>
               {loading ? (
-                <TableRow>
-                  <TableCell
-                    colSpan={8}
-                    className="text-center p-8 text-muted-foreground"
-                  >
-                    加载中...
-                  </TableCell>
-                </TableRow>
+                <>
+                  {Array.from({ length: 5 }).map((_, i) => (
+                    <TableRow key={i}>
+                      <TableCell className="w-[40px] p-3">
+                        <Skeleton className="h-4 w-4" />
+                      </TableCell>
+                      <TableCell className="p-3">
+                        <Skeleton className="h-4 w-24" />
+                      </TableCell>
+                      <TableCell className="p-3">
+                        <Skeleton className="h-4 w-20" />
+                      </TableCell>
+                      <TableCell className="p-3">
+                        <Skeleton className="h-4 w-16" />
+                      </TableCell>
+                      <TableCell className="p-3">
+                        <Skeleton className="h-4 w-12" />
+                      </TableCell>
+                      <TableCell className="p-3">
+                        <Skeleton className="h-4 w-16" />
+                      </TableCell>
+                      <TableCell className="p-3">
+                        <Skeleton className="h-4 w-20" />
+                      </TableCell>
+                      <TableCell className="p-3">
+                        <Skeleton className="h-4 w-8" />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </>
               ) : archives.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={8} className="p-10">
@@ -567,26 +634,31 @@ export function ArchiveListPage() {
 
         {/* 分页 */}
         {totalPages > 1 && (
-          <div className="flex items-center justify-center gap-2 mt-3">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page <= 1}
-              onClick={() => loadArchives(page - 1)}
-            >
-              上一页
-            </Button>
+          <div className="flex items-center justify-between mt-3">
             <span className="text-sm text-muted-foreground">
-              第 {page} / {totalPages} 页，共 {total} 条
+              共 {total} 条
             </span>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page >= totalPages}
-              onClick={() => loadArchives(page + 1)}
-            >
-              下一页
-            </Button>
+            <Pagination>
+              <PaginationContent>
+                <PaginationItem>
+                  <PaginationPrevious
+                    onClick={() => loadArchives(page - 1)}
+                    className={page <= 1 ? "pointer-events-none opacity-50" : ""}
+                  />
+                </PaginationItem>
+                <PaginationItem>
+                  <span className="px-3 text-sm">
+                    {page} / {totalPages}
+                  </span>
+                </PaginationItem>
+                <PaginationItem>
+                  <PaginationNext
+                    onClick={() => loadArchives(page + 1)}
+                    className={page >= totalPages ? "pointer-events-none opacity-50" : ""}
+                  />
+                </PaginationItem>
+              </PaginationContent>
+            </Pagination>
           </div>
         )}
       </div>

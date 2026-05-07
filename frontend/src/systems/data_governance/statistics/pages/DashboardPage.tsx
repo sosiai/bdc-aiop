@@ -3,9 +3,10 @@
  *
  * @module systems/data_governance/statistics/pages/DashboardPage
  */
-import { RefreshCw } from "lucide-react"
+import { BarChart3, RefreshCw } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { DateRangePicker } from "@/components/ui/date-range-picker"
+import { useStatsEvents, type StatsUpdateEvent } from "@/hooks/useStatsEvents"
 import {
   Bar,
   BarChart,
@@ -117,6 +118,23 @@ export function StatisticsDashboardPage() {
     return () => clearInterval(interval)
   }, [loadStatistics])
 
+  // SSE 实时统计更新
+  useStatsEvents({
+    onMessage: useCallback((event: StatsUpdateEvent) => {
+      setOverview((prev) => prev ? {
+        ...prev,
+        queue_backlog: event.queue_backlog,
+        today_processed: event.today_processed,
+        today_total: event.today_total,
+        today_success_rate: event.today_success_rate,
+      } : prev)
+      setLastUpdated(new Date())
+    }, []),
+    onError: useCallback((error: Event) => {
+      console.error("SSE 连接错误:", error)
+    }, []),
+  })
+
   // 格式化处理时间
   const formatProcessingTime = (ms: number) => {
     if (ms < 1000) return `${ms}ms`
@@ -191,7 +209,7 @@ export function StatisticsDashboardPage() {
               <RefreshCw
                 className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`}
               />
-              刷新
+              {loading ? "刷新中..." : "刷新"}
             </Button>
           </div>
         </div>
@@ -222,10 +240,20 @@ export function StatisticsDashboardPage() {
           <CardContent>
             <div className="flex items-center gap-2">
               <div className="flex-1 bg-muted rounded-full h-2 overflow-hidden">
-                <div
-                  className="bg-green-500 h-2 transition-all"
-                  style={{ width: `${overview?.today_success_rate ?? 0}%` }}
-                />
+                {(() => {
+                  const rate = overview?.today_success_rate ?? 0
+                  const color = rate < 60
+                    ? "bg-red-500"
+                    : rate < 80
+                      ? "bg-amber-500"
+                      : "bg-green-500"
+                  return (
+                    <div
+                      className={`${color} h-2 transition-all duration-500`}
+                      style={{ width: `${rate}%` }}
+                    />
+                  )
+                })()}
               </div>
             </div>
           </CardContent>
@@ -335,8 +363,12 @@ export function StatisticsDashboardPage() {
               加载中...
             </div>
           ) : trend.length === 0 ? (
-            <div className="flex h-40 items-center justify-center text-muted-foreground">
-              暂无数据
+            <div className="flex flex-col h-40 items-center justify-center gap-3 text-muted-foreground">
+              <BarChart3 className="h-10 w-10 opacity-40" />
+              <div className="space-y-1 text-center">
+                <p className="text-sm font-medium">暂无趋势数据</p>
+                <p className="text-xs">选择日期范围后数据将自动展示</p>
+              </div>
             </div>
           ) : (
             <div className="h-[300px] w-full">
@@ -362,36 +394,36 @@ export function StatisticsDashboardPage() {
                     yAxisId="left"
                     type="monotone"
                     dataKey="created_count"
-                    stroke="#8884d8"
+                    stroke="#3B82F6"
                     strokeWidth={2}
-                    dot={{ fill: "#8884d8" }}
+                    dot={{ fill: "#3B82F6" }}
                     name="新建"
                   />
                   <Line
                     yAxisId="left"
                     type="monotone"
                     dataKey="completed_count"
-                    stroke="#82ca9d"
+                    stroke="#10B981"
                     strokeWidth={2}
-                    dot={{ fill: "#82ca9d" }}
+                    dot={{ fill: "#10B981" }}
                     name="完成"
                   />
                   <Line
                     yAxisId="left"
                     type="monotone"
                     dataKey="success_count"
-                    stroke="#ffc658"
+                    stroke="#F59E0B"
                     strokeWidth={2}
-                    dot={{ fill: "#ffc658" }}
+                    dot={{ fill: "#F59E0B" }}
                     name="成功"
                   />
                   <Line
                     yAxisId="right"
                     type="monotone"
                     dataKey="success_rate"
-                    stroke="#ef4444"
+                    stroke="#EF4444"
                     strokeWidth={2}
-                    dot={{ fill: "#ef4444" }}
+                    dot={{ fill: "#EF4444" }}
                     name="成功率"
                   />
                 </LineChart>
