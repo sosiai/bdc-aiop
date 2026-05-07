@@ -41,7 +41,7 @@ async def event_stream(
     - stats_update: 统计信息更新
         {
             "event": "stats_update",
-            "queue_backlog": "normal",
+            "queue_backlog": {"high": 0, "normal": 5, "low": 0},
             "today_processed": 100,
             "today_total": 120,
             "today_success_rate": 83.33,

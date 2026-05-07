@@ -1,10 +1,11 @@
 /**
  * SSE Hook for subscribing to task progress updates
  */
-import { useEffect, useRef, useCallback } from "react"
+import { useCallback, useEffect, useRef } from "react"
 
 export interface TaskProgressEvent {
-  event_type: "task_progress"
+  event?: "task_progress"
+  event_type?: "task_progress"
   task_id: number
   progress: number
   completed_count: number
@@ -22,7 +23,23 @@ interface UseTaskEventsOptions {
 
 const RECONNECT_DELAY_MS = 5_000
 
-export function useTaskEvents({ taskId, onMessage, onError }: UseTaskEventsOptions) {
+function parseTaskProgressEvent(event: MessageEvent): TaskProgressEvent | null {
+  try {
+    const data: TaskProgressEvent = JSON.parse(event.data)
+    if (data.event === "task_progress" || data.event_type === "task_progress") {
+      return data
+    }
+  } catch {
+    // Ignore parse errors
+  }
+  return null
+}
+
+export function useTaskEvents({
+  taskId,
+  onMessage,
+  onError,
+}: UseTaskEventsOptions) {
   const eventSourceRef = useRef<EventSource | null>(null)
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const isMountedRef = useRef(true)
@@ -31,23 +48,20 @@ export function useTaskEvents({ taskId, onMessage, onError }: UseTaskEventsOptio
     if (!isMountedRef.current) return
 
     const baseUrl = import.meta.env.VITE_API_BASE_URL || "/api"
-    const url = `${baseUrl}/v1/events/tasks/${taskId}`
+    const url = `${baseUrl}/v1/dg/events/stream?task_id=${taskId}`
 
     try {
       const eventSource = new EventSource(url)
       eventSourceRef.current = eventSource
 
-      eventSource.onmessage = (event: MessageEvent) => {
+      const handleMessage = (event: MessageEvent) => {
         if (!isMountedRef.current) return
-        try {
-          const data: TaskProgressEvent = JSON.parse(event.data)
-          if (data.event_type === "task_progress") {
-            onMessage?.(data)
-          }
-        } catch {
-          // Ignore parse errors
-        }
+        const data = parseTaskProgressEvent(event)
+        if (data) onMessage?.(data)
       }
+
+      eventSource.addEventListener("task_progress", handleMessage)
+      eventSource.onmessage = handleMessage
 
       eventSource.onerror = (error: Event) => {
         if (!isMountedRef.current) return

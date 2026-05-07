@@ -11,6 +11,7 @@ import { archiveApi, ocrApi } from "../api"
 import type { OcrTemplateCreate, OcrTemplateUpdate } from "../api/ocr-types"
 import { useTemplateStore } from "../stores/templateStore"
 import type { TemplateStatus } from "../types"
+import { buildTemplateOutputSchema } from "../utils/outputSchema"
 import { toPinyin } from "../utils/pinyin"
 
 const AUTOSAVE_INTERVAL = 30000 // 30 秒
@@ -158,6 +159,7 @@ export function useTemplate() {
         uploadMode,
         uploadArchiveType,
         selectedArchiveType,
+        selectedArchiveId,
         uploadedArchiveId,
         archiveTypeNameToCode,
         templateName,
@@ -176,7 +178,12 @@ export function useTemplate() {
         uploadMode === "upload" ? uploadArchiveType : selectedArchiveType
 
       // 获取 archive_id：上传模式用 uploadedArchiveId，选择已有档案模式用 selectedArchiveId
-      const archiveId = uploadMode === "upload" ? uploadedArchiveId : (selectedArchiveId ? Number(selectedArchiveId) : undefined)
+      const archiveId =
+        uploadMode === "upload"
+          ? uploadedArchiveId
+          : selectedArchiveId
+            ? Number(selectedArchiveId)
+            : undefined
 
       if (!archiveTypeName) {
         setValidationError({ section: "save", message: "请选择或输入档案类型" })
@@ -273,23 +280,11 @@ export function useTemplate() {
         }
       }
 
-      // 构建 output_schema
-      const outputSchema = computedSelectedFields.reduce<
-        Record<string, unknown>
-      >((acc, field) => {
-        const mappings = fieldMappings[field.id] ?? []
-        acc[field.id] = {
-          type: field.type,
-          description: field.description,
-          enum: field.enumValues,
-          mappings: mappings.map((m) => ({
-            label: m.label,
-            json_key: m.jsonKey,
-            description: m.description,
-          })),
-        }
-        return acc
-      }, {})
+      const outputSchema = buildTemplateOutputSchema(
+        businessFields,
+        selectedFieldIds,
+        fieldMappings,
+      )
 
       if (state.currentTemplateId) {
         await ocrApi.updateTemplate(state.currentTemplateId, {
@@ -332,7 +327,9 @@ export function useTemplate() {
       // 提取后端错误信息
       let errorMessage = "保存失败，请重试"
       if (error && typeof error === "object" && "response" in error) {
-        const axiosError = error as { response?: { data?: { detail?: string } } }
+        const axiosError = error as {
+          response?: { data?: { detail?: string } }
+        }
         if (axiosError.response?.data?.detail) {
           errorMessage = axiosError.response.data.detail
         }
@@ -372,15 +369,19 @@ export function useTemplate() {
             const { ocrModels } = useTemplateStore.getState()
             if (ocrModels.length === 0) {
               // ocrModels 还没加载，等待后重试（最多等待 10 秒）
-              setTimeout(() => { void setOcrModelWhenReady() }, 100)
+              setTimeout(() => {
+                void setOcrModelWhenReady()
+              }, 100)
               return
             }
             let matchedModel = template.model_name ?? ""
             if (matchedModel) {
               // 如果模型名称不精确匹配，尝试前缀匹配
-              if (!ocrModels.some(m => m.name === matchedModel)) {
-                const baseName = matchedModel.split(':')[0] // 去掉 ":latest" 等后缀
-                const found = ocrModels.find(m => m.name === baseName || m.name.startsWith(baseName))
+              if (!ocrModels.some((m) => m.name === matchedModel)) {
+                const baseName = matchedModel.split(":")[0] // 去掉 ":latest" 等后缀
+                const found = ocrModels.find(
+                  (m) => m.name === baseName || m.name.startsWith(baseName),
+                )
                 if (found) {
                   matchedModel = found.name
                 }
@@ -394,11 +395,13 @@ export function useTemplate() {
           if (template.archive_type) {
             // 等待 archiveTypeCodeToName 加载完成后再设置
             const setArchiveTypeWhenReady = async () => {
-              const { archiveTypeCodeToName, setUploadMode, setUploadedArchiveId } =
+              const { archiveTypeCodeToName, setUploadMode } =
                 useTemplateStore.getState()
               if (Object.keys(archiveTypeCodeToName).length === 0) {
                 // archiveTypeCodeToName 还没加载，等待后重试（最多等待 10 秒）
-                setTimeout(() => { void setArchiveTypeWhenReady() }, 100)
+                setTimeout(() => {
+                  void setArchiveTypeWhenReady()
+                }, 100)
                 return
               }
               // template.archive_type 存储的是 code，需要转换为 name 才能在下拉框显示
@@ -412,14 +415,20 @@ export function useTemplate() {
                 setUploadMode("existing")
                 setUploadArchiveType(archiveTypeName)
                 // 设置 selectedArchiveType 用于显示档案类型下拉框
-                useTemplateStore.getState().setSelectedArchiveType(archiveTypeName)
+                useTemplateStore
+                  .getState()
+                  .setSelectedArchiveType(archiveTypeName)
                 // 设置 selectedArchiveId 供后续保存使用
-                useTemplateStore.getState().setSelectedArchiveId(String(template.archive_id))
+                useTemplateStore
+                  .getState()
+                  .setSelectedArchiveId(String(template.archive_id))
 
                 // 通过业务号搜索加载档案（利用现有的搜索流程）
                 try {
                   // 先获取档案详情，获取实际的 business_id
-                  const archiveDetail = await archiveApi.getArchive(template.archive_id)
+                  const archiveDetail = await archiveApi.getArchive(
+                    template.archive_id,
+                  )
                   const store = useTemplateStore.getState()
                   // 设置业务号到搜索框
                   store.setArchiveKeyword(archiveDetail.business_id)
@@ -433,25 +442,34 @@ export function useTemplate() {
                     business_id: archiveDetail.business_id,
                   })
                   // 兼容包装格式 {success, data} 和直接数据格式
-                  const listResponse = rawResponse && typeof rawResponse === "object" && "success" in rawResponse
-                    ? (rawResponse.success && rawResponse.data ? rawResponse.data : null)
-                    : rawResponse
+                  const listResponse =
+                    rawResponse &&
+                    typeof rawResponse === "object" &&
+                    "success" in rawResponse
+                      ? rawResponse.success && rawResponse.data
+                        ? rawResponse.data
+                        : null
+                      : rawResponse
                   // 检查是否有匹配的档案
-                  if (listResponse && listResponse.items && listResponse.items.length > 0) {
+                  if (listResponse?.items && listResponse.items.length > 0) {
                     const matchedArchive = listResponse.items[0]
-                    store.setArchives([{
-                      id: String(matchedArchive.id),
-                      businessId: matchedArchive.business_id,
-                      archiveType: matchedArchive.archive_type,
-                      pages: matchedArchive.page_count ?? 0,
-                      dataSourceId: String(matchedArchive.division_id),
-                    }])
+                    store.setArchives([
+                      {
+                        id: String(matchedArchive.id),
+                        businessId: matchedArchive.business_id,
+                        archiveType: matchedArchive.archive_type,
+                        pages: matchedArchive.page_count ?? 0,
+                        dataSourceId: String(matchedArchive.division_id),
+                      },
+                    ])
                     store.setArchiveTotal(listResponse.total ?? 1)
                     store.setArchiveTotalPages(listResponse.total_pages ?? 1)
                     store.setArchivePage(1)
                     store.setSelectedArchiveId(String(matchedArchive.id))
                     // 加载档案文件预览
-                    const archiveFiles = await archiveApi.getArchiveFiles(matchedArchive.id)
+                    const archiveFiles = await archiveApi.getArchiveFiles(
+                      matchedArchive.id,
+                    )
                     const previewUrls = archiveFiles.items.map(
                       (f) => `/api/v1/dg/archive/files/${f.id}/preview`,
                     )

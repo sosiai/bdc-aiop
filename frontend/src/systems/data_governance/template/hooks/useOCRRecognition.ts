@@ -15,6 +15,7 @@ import type {
 } from "../api/ocr-types"
 import { useTemplateStore } from "../stores/templateStore"
 import type { OcrResult } from "../types"
+import { buildTemplateOutputSchema } from "../utils/outputSchema"
 
 function normalizeFieldValue(value: unknown): string | number | boolean {
   if (
@@ -227,9 +228,7 @@ export function useOCRRecognition() {
   const store = useTemplateStore()
 
   const {
-    selectedFields,
     currentTemplateId,
-    ocrModel,
     processState,
     task,
     result,
@@ -246,22 +245,6 @@ export function useOCRRecognition() {
   } = store
 
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
-
-  /** 构建 output_schema - 从 store 获取最新状态避免闭包 stale 值 */
-  const buildOutputSchema = useCallback((): Record<string, unknown> => {
-    const { businessFields, selectedFieldIds } = useTemplateStore.getState()
-    const currentSelectedFields = businessFields.filter((f) =>
-      selectedFieldIds.includes(f.id),
-    )
-    return currentSelectedFields.reduce<Record<string, unknown>>((acc, field) => {
-      acc[field.id] = {
-        type: field.type,
-        description: field.description,
-        enum: field.enumValues,
-      }
-      return acc
-    }, {})
-  }, [])
 
   /** 清理轮询 */
   const clearPolling = useCallback(() => {
@@ -281,7 +264,6 @@ export function useOCRRecognition() {
       uploadedFiles: currentFiles,
       selectedFieldIds,
       ocrModel,
-      fieldMappings,
       systemPrompt,
       userPrompt,
       templateName,
@@ -445,7 +427,16 @@ export function useOCRRecognition() {
         }
       }
 
-      const outputSchema = buildOutputSchema()
+      const {
+        businessFields: latestBusinessFields,
+        selectedFieldIds: latestSelectedFieldIds,
+        fieldMappings: latestFieldMappings,
+      } = useTemplateStore.getState()
+      const outputSchema = buildTemplateOutputSchema(
+        latestBusinessFields,
+        latestSelectedFieldIds,
+        latestFieldMappings,
+      )
       let templateId = currentTemplateId
       const { workflowId: wfId } = useTemplateStore.getState()
 
@@ -586,9 +577,7 @@ export function useOCRRecognition() {
       toast.error("OCR 执行失败，请重试")
     }
   }, [
-    buildOutputSchema,
     currentTemplateId,
-    ocrModel,
     processState,
     clearPolling,
     setProcessState,
@@ -678,7 +667,8 @@ export function useOCRRecognition() {
             setResult(parsedResult)
           }
           return true
-        } else if (latest.status === "failed") {
+        }
+        if (latest.status === "failed") {
           setProcessState("error")
           setCurrentStep("上次验证失败")
           setValidationId(String(latest.id))
@@ -690,7 +680,14 @@ export function useOCRRecognition() {
         return false
       }
     },
-    [setProgress, setProcessState, setCurrentStep, setValidationId, setTask, setResult],
+    [
+      setProgress,
+      setProcessState,
+      setCurrentStep,
+      setValidationId,
+      setTask,
+      setResult,
+    ],
   )
 
   /** 恢复验证状态（刷新页面后调用） */

@@ -39,6 +39,7 @@ class TaskProgressEvent:
     def to_dict(self) -> dict[str, Any]:
         return {
             "event": self.event_type.value,
+            "event_type": self.event_type.value,
             "task_id": self.task_id,
             "progress": self.progress,
             "completed_count": self.completed_count,
@@ -53,7 +54,7 @@ class TaskProgressEvent:
 class StatsEvent:
     """统计事件"""
 
-    queue_backlog: QueueBacklogLevel
+    queue_backlog: dict[str, int] | QueueBacklogLevel
     today_processed: int
     today_total: int
     today_success_rate: float
@@ -61,9 +62,15 @@ class StatsEvent:
     timestamp: datetime = field(default_factory=lambda: datetime.utcnow())
 
     def to_dict(self) -> dict[str, Any]:
+        queue_backlog = (
+            self.queue_backlog.value
+            if isinstance(self.queue_backlog, QueueBacklogLevel)
+            else self.queue_backlog
+        )
         return {
             "event": self.event_type.value,
-            "queue_backlog": self.queue_backlog.value,
+            "event_type": self.event_type.value,
+            "queue_backlog": queue_backlog,
             "today_processed": self.today_processed,
             "today_total": self.today_total,
             "today_success_rate": self.today_success_rate,
