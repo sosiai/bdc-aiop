@@ -1,9 +1,12 @@
 """
 档案管理 API 测试
 """
+import uuid
+
 from fastapi.testclient import TestClient
 from sqlmodel import Session
 
+from app.systems.data_governance.archive.models import Archive, ArchiveBatch, ArchiveFile
 from tests.conftest import create_test_archive, create_test_batch
 
 
@@ -186,32 +189,66 @@ def test_get_archive_not_found(client: TestClient) -> None:
 
 
 def test_delete_archive(client: TestClient, db: Session) -> None:
-    """测试删除档案"""
+    """测试软删除档案"""
     batch = create_test_batch(db)
     archive = create_test_archive(db, business_id="DELETE-001", batch_id=batch.id)
+    file_record = ArchiveFile(
+        archive_id=archive.id,
+        file_uuid=f"DELETE-FILE-{uuid.uuid4().hex}",
+        file_name="delete-file.pdf",
+        page_number=1,
+    )
+    db.add(file_record)
+    db.commit()
+    db.refresh(file_record)
 
     response = client.delete(f"/api/v1/dg/archive/{archive.id}")
     assert response.status_code == 200
     content = response.json()
     assert content["success"] is True
 
-    # 验证已删除
+    # API 层隐藏已软删除记录
     response = client.get(f"/api/v1/dg/archive/{archive.id}")
     assert response.status_code == 404
 
+    # 数据库记录必须保留，仅标记删除
+    db.expire_all()
+    deleted_archive = db.get(Archive, archive.id)
+    deleted_file = db.get(ArchiveFile, file_record.id)
+    assert deleted_archive is not None
+    assert deleted_archive.is_deleted is True
+    assert deleted_archive.deleted_at is not None
+    assert deleted_file is not None
+    assert deleted_file.is_deleted is True
+    assert deleted_file.deleted_at is not None
+
 
 def test_delete_batch(client: TestClient, db: Session) -> None:
-    """测试删除批次"""
+    """测试软删除批次"""
     batch = create_test_batch(db, batch_name="删除测试批次")
+    archive = create_test_archive(db, business_id="BATCH-DELETE-001", batch_id=batch.id)
 
     response = client.delete(f"/api/v1/dg/archive/batches/{batch.id}")
     assert response.status_code == 200
     content = response.json()
     assert content["success"] is True
 
-    # 验证已删除
+    # API 层隐藏已软删除记录
     response = client.get(f"/api/v1/dg/archive/batches/{batch.id}")
     assert response.status_code == 404
+    response = client.get(f"/api/v1/dg/archive/{archive.id}")
+    assert response.status_code == 404
+
+    # 数据库记录必须保留，仅标记删除
+    db.expire_all()
+    deleted_batch = db.get(ArchiveBatch, batch.id)
+    deleted_archive = db.get(Archive, archive.id)
+    assert deleted_batch is not None
+    assert deleted_batch.is_deleted is True
+    assert deleted_batch.deleted_at is not None
+    assert deleted_archive is not None
+    assert deleted_archive.is_deleted is True
+    assert deleted_archive.deleted_at is not None
 
 
 def test_update_batch(client: TestClient, db: Session) -> None:

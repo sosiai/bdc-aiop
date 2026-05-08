@@ -2,6 +2,7 @@
 Verification 验证任务 CRUD 操作
 """
 from typing import Optional, List, Tuple
+from datetime import datetime
 from sqlmodel import Session, select
 
 from .models import VerificationTask
@@ -20,7 +21,11 @@ def create_verification_task(
 
 def get_verification_task(*, session: Session, task_id: int) -> Optional[VerificationTask]:
     """获取验证任务"""
-    return session.get(VerificationTask, task_id)
+    statement = select(VerificationTask).where(
+        VerificationTask.id == task_id,
+        VerificationTask.is_deleted.is_(False),
+    )
+    return session.exec(statement).first()
 
 
 def get_verification_tasks(
@@ -32,13 +37,15 @@ def get_verification_tasks(
     division_id: Optional[int] = None,
 ) -> Tuple[List[VerificationTask], int]:
     """获取验证任务列表"""
-    statement = select(VerificationTask)
+    statement = select(VerificationTask).where(VerificationTask.is_deleted.is_(False))
 
     if status:
         statement = statement.where(VerificationTask.status == status)
 
     # 计数
-    count_statement = select(VerificationTask)
+    count_statement = select(VerificationTask).where(
+        VerificationTask.is_deleted.is_(False)
+    )
     if status:
         count_statement = count_statement.where(VerificationTask.status == status)
     total = len(session.exec(count_statement).all())
@@ -62,10 +69,14 @@ def update_verification_task(
 
 
 def delete_verification_task(*, session: Session, task_id: int) -> bool:
-    """删除验证任务"""
-    task = session.get(VerificationTask, task_id)
+    """软删除验证任务"""
+    task = get_verification_task(session=session, task_id=task_id)
     if task:
-        session.delete(task)
+        now = datetime.now()
+        task.is_deleted = True
+        task.deleted_at = now
+        task.updated_at = now
+        session.add(task)
         session.commit()
         return True
     return False

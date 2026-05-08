@@ -3,7 +3,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlmodel import Session, delete
+from sqlmodel import Session
 
 from app.core.database import engine, init_db
 from app.main import app
@@ -16,12 +16,6 @@ def db() -> Generator[Session, None, None]:
     init_db()
     with Session(engine) as session:
         yield session
-        # 清理测试数据
-        statement = delete(Archive)
-        session.execute(statement)
-        statement = delete(ArchiveBatch)
-        session.execute(statement)
-        session.commit()
 
 
 @pytest.fixture(scope="module")

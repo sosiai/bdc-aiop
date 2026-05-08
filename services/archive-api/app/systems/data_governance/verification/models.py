@@ -40,3 +40,5 @@ class VerificationTask(VerificationTaskBase, table=True):
     updated_at: Optional[datetime] = Field(
         default_factory=get_datetime_utc, description="更新时间"
     )
+    is_deleted: bool = Field(default=False, index=True, description="是否删除")
+    deleted_at: Optional[datetime] = Field(default=None, description="删除时间")

@@ -103,14 +103,6 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      "/api/v1/dg/ocr": {
-        target: "http://localhost:8001",
-        changeOrigin: true,
-      },
-      "/api/v1/dg/archive": {
-        target: "http://localhost:8002",
-        changeOrigin: true,
-      },
       "/api/v1/dg/business-fields": {
         target: "http://localhost:8000",
         changeOrigin: true,
@@ -121,6 +113,14 @@ export default defineConfig({
       },
       "/api/v1/dg/ocr-models": {
         target: "http://localhost:8000",
+        changeOrigin: true,
+      },
+      "/api/v1/dg/ocr": {
+        target: "http://localhost:8001",
+        changeOrigin: true,
+      },
+      "/api/v1/dg/archive": {
+        target: "http://localhost:8002",
         changeOrigin: true,
       },
       "/api/v1/dg/audit-logs": {

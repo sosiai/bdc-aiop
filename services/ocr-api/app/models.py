@@ -410,9 +410,6 @@ class OcrResultField(SQLModel, table=True):
     audited_at: datetime | None = Field(default=None)
     audit_comment: str | None = Field(default=None)
 
-    # 来源
-    source_field_id: str | None = Field(max_length=100)
-
     created_at: datetime | None = Field(default_factory=get_datetime_utc)
 
     ocr_result: OcrResult | None = Relationship(back_populates="fields")
@@ -499,7 +496,7 @@ class FieldConflict(TimestampMixin, table=True):
     audit_log: dict[str, Any] | None = Field(default=None, sa_type=JSONType)
 
 
-class AlertRule(TimestampMixin, table=True):
+class AlertRule(TimestampMixin, SoftDeleteMixin, table=True):
     """预警规则配置表"""
 
     __tablename__ = "bdc_alert_rule"
@@ -544,6 +541,9 @@ class PromptTemplate(TimestampMixin, table=True):
     user_prompt: str | None = Field(default=None)
     category: PromptTemplateCategory = Field(default=PromptTemplateCategory.USER)
     is_default: bool = Field(default=False)
+    is_active: bool = Field(default=True, nullable=False)
+    is_deleted: bool = Field(default=False, nullable=False)
+    deleted_at: datetime | None = Field(default=None, nullable=True)
     division_id: int | None = Field(default=None, index=True)
     created_by: int | None = Field(default=None)
 
@@ -570,4 +570,3 @@ class OcrTemplateHistory(TimestampMixin, table=True):
     operator_id: int | None = Field(default=None, description="操作用户ID")
     detail: str | None = Field(default=None, max_length=1000, description="变更详情 JSON")
     version: str | None = Field(default=None, max_length=20, description="关联版本号")
-

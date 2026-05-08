@@ -631,24 +631,31 @@ async def update_subtask_from_worker_result(
         subtask.error_message = None
 
         if result_json:
-            # 删除旧结果
             old_results = await session.execute(
                 model_select(OcrResult).where(OcrResult.subtask_id == subtask_id)
             )
-            for r in old_results.scalars().all():
-                await session.delete(r)
-
-            # 插入新结果（每个 subtask 对应一个 OcrResult，包含完整的 OCR JSON）
-            result = OcrResult(
-                subtask_id=subtask_id,
-                business_id=subtask.business_id if subtask else f"BIZ-{subtask_id}",
-                business_type="VALIDATION",  # 验证任务的业务类型
-                division_id=subtask.division_id if subtask and hasattr(subtask, 'division_id') else 0,
-                archive_id=subtask.archive_id if subtask and hasattr(subtask, 'archive_id') else None,
-                archive_type=subtask.archive_type if subtask and hasattr(subtask, 'archive_type') else "UNKNOWN",
-                ocr_result_json=result_json,  # 完整的 OCR 结果 JSON
-                parse_status="pending",  # 等待后续解析流程处理
-            )
+            result = old_results.scalars().first()
+            if result:
+                result.business_id = subtask.business_id if subtask else f"BIZ-{subtask_id}"
+                result.business_type = "VALIDATION"
+                result.division_id = subtask.division_id if subtask and hasattr(subtask, 'division_id') else 0
+                result.archive_id = subtask.archive_id if subtask and hasattr(subtask, 'archive_id') else None
+                result.archive_type = subtask.archive_type if subtask and hasattr(subtask, 'archive_type') else "UNKNOWN"
+                result.ocr_result_json = result_json
+                result.parse_status = "pending"
+                result.parse_error = None
+                result.updated_at = get_datetime_utc()
+            else:
+                result = OcrResult(
+                    subtask_id=subtask_id,
+                    business_id=subtask.business_id if subtask else f"BIZ-{subtask_id}",
+                    business_type="VALIDATION",  # 验证任务的业务类型
+                    division_id=subtask.division_id if subtask and hasattr(subtask, 'division_id') else 0,
+                    archive_id=subtask.archive_id if subtask and hasattr(subtask, 'archive_id') else None,
+                    archive_type=subtask.archive_type if subtask and hasattr(subtask, 'archive_type') else "UNKNOWN",
+                    ocr_result_json=result_json,  # 完整的 OCR 结果 JSON
+                    parse_status="pending",  # 等待后续解析流程处理
+                )
             session.add(result)
     else:  # FAILED
         subtask.status = SubtaskStatus.FAILED
@@ -1490,7 +1497,10 @@ async def get_alert_rule(
 ) -> AlertRule | None:
     """获取预警规则详情"""
     result = await session.execute(
-        model_select(AlertRule).where(AlertRule.id == rule_id)
+        model_select(AlertRule).where(
+            AlertRule.id == rule_id,
+            AlertRule.is_deleted == False,
+        )
     )
     return result.scalar_one_or_none()
 
@@ -1501,7 +1511,7 @@ async def get_alert_rules(
     enabled: bool | None = None,
 ) -> list[AlertRule]:
     """获取预警规则列表"""
-    query = model_select(AlertRule)
+    query = model_select(AlertRule).where(AlertRule.is_deleted == False)
 
     if division_id is not None:
         query = query.where(
@@ -1540,12 +1550,15 @@ async def delete_alert_rule(
     session: AsyncSession,
     rule_id: int,
 ) -> bool:
-    """删除预警规则"""
+    """软删除预警规则"""
     rule = await get_alert_rule(session, rule_id)
     if not rule:
         return False
 
-    await session.delete(rule)
+    rule.enabled = False
+    rule.is_deleted = True
+    rule.deleted_at = get_datetime_utc()
+    session.add(rule)
     await session.flush()
     return True
 
@@ -1661,7 +1674,11 @@ async def get_prompt_template(
 ) -> PromptTemplate | None:
     """获取提示词模板详情"""
     result = await session.execute(
-        model_select(PromptTemplate).where(PromptTemplate.id == prompt_template_id)
+        model_select(PromptTemplate).where(
+            PromptTemplate.id == prompt_template_id,
+            PromptTemplate.is_active == True,
+            PromptTemplate.is_deleted == False,
+        )
     )
     return result.scalar_one_or_none()
 
@@ -1686,7 +1703,10 @@ async def get_prompt_templates(
     """
     from app.models import PromptTemplateCategory
 
-    query = model_select(PromptTemplate)
+    query = model_select(PromptTemplate).where(
+        PromptTemplate.is_active == True,
+        PromptTemplate.is_deleted == False,
+    )
 
     # 数据访问隔离：按区县过滤
     if division_ids is not None and len(division_ids) > 0:
@@ -1751,12 +1771,15 @@ async def delete_prompt_template(
     session: AsyncSession,
     prompt_template_id: int,
 ) -> bool:
-    """删除提示词模板"""
+    """软删除提示词模板"""
     prompt_template = await get_prompt_template(session, prompt_template_id)
     if not prompt_template:
         return False
 
-    await session.delete(prompt_template)
+    prompt_template.is_active = False
+    prompt_template.is_deleted = True
+    prompt_template.deleted_at = get_datetime_utc()
+    session.add(prompt_template)
     await session.flush()
     return True
 

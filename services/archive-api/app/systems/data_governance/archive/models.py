@@ -78,6 +78,8 @@ class ArchiveBatch(ArchiveBatchBase, table=True):
         default_factory=get_datetime_utc,
         description="更新时间"
     )
+    is_deleted: bool = Field(default=False, index=True, description="是否删除")
+    deleted_at: Optional[datetime] = Field(default=None, description="删除时间")
 
 
 # ============================================================================
@@ -143,6 +145,8 @@ class Archive(ArchiveBase, table=True):
         default_factory=get_datetime_utc,
         description="更新时间"
     )
+    is_deleted: bool = Field(default=False, index=True, description="是否删除")
+    deleted_at: Optional[datetime] = Field(default=None, description="删除时间")
 
 
 # ============================================================================
@@ -200,6 +204,8 @@ class ArchiveFile(ArchiveFileBase, table=True):
         default_factory=get_datetime_utc,
         description="更新时间"
     )
+    is_deleted: bool = Field(default=False, index=True, description="是否删除")
+    deleted_at: Optional[datetime] = Field(default=None, description="删除时间")
 
 
 # ============================================================================
@@ -329,3 +335,5 @@ class BusinessSource(BusinessSourceBase, table=True):
         default_factory=get_datetime_utc,
         description="更新时间"
     )
+    is_deleted: bool = Field(default=False, index=True, description="是否删除")
+    deleted_at: Optional[datetime] = Field(default=None, description="删除时间")

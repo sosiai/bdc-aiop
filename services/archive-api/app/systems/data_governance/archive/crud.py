@@ -39,12 +39,19 @@ def create_archive_batch(*, session: Session, batch_in: dict) -> ArchiveBatch:
 
 def get_archive_batch(*, session: Session, batch_id: int) -> ArchiveBatch | None:
     """获取档案批次"""
-    return session.get(ArchiveBatch, batch_id)
+    statement = select(ArchiveBatch).where(
+        ArchiveBatch.id == batch_id,
+        ArchiveBatch.is_deleted.is_(False),
+    )
+    return session.exec(statement).first()
 
 
 def get_archive_batch_by_no(*, session: Session, batch_no: str) -> ArchiveBatch | None:
     """根据批次号获取档案批次"""
-    statement = select(ArchiveBatch).where(ArchiveBatch.batch_no == batch_no)
+    statement = select(ArchiveBatch).where(
+        ArchiveBatch.batch_no == batch_no,
+        ArchiveBatch.is_deleted.is_(False),
+    )
     return session.exec(statement).first()
 
 
@@ -58,7 +65,7 @@ def get_archive_batches(
     archive_type: str | None = None,
 ) -> tuple[list[ArchiveBatch], int]:
     """获取档案批次列表"""
-    statement = select(ArchiveBatch)
+    statement = select(ArchiveBatch).where(ArchiveBatch.is_deleted.is_(False))
 
     if division_id is not None:
         statement = statement.where(ArchiveBatch.division_id == division_id)
@@ -68,7 +75,7 @@ def get_archive_batches(
         statement = statement.where(ArchiveBatch.archive_type == archive_type)
 
     # 计数
-    count_statement = select(ArchiveBatch)
+    count_statement = select(ArchiveBatch).where(ArchiveBatch.is_deleted.is_(False))
     if division_id is not None:
         count_statement = count_statement.where(ArchiveBatch.division_id == division_id)
     if status is not None:
@@ -96,10 +103,50 @@ def update_archive_batch(
 
 
 def delete_archive_batch(*, session: Session, batch_id: int) -> bool:
-    """删除档案批次"""
-    batch = session.get(ArchiveBatch, batch_id)
+    """软删除档案批次及其档案、文件、业务来源"""
+    batch = get_archive_batch(session=session, batch_id=batch_id)
     if batch:
-        session.delete(batch)
+        now = get_datetime_utc()
+        batch.is_deleted = True
+        batch.deleted_at = now
+        batch.updated_at = now
+        session.add(batch)
+
+        archives = session.exec(
+            select(Archive).where(
+                Archive.batch_id == batch_id,
+                Archive.is_deleted.is_(False),
+            )
+        ).all()
+        for archive in archives:
+            archive.is_deleted = True
+            archive.deleted_at = now
+            archive.updated_at = now
+            session.add(archive)
+            files = session.exec(
+                select(ArchiveFile).where(
+                    ArchiveFile.archive_id == archive.id,
+                    ArchiveFile.is_deleted.is_(False),
+                )
+            ).all()
+            for file_record in files:
+                file_record.is_deleted = True
+                file_record.deleted_at = now
+                file_record.updated_at = now
+                session.add(file_record)
+
+        sources = session.exec(
+            select(BusinessSource).where(
+                BusinessSource.batch_id == batch_id,
+                BusinessSource.is_deleted.is_(False),
+            )
+        ).all()
+        for source in sources:
+            source.is_deleted = True
+            source.deleted_at = now
+            source.updated_at = now
+            session.add(source)
+
         session.commit()
         return True
     return False
@@ -120,7 +167,11 @@ def create_archive(*, session: Session, archive_in: dict) -> Archive:
 
 def get_archive(*, session: Session, archive_id: int) -> Archive | None:
     """获取档案"""
-    return session.get(Archive, archive_id)
+    statement = select(Archive).where(
+        Archive.id == archive_id,
+        Archive.is_deleted.is_(False),
+    )
+    return session.exec(statement).first()
 
 
 def get_archives(
@@ -137,7 +188,7 @@ def get_archives(
     has_file: bool | None = None,
 ) -> tuple[list[Archive], int]:
     """获取档案列表"""
-    statement = select(Archive)
+    statement = select(Archive).where(Archive.is_deleted.is_(False))
 
     if division_id is not None:
         statement = statement.where(Archive.division_id == division_id)
@@ -155,7 +206,7 @@ def get_archives(
         statement = statement.where(Archive.has_file == has_file)
 
     # 计数
-    count_statement = select(Archive)
+    count_statement = select(Archive).where(Archive.is_deleted.is_(False))
     if division_id is not None:
         count_statement = count_statement.where(Archive.division_id == division_id)
     if batch_id is not None:
@@ -187,6 +238,7 @@ def get_pending_archives(
         Archive.batch_id == batch_id,
         Archive.file_status == ArchiveFileStatus.PENDING,
         Archive.has_file == True,
+        Archive.is_deleted.is_(False),
     ).limit(limit)
     return list(session.exec(statement).all())
 
@@ -203,10 +255,25 @@ def update_archive(
 
 
 def delete_archive(*, session: Session, archive_id: int) -> bool:
-    """删除档案"""
-    archive = session.get(Archive, archive_id)
+    """软删除档案及其文件"""
+    archive = get_archive(session=session, archive_id=archive_id)
     if archive:
-        session.delete(archive)
+        now = get_datetime_utc()
+        archive.is_deleted = True
+        archive.deleted_at = now
+        archive.updated_at = now
+        session.add(archive)
+        files = session.exec(
+            select(ArchiveFile).where(
+                ArchiveFile.archive_id == archive_id,
+                ArchiveFile.is_deleted.is_(False),
+            )
+        ).all()
+        for file_record in files:
+            file_record.is_deleted = True
+            file_record.deleted_at = now
+            file_record.updated_at = now
+            session.add(file_record)
         session.commit()
         return True
     return False
@@ -227,12 +294,19 @@ def create_archive_file(*, session: Session, file_in: dict) -> ArchiveFile:
 
 def get_archive_file(*, session: Session, file_id: int) -> ArchiveFile | None:
     """获取档案文件"""
-    return session.get(ArchiveFile, file_id)
+    statement = select(ArchiveFile).where(
+        ArchiveFile.id == file_id,
+        ArchiveFile.is_deleted.is_(False),
+    )
+    return session.exec(statement).first()
 
 
 def get_archive_file_by_uuid(*, session: Session, file_uuid: str) -> ArchiveFile | None:
     """根据 UUID 获取档案文件"""
-    statement = select(ArchiveFile).where(ArchiveFile.file_uuid == file_uuid)
+    statement = select(ArchiveFile).where(
+        ArchiveFile.file_uuid == file_uuid,
+        ArchiveFile.is_deleted.is_(False),
+    )
     return session.exec(statement).first()
 
 
@@ -241,7 +315,8 @@ def get_archive_files(
 ) -> tuple[list[ArchiveFile], int]:
     """获取档案的所有文件（分页）"""
     statement = select(ArchiveFile).where(
-        ArchiveFile.archive_id == archive_id
+        ArchiveFile.archive_id == archive_id,
+        ArchiveFile.is_deleted.is_(False),
     ).order_by(ArchiveFile.page_number)
     # 获取总数
     total = len(session.exec(statement).all())
@@ -263,22 +338,33 @@ def update_archive_file(
 
 
 def delete_archive_file(*, session: Session, file_id: int) -> bool:
-    """删除档案文件"""
-    file_record = session.get(ArchiveFile, file_id)
+    """软删除档案文件"""
+    file_record = get_archive_file(session=session, file_id=file_id)
     if file_record:
-        session.delete(file_record)
+        now = get_datetime_utc()
+        file_record.is_deleted = True
+        file_record.deleted_at = now
+        file_record.updated_at = now
+        session.add(file_record)
         session.commit()
         return True
     return False
 
 
 def delete_archive_files_by_archive(*, session: Session, archive_id: int) -> int:
-    """删除档案的所有文件"""
-    statement = select(ArchiveFile).where(ArchiveFile.archive_id == archive_id)
+    """软删除档案的所有文件"""
+    statement = select(ArchiveFile).where(
+        ArchiveFile.archive_id == archive_id,
+        ArchiveFile.is_deleted.is_(False),
+    )
     files = session.exec(statement).all()
     count = 0
+    now = get_datetime_utc()
     for f in files:
-        session.delete(f)
+        f.is_deleted = True
+        f.deleted_at = now
+        f.updated_at = now
+        session.add(f)
         count += 1
     session.commit()
     return count
@@ -299,14 +385,21 @@ def create_business_source(*, session: Session, source_in: dict) -> BusinessSour
 
 def get_business_source(*, session: Session, source_id: int) -> BusinessSource | None:
     """获取业务来源"""
-    return session.get(BusinessSource, source_id)
+    statement = select(BusinessSource).where(
+        BusinessSource.id == source_id,
+        BusinessSource.is_deleted.is_(False),
+    )
+    return session.exec(statement).first()
 
 
 def get_business_sources(
     *, session: Session, batch_id: int
 ) -> list[BusinessSource]:
     """获取批次的所有业务来源"""
-    statement = select(BusinessSource).where(BusinessSource.batch_id == batch_id)
+    statement = select(BusinessSource).where(
+        BusinessSource.batch_id == batch_id,
+        BusinessSource.is_deleted.is_(False),
+    )
     return list(session.exec(statement).all())
 
 
@@ -328,6 +421,7 @@ def mark_archive_generated(
     statement = select(BusinessSource).where(
         BusinessSource.batch_id == batch_id,
         BusinessSource.business_id.in_(business_ids),
+        BusinessSource.is_deleted.is_(False),
     )
     sources = session.exec(statement).all()
     count = 0
@@ -354,20 +448,26 @@ def get_batch_stats(*, session: Session, batch_id: int) -> dict:
 
     # 1. 业务来源数量
     business_stmt = select(func.count(BusinessSource.id)).where(
-        BusinessSource.batch_id == batch_id
+        BusinessSource.batch_id == batch_id,
+        BusinessSource.is_deleted.is_(False),
     )
     business_count = session.exec(business_stmt).first() or 0
 
     # 2. 档案类型数量 (distinct archive_type)
     archive_type_stmt = select(func.count(distinct(Archive.archive_type))).where(
-        Archive.batch_id == batch_id
+        Archive.batch_id == batch_id,
+        Archive.is_deleted.is_(False),
     )
     archive_type_count = session.exec(archive_type_stmt).first() or 0
 
     # 3. 文件总数 (关联 archive -> archive_file)
     file_stmt = select(func.count(ArchiveFile.id)).join(
         Archive, ArchiveFile.archive_id == Archive.id
-    ).where(Archive.batch_id == batch_id)
+    ).where(
+        Archive.batch_id == batch_id,
+        Archive.is_deleted.is_(False),
+        ArchiveFile.is_deleted.is_(False),
+    )
     file_count = session.exec(file_stmt).first() or 0
 
     # 4. 已预处理文件数
@@ -375,6 +475,8 @@ def get_batch_stats(*, session: Session, batch_id: int) -> dict:
         Archive, ArchiveFile.archive_id == Archive.id
     ).where(
         Archive.batch_id == batch_id,
+        Archive.is_deleted.is_(False),
+        ArchiveFile.is_deleted.is_(False),
         ArchiveFile.is_preprocessed == True
     )
     preprocessed_count = session.exec(preprocessed_stmt).first() or 0
@@ -384,6 +486,8 @@ def get_batch_stats(*, session: Session, batch_id: int) -> dict:
         Archive, ArchiveFile.archive_id == Archive.id
     ).where(
         Archive.batch_id == batch_id,
+        Archive.is_deleted.is_(False),
+        ArchiveFile.is_deleted.is_(False),
         Archive.file_status == ArchiveFileStatus.PENDING
     )
     pending_count = session.exec(pending_stmt).first() or 0
