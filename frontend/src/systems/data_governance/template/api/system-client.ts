@@ -153,7 +153,7 @@ export const systemApi = {
     field_category?: string
   }): Promise<BusinessFieldResponse[]> {
     const { data } = await systemApiClient.get<BusinessFieldResponse[]>(
-      `${SYSTEM_API_BASE}/business-fields`,
+      `/business-fields`,
       { params },
     )
     return data
@@ -162,7 +162,7 @@ export const systemApi = {
   /** 获取业务字段详情 */
   async getBusinessField(fieldId: number): Promise<BusinessFieldResponse> {
     const { data } = await systemApiClient.get<BusinessFieldResponse>(
-      `${SYSTEM_API_BASE}/business-fields/${fieldId}`,
+      `/business-fields/${fieldId}`,
     )
     return data
   },
@@ -184,7 +184,7 @@ export const systemApi = {
     sort_order?: number
   }): Promise<BusinessFieldResponse> {
     const { data } = await systemApiClient.post<BusinessFieldResponse>(
-      `${SYSTEM_API_BASE}/business-fields`,
+      `/business-fields`,
       fieldData,
     )
     return data
@@ -211,7 +211,7 @@ export const systemApi = {
     },
   ): Promise<BusinessFieldResponse> {
     const { data } = await systemApiClient.put<BusinessFieldResponse>(
-      `${SYSTEM_API_BASE}/business-fields/${fieldId}`,
+      `/business-fields/${fieldId}`,
       fieldData,
     )
     return data
@@ -220,7 +220,7 @@ export const systemApi = {
   /** 删除业务字段 */
   async deleteBusinessField(fieldId: number): Promise<void> {
     await systemApiClient.delete(
-      `${SYSTEM_API_BASE}/business-fields/${fieldId}`,
+      `/business-fields/${fieldId}`,
     )
   },
 
@@ -234,7 +234,7 @@ export const systemApi = {
     category?: string
   }): Promise<ArchiveTypeResponse[]> {
     const { data } = await systemApiClient.get<ArchiveTypeResponse[]>(
-      `${SYSTEM_API_BASE}/archive-types`,
+      `/archive-types`,
       { params },
     )
     return data
@@ -243,7 +243,7 @@ export const systemApi = {
   /** 获取档案类型详情 */
   async getArchiveType(typeId: number): Promise<ArchiveTypeResponse> {
     const { data } = await systemApiClient.get<ArchiveTypeResponse>(
-      `${SYSTEM_API_BASE}/archive-types/${typeId}`,
+      `/archive-types/${typeId}`,
     )
     return data
   },
@@ -263,7 +263,7 @@ export const systemApi = {
     sort_order?: number
   }): Promise<ArchiveTypeResponse> {
     const { data } = await systemApiClient.post<ArchiveTypeResponse>(
-      `${SYSTEM_API_BASE}/archive-types`,
+      `/archive-types`,
       typeData,
     )
     return data
@@ -288,7 +288,7 @@ export const systemApi = {
     },
   ): Promise<ArchiveTypeResponse> {
     const { data } = await systemApiClient.put<ArchiveTypeResponse>(
-      `${SYSTEM_API_BASE}/archive-types/${typeId}`,
+      `/archive-types/${typeId}`,
       typeData,
     )
     return data
@@ -296,7 +296,7 @@ export const systemApi = {
 
   /** 删除档案类型 */
   async deleteArchiveType(typeId: number): Promise<void> {
-    await systemApiClient.delete(`${SYSTEM_API_BASE}/archive-types/${typeId}`)
+    await systemApiClient.delete(`/archive-types/${typeId}`)
   },
 
   // ===== OCR 模型 =====
@@ -307,7 +307,7 @@ export const systemApi = {
     is_active?: boolean
   }): Promise<OcrModelResponse[]> {
     const { data } = await systemApiClient.get<OcrModelResponse[]>(
-      `${SYSTEM_API_BASE}/ocr-models`,
+      `/ocr-models`,
       { params },
     )
     return data
@@ -316,7 +316,7 @@ export const systemApi = {
   /** 获取 OCR 模型详情 */
   async getOcrModel(modelId: number): Promise<OcrModelResponse> {
     const { data } = await systemApiClient.get<OcrModelResponse>(
-      `${SYSTEM_API_BASE}/ocr-models/${modelId}`,
+      `/ocr-models/${modelId}`,
     )
     return data
   },
@@ -331,7 +331,7 @@ export const systemApi = {
     db_type?: string
   }): Promise<DataSourceResponse[]> {
     const { data } = await systemApiClient.get<DataSourceResponse[]>(
-      `${SYSTEM_API_BASE}/data-sources`,
+      `/data-sources`,
       { params },
     )
     return data
@@ -340,7 +340,7 @@ export const systemApi = {
   /** 获取数据源详情 */
   async getDataSource(sourceId: number): Promise<DataSourceResponse> {
     const { data } = await systemApiClient.get<DataSourceResponse>(
-      `${SYSTEM_API_BASE}/data-sources/${sourceId}`,
+      `/data-sources/${sourceId}`,
     )
     return data
   },
@@ -360,7 +360,7 @@ export const systemApi = {
     division_id?: number | null
   }): Promise<DataSourceResponse> {
     const { data } = await systemApiClient.post<DataSourceResponse>(
-      `${SYSTEM_API_BASE}/data-sources`,
+      `/data-sources`,
       sourceData,
     )
     return data
@@ -385,7 +385,7 @@ export const systemApi = {
     },
   ): Promise<DataSourceResponse> {
     const { data } = await systemApiClient.put<DataSourceResponse>(
-      `${SYSTEM_API_BASE}/data-sources/${sourceId}`,
+      `/data-sources/${sourceId}`,
       sourceData,
     )
     return data
@@ -393,13 +393,13 @@ export const systemApi = {
 
   /** 删除数据源 */
   async deleteDataSource(sourceId: number): Promise<void> {
-    await systemApiClient.delete(`${SYSTEM_API_BASE}/data-sources/${sourceId}`)
+    await systemApiClient.delete(`/data-sources/${sourceId}`)
   },
 
   /** 测试数据源连接 */
   async testDataSource(sourceId: number): Promise<TestConnectionResponse> {
     const { data } = await systemApiClient.post<TestConnectionResponse>(
-      `${SYSTEM_API_BASE}/data-sources/${sourceId}/test`,
+      `/data-sources/${sourceId}/test`,
     )
     return data
   },
@@ -414,7 +414,7 @@ export const systemApi = {
     is_active?: boolean
   }): Promise<DataSourceSqlResponse[]> {
     const { data } = await systemApiClient.get<DataSourceSqlResponse[]>(
-      `${SYSTEM_API_BASE}/data-source-sqls`,
+      `/data-source-sqls`,
       { params },
     )
     return data
@@ -423,7 +423,7 @@ export const systemApi = {
   /** 获取 SQL 模板详情 */
   async getDataSourceSql(sqlId: number): Promise<DataSourceSqlResponse> {
     const { data } = await systemApiClient.get<DataSourceSqlResponse>(
-      `${SYSTEM_API_BASE}/data-source-sqls/${sqlId}`,
+      `/data-source-sqls/${sqlId}`,
     )
     return data
   },
@@ -439,7 +439,7 @@ export const systemApi = {
     description?: string | null
   }): Promise<DataSourceSqlResponse> {
     const { data } = await systemApiClient.post<DataSourceSqlResponse>(
-      `${SYSTEM_API_BASE}/data-source-sqls`,
+      `/data-source-sqls`,
       sqlData,
     )
     return data
@@ -460,7 +460,7 @@ export const systemApi = {
     },
   ): Promise<DataSourceSqlResponse> {
     const { data } = await systemApiClient.put<DataSourceSqlResponse>(
-      `${SYSTEM_API_BASE}/data-source-sqls/${sqlId}`,
+      `/data-source-sqls/${sqlId}`,
       sqlData,
     )
     return data
@@ -468,7 +468,7 @@ export const systemApi = {
 
   /** 删除 SQL 模板 */
   async deleteDataSourceSql(sqlId: number): Promise<void> {
-    await systemApiClient.delete(`${SYSTEM_API_BASE}/data-source-sqls/${sqlId}`)
+    await systemApiClient.delete(`/data-source-sqls/${sqlId}`)
   },
 
   // ===== 接口配置 =====
@@ -479,7 +479,7 @@ export const systemApi = {
     is_active?: boolean
   }): Promise<InterfaceConfigResponse[]> {
     const { data } = await systemApiClient.get<InterfaceConfigResponse[]>(
-      `${SYSTEM_API_BASE}/interface-configs`,
+      `/interface-configs`,
       { params },
     )
     return data
@@ -488,7 +488,7 @@ export const systemApi = {
   /** 获取接口配置详情 */
   async getInterfaceConfig(configId: number): Promise<InterfaceConfigResponse> {
     const { data } = await systemApiClient.get<InterfaceConfigResponse>(
-      `${SYSTEM_API_BASE}/interface-configs/${configId}`,
+      `/interface-configs/${configId}`,
     )
     return data
   },
@@ -507,7 +507,7 @@ export const systemApi = {
     retry_count?: number
   }): Promise<InterfaceConfigResponse> {
     const { data } = await systemApiClient.post<InterfaceConfigResponse>(
-      `${SYSTEM_API_BASE}/interface-configs`,
+      `/interface-configs`,
       configData,
     )
     return data
@@ -531,7 +531,7 @@ export const systemApi = {
     },
   ): Promise<InterfaceConfigResponse> {
     const { data } = await systemApiClient.put<InterfaceConfigResponse>(
-      `${SYSTEM_API_BASE}/interface-configs/${configId}`,
+      `/interface-configs/${configId}`,
       configData,
     )
     return data
@@ -540,14 +540,14 @@ export const systemApi = {
   /** 删除接口配置 */
   async deleteInterfaceConfig(configId: number): Promise<void> {
     await systemApiClient.delete(
-      `${SYSTEM_API_BASE}/interface-configs/${configId}`,
+      `/interface-configs/${configId}`,
     )
   },
 
   /** 测试接口连接 */
   async testInterfaceConfig(configId: number): Promise<TestConnectionResponse> {
     const { data } = await systemApiClient.post<TestConnectionResponse>(
-      `${SYSTEM_API_BASE}/interface-configs/${configId}/test`,
+      `/interface-configs/${configId}/test`,
     )
     return data
   },
@@ -562,7 +562,7 @@ export const systemApi = {
     is_active?: boolean
   }): Promise<PromptTemplateResponse[]> {
     const { data } = await systemApiClient.get<PromptTemplateResponse[]>(
-      `${SYSTEM_API_BASE}/prompt-templates`,
+      `/prompt-templates`,
       { params },
     )
     return data
@@ -571,7 +571,7 @@ export const systemApi = {
   /** 获取提示词模板详情 */
   async getPromptTemplate(templateId: number): Promise<PromptTemplateResponse> {
     const { data } = await systemApiClient.get<PromptTemplateResponse>(
-      `${SYSTEM_API_BASE}/prompt-templates/${templateId}`,
+      `/prompt-templates/${templateId}`,
     )
     return data
   },
@@ -586,7 +586,7 @@ export const systemApi = {
     division_id?: number | null
   }): Promise<PromptTemplateResponse> {
     const { data } = await systemApiClient.post<PromptTemplateResponse>(
-      `${SYSTEM_API_BASE}/prompt-templates`,
+      `/prompt-templates`,
       templateData,
     )
     return data
@@ -606,7 +606,7 @@ export const systemApi = {
     },
   ): Promise<PromptTemplateResponse> {
     const { data } = await systemApiClient.put<PromptTemplateResponse>(
-      `${SYSTEM_API_BASE}/prompt-templates/${templateId}`,
+      `/prompt-templates/${templateId}`,
       templateData,
     )
     return data
@@ -615,7 +615,7 @@ export const systemApi = {
   /** 删除提示词模板 */
   async deletePromptTemplate(templateId: number): Promise<void> {
     await systemApiClient.delete(
-      `${SYSTEM_API_BASE}/prompt-templates/${templateId}`,
+      `/prompt-templates/${templateId}`,
     )
   },
 }

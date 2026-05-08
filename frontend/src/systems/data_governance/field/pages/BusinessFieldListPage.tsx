@@ -50,7 +50,7 @@ const FIELD_TYPE_OPTIONS = [
 
 /** 验证规则预设 */
 const VALIDATION_PRESETS = [
-  { value: "", label: "不使用验证" },
+  { value: "none", label: "不使用验证" },
   { value: "date", label: "日期格式", pattern: "^\\d{4}-\\d{2}-\\d{2}$", example: "2024-01-10" },
   { value: "datetime", label: "日期时间格式", pattern: "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$", example: "2024-01-10 10:30:00" },
   { value: "phone", label: "手机号", pattern: "^1[3-9]\\d{9}$", example: "13812345678" },
@@ -637,12 +637,13 @@ export function BusinessFieldListPage() {
               <div className="col-span-3 space-y-2">
                 {/* 预设规则下拉 */}
                 <Select
-                  value={VALIDATION_PRESETS.find(p => p.pattern === formData.validation_rule)?.value ||
-                         (formData.validation_rule && !VALIDATION_PRESETS.some(p => p.pattern === formData.validation_rule) ? "custom" : "")}
+                  value={!formData.validation_rule ? "none" :
+                         VALIDATION_PRESETS.find(p => p.pattern === formData.validation_rule)?.value ||
+                         (formData.validation_rule ? "custom" : "none")}
                   onValueChange={(v) => {
                     if (v === "custom") {
                       // 保持当前值，用户可以编辑
-                    } else if (v === "") {
+                    } else if (v === "none") {
                       setFormData({ ...formData, validation_rule: "" })
                     } else {
                       const preset = VALIDATION_PRESETS.find(p => p.value === v)
