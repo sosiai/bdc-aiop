@@ -134,13 +134,16 @@ async def create_validation(
     else:
         current_version = versions[0]
 
+    # 确保 division_id 不为 None（数据库 bdc_ocr_task.division_id 有 NOT NULL 约束）
+    task_division_id = validation_data.division_id if validation_data.division_id is not None else 0
+
     # 创建验证记录
     validation_dict = {
         "template_id": validation_data.template_id,
         "archive_id": validation_data.archive_id,
         "status": "pending",
         "progress": 0,
-        "division_id": validation_data.division_id or 0,
+        "division_id": task_division_id,
     }
     validation = await crud.create_template_validation(session, validation_dict)
 
@@ -150,7 +153,7 @@ async def create_validation(
         "priority": "NORMAL",
         "template_id": validation_data.template_id,
         "description": f"模板验证 {validation.id}",
-        "division_id": validation_data.division_id,
+        "division_id": task_division_id,
         "status": TaskStatus.PENDING,
         "total_count": 1,
     }
