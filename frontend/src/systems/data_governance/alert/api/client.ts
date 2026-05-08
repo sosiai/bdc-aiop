@@ -1,10 +1,9 @@
 import axios from "axios"
 
 const BASE_PATH = "/api/v1/dg/alerts"
-const MAIN_API_URL = import.meta.env.VITE_MAIN_API_URL ?? ""
 
 const alertApiClient = axios.create({
-  baseURL: MAIN_API_URL,
+  baseURL: "",
   timeout: 30000,
   headers: {
     "Content-Type": "application/json",

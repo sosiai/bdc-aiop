@@ -5,7 +5,7 @@
  */
 import { AlertTriangle, Clock, Layers, RefreshCw, Server } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from "recharts"
+import { Cell, Pie, PieChart, ResponsiveContainer } from "recharts"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -25,12 +25,12 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { usePageTitle } from "@/routes/_layout"
-import { alertApi } from "@/systems/data_governance/alert/api/client"
 import type { AlertRecord } from "@/systems/data_governance/alert/api/client"
+import { alertApi } from "@/systems/data_governance/alert/api/client"
+import type { StatisticsOverviewResponse } from "@/systems/data_governance/statistics/api/client"
+import { statisticsApi } from "@/systems/data_governance/statistics/api/client"
 import { ocrApi } from "@/systems/data_governance/template/api"
 import type { OcrTaskResponse } from "@/systems/data_governance/template/api/ocr-types"
-import { statisticsApi } from "@/systems/data_governance/statistics/api/client"
-import type { StatisticsOverviewResponse } from "@/systems/data_governance/statistics/api/client"
 
 const POLL_INTERVAL = 10_000 // 10 秒
 
@@ -56,7 +56,9 @@ export function MonitoringPage() {
   const { setTitle } = usePageTitle()
 
   // 统计数据（队列积压）
-  const [overview, setOverview] = useState<StatisticsOverviewResponse["data"] | null>(null)
+  const [overview, setOverview] = useState<
+    StatisticsOverviewResponse["data"] | null
+  >(null)
   const [overviewLoading, setOverviewLoading] = useState(true)
 
   // 处理中任务
@@ -87,7 +89,11 @@ export function MonitoringPage() {
   // 加载处理中任务
   const loadProcessingTasks = useCallback(async () => {
     try {
-      const res = await ocrApi.listTasks({ status: "processing", page: 1, page_size: 50 })
+      const res = await ocrApi.listTasks({
+        status: "PROCESSING",
+        page: 1,
+        page_size: 50,
+      })
       if (res.success && res.data) {
         setProcessingTasks(res.data)
       }
@@ -101,7 +107,10 @@ export function MonitoringPage() {
   // 加载告警记录
   const loadAlertRecords = useCallback(async () => {
     try {
-      const res = await alertApi.listRecords({ is_resolved: false, page_size: 10 })
+      const res = await alertApi.listRecords({
+        is_resolved: false,
+        page_size: 10,
+      })
       setAlertRecords(res.data)
     } catch (e) {
       console.error("加载告警记录失败:", e)
@@ -113,7 +122,11 @@ export function MonitoringPage() {
   // 全量刷新
   const loadAll = useCallback(async () => {
     setRefreshing(true)
-    await Promise.all([loadOverview(), loadProcessingTasks(), loadAlertRecords()])
+    await Promise.all([
+      loadOverview(),
+      loadProcessingTasks(),
+      loadAlertRecords(),
+    ])
     setRefreshing(false)
   }, [loadOverview, loadProcessingTasks, loadAlertRecords])
 
@@ -136,10 +149,26 @@ export function MonitoringPage() {
   // 任务状态分布
   const taskStatusData = overview
     ? [
-        { name: "待处理", value: overview.pending_tasks, color: STATUS_COLORS.pending },
-        { name: "处理中", value: overview.processing_tasks, color: STATUS_COLORS.processing },
-        { name: "已完成", value: overview.completed_tasks, color: STATUS_COLORS.completed },
-        { name: "失败", value: overview.failed_tasks, color: STATUS_COLORS.failed },
+        {
+          name: "待处理",
+          value: overview.pending_tasks,
+          color: STATUS_COLORS.pending,
+        },
+        {
+          name: "处理中",
+          value: overview.processing_tasks,
+          color: STATUS_COLORS.processing,
+        },
+        {
+          name: "已完成",
+          value: overview.completed_tasks,
+          color: STATUS_COLORS.completed,
+        },
+        {
+          name: "失败",
+          value: overview.failed_tasks,
+          color: STATUS_COLORS.failed,
+        },
       ].filter((d) => d.value > 0)
     : []
 
@@ -174,8 +203,15 @@ export function MonitoringPage() {
             每 {POLL_INTERVAL / 1000} 秒自动刷新
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={loadAll} disabled={refreshing}>
-          <RefreshCw className={`h-4 w-4 mr-1 ${refreshing ? "animate-spin" : ""}`} />
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={loadAll}
+          disabled={refreshing}
+        >
+          <RefreshCw
+            className={`h-4 w-4 mr-1 ${refreshing ? "animate-spin" : ""}`}
+          />
           刷新
         </Button>
       </div>
@@ -203,7 +239,9 @@ export function MonitoringPage() {
                     <div className={`text-3xl font-bold ${item.color}`}>
                       {item.value}
                     </div>
-                    <div className="mt-1 text-sm text-muted-foreground">{item.label}</div>
+                    <div className="mt-1 text-sm text-muted-foreground">
+                      {item.label}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -253,7 +291,9 @@ export function MonitoringPage() {
                         className="h-2.5 w-2.5 rounded-full flex-shrink-0"
                         style={{ backgroundColor: item.color }}
                       />
-                      <span className="text-sm text-muted-foreground">{item.name}</span>
+                      <span className="text-sm text-muted-foreground">
+                        {item.name}
+                      </span>
                       <Badge variant="secondary" className="text-xs ml-auto">
                         {item.value}
                       </Badge>
@@ -301,7 +341,9 @@ export function MonitoringPage() {
               <TableBody>
                 {processingTasks.map((task) => (
                   <TableRow key={task.id}>
-                    <TableCell className="font-mono text-xs">{task.id}</TableCell>
+                    <TableCell className="font-mono text-xs">
+                      {task.id}
+                    </TableCell>
                     <TableCell className="text-xs text-muted-foreground">
                       {task.task_type === "batch" ? "批量" : "验证"}
                     </TableCell>
@@ -316,7 +358,11 @@ export function MonitoringPage() {
                               : ""
                         }
                       >
-                        {task.priority === "HIGH" ? "高" : task.priority === "LOW" ? "低" : "普通"}
+                        {task.priority === "HIGH"
+                          ? "高"
+                          : task.priority === "LOW"
+                            ? "低"
+                            : "普通"}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-xs">
@@ -330,11 +376,19 @@ export function MonitoringPage() {
                         {Math.round(task.progress)}%
                       </span>
                     </TableCell>
-                    <TableCell className="text-xs text-muted-foreground">{task.total_count}</TableCell>
-                    <TableCell className="text-xs text-emerald-600">{task.completed_count}</TableCell>
-                    <TableCell className="text-xs text-red-500">{task.failed_count}</TableCell>
                     <TableCell className="text-xs text-muted-foreground">
-                      {task.created_at ? new Date(task.created_at).toLocaleString() : "-"}
+                      {task.total_count}
+                    </TableCell>
+                    <TableCell className="text-xs text-emerald-600">
+                      {task.completed_count}
+                    </TableCell>
+                    <TableCell className="text-xs text-red-500">
+                      {task.failed_count}
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {task.created_at
+                        ? new Date(task.created_at).toLocaleString()
+                        : "-"}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -377,8 +431,12 @@ export function MonitoringPage() {
                 {alertRecords.map((record) => (
                   <TableRow key={record.id}>
                     <TableCell className="text-xs">
-                      <Badge variant="outline" className="text-amber-600 border-amber-200">
-                        {ALERT_TYPE_LABELS[record.alert_type] ?? record.alert_type}
+                      <Badge
+                        variant="outline"
+                        className="text-amber-600 border-amber-200"
+                      >
+                        {ALERT_TYPE_LABELS[record.alert_type] ??
+                          record.alert_type}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-xs font-mono text-red-500">

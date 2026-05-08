@@ -502,7 +502,7 @@ async def get_ocr_tasks(
         return [], 0
 
     if status:
-        query = query.where(OcrTask.status == status)
+        query = query.where(cast(OcrTask.status, String) == status.value)
     if task_type:
         query = query.where(OcrTask.task_type == task_type)
 

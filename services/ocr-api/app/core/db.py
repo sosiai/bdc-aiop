@@ -132,6 +132,16 @@ async def ensure_prompt_template_compatibility() -> None:
                 "ON bdc_alert_rule (is_deleted)"
             )
         )
+        await conn.execute(
+            text("ALTER TABLE bdc_alert_record ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP")
+        )
+        await conn.execute(
+            text(
+                "UPDATE bdc_alert_record "
+                "SET updated_at = COALESCE(updated_at, created_at, now()) "
+                "WHERE updated_at IS NULL"
+            )
+        )
 
 
 async def get_session() -> AsyncGenerator[AsyncSession, None]:

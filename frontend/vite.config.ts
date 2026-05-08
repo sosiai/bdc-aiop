@@ -139,6 +139,10 @@ export default defineConfig({
         target: "http://localhost:8001",
         changeOrigin: true,
       },
+      "/api/v1/dg/alerts": {
+        target: "http://localhost:8001",
+        changeOrigin: true,
+      },
       "/api/v1/dg/events": {
         target: "http://localhost:8001",
         changeOrigin: true,
