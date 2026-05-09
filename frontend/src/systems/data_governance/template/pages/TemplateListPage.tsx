@@ -5,7 +5,7 @@
  */
 
 import { useNavigate } from "@tanstack/react-router"
-import { Pencil, Plus, Search, Trash2, History } from "lucide-react"
+import { History, Pencil, Plus, Search, Trash2 } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 import { DataListPage } from "@/components/DataListPage/DataListPage"
@@ -29,7 +29,10 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { ocrApi } from "../api/ocr-client"
-import type { OcrTemplateDetailResponse, OcrTemplateResponse } from "../api/ocr-types"
+import type {
+  OcrTemplateDetailResponse,
+  OcrTemplateResponse,
+} from "../api/ocr-types"
 import { systemApi } from "../api/system-client"
 import { TemplateVersionHistorySheet } from "../components/TemplateVersionHistorySheet"
 
@@ -67,7 +70,8 @@ export function TemplateListPage() {
 
   // 版本历史侧边栏状态
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false)
-  const [selectedTemplate, setSelectedTemplate] = useState<OcrTemplateDetailResponse | null>(null)
+  const [selectedTemplate, setSelectedTemplate] =
+    useState<OcrTemplateDetailResponse | null>(null)
 
   // 筛选条件
   const [statusFilter, setStatusFilter] = useState<string>("all")
@@ -148,7 +152,10 @@ export function TemplateListPage() {
   }
 
   // 查看版本历史
-  const handleViewVersionHistory = async (template: OcrTemplateResponse, e: React.MouseEvent) => {
+  const handleViewVersionHistory = async (
+    template: OcrTemplateResponse,
+    e: React.MouseEvent,
+  ) => {
     e.stopPropagation()
     try {
       const detail = await ocrApi.getTemplate(template.id.toString())
@@ -235,10 +242,7 @@ export function TemplateListPage() {
   )
 
   return (
-    <DataListPage
-      title="模板管理"
-      filters={filters}
-    >
+    <DataListPage title="OCR工作台" filters={filters}>
       <div className="p-[15px]">
         <Card className="overflow-hidden">
           <Table>
@@ -280,7 +284,7 @@ export function TemplateListPage() {
                           还没有可用模板
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          从模板验证开始创建第一份 OCR
+                          从 OCR工作台 开始创建第一份 OCR
                           模板，或调整筛选条件查看已有模板。
                         </p>
                       </div>
@@ -301,7 +305,7 @@ export function TemplateListPage() {
                             navigate({ to: "/data-governance/template/new" })
                           }
                         >
-                          进入模板验证
+                          进入 OCR工作台
                         </Button>
                       </div>
                     </div>
@@ -314,7 +318,7 @@ export function TemplateListPage() {
                   return (
                     <TableRow
                       key={template.id}
-                      className="hover:bg-muted/50 cursor-pointer"
+                      className="cursor-pointer hover:bg-teal-50/70 dark:hover:bg-teal-900/20"
                       onClick={() =>
                         navigate({
                           to: "/data-governance/template/$id/edit",
@@ -365,7 +369,9 @@ export function TemplateListPage() {
                             variant="ghost"
                             size="icon"
                             className="h-7 w-7"
-                            onClick={(e) => handleViewVersionHistory(template, e)}
+                            onClick={(e) =>
+                              handleViewVersionHistory(template, e)
+                            }
                             title="版本历史"
                           >
                             <History className="h-3.5 w-3.5" />

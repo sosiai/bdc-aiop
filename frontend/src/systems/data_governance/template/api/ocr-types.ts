@@ -219,6 +219,97 @@ export interface ValidationResultResponse {
   field_results: OcrResultResponse[]
 }
 
+export interface ReviewWorkbenchOptionResponse {
+  value: number | string
+  label: string
+  total_count: number
+  completed_count: number
+}
+
+export interface ReviewWorkbenchFileResponse {
+  file_id: number
+  file_name: string
+  file_path?: string | null
+  preview_url: string
+  page_number: number
+}
+
+export interface ReviewWorkbenchFieldResponse {
+  id: number
+  ocr_result_id: number
+  field_key: string
+  field_category: string
+  field_path?: string | null
+  source_name?: string | null
+  field_order: number
+  field_type: string
+  field_value?: string | null
+  field_confidence?: number | null
+  field_bbox?: number[] | null
+  field_page?: number | null
+  parent_key?: string | null
+  line_index: number
+  audit_status: string
+  audit_decision?: string | null
+  field_corrected_value?: string | null
+  audited_by?: number | null
+  audited_at?: string | null
+  audit_comment?: string | null
+  review_status: "pending" | "confirmed" | "rejected" | "uncertain"
+  review_result?: string | null
+  issue_category?: string | null
+  issue_subcategory?: string | null
+  review_note?: string | null
+  reviewed_by?: number | null
+  reviewed_at?: string | null
+  created_at: string
+}
+
+export interface ReviewWorkbenchBusinessResponse {
+  result_id: number
+  task_id: number
+  subtask_id: number
+  batch_id?: number | null
+  batch_name: string
+  archive_type: string
+  business_id: string
+  business_no: string
+  archive_id?: number | null
+  archive_code?: string | null
+  archive_title?: string | null
+  owner?: string | null
+  pages: number
+  workflow_state: string
+  total_fields: number
+  confirmed_fields: number
+  rejected_fields: number
+  uncertain_fields: number
+  pending_fields: number
+  review_rate: number
+  raw_json?: Record<string, unknown> | null
+  file_previews: ReviewWorkbenchFileResponse[]
+  fields: ReviewWorkbenchFieldResponse[]
+}
+
+export interface ReviewWorkbenchFieldUpdateRequest {
+  field_id: number
+  review_status: "pending" | "confirmed" | "rejected" | "uncertain"
+  review_result?: string | null
+  issue_category?: string | null
+  issue_subcategory?: string | null
+  review_note?: string | null
+  field_corrected_value?: string | null
+}
+
+export interface ReviewWorkbenchBatchUpdateRequest {
+  fields: ReviewWorkbenchFieldUpdateRequest[]
+}
+
+export interface ReviewWorkbenchOptionsResponse {
+  batch_options: ReviewWorkbenchOptionResponse[]
+  archive_type_options: ReviewWorkbenchOptionResponse[]
+}
+
 export interface FieldConflictResponse {
   id: number
   subtask_id: number

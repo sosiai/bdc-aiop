@@ -68,6 +68,8 @@ class Division(DivisionBase, table=True):
         default_factory=get_datetime_utc,
         description="更新时间"
     )
+    is_deleted: bool = Field(default=False, description="是否软删除")
+    deleted_at: Optional[datetime] = Field(default=None, description="删除时间")
 
 
 class DivisionPublic(DivisionBase):
@@ -118,6 +120,8 @@ class Role(RoleBase, table=True):
         default_factory=get_datetime_utc,
         description="更新时间"
     )
+    is_deleted: bool = Field(default=False, description="是否软删除")
+    deleted_at: Optional[datetime] = Field(default=None, description="删除时间")
 
 
 class RolePublic(RoleBase):
@@ -166,6 +170,8 @@ class Permission(PermissionBase, table=True):
         default_factory=get_datetime_utc,
         description="创建时间"
     )
+    is_deleted: bool = Field(default=False, description="是否软删除")
+    deleted_at: Optional[datetime] = Field(default=None, description="删除时间")
 
 
 class PermissionPublic(PermissionBase):
@@ -319,6 +325,8 @@ class UserGroup(UserGroupBase, table=True):
         default=None,
         description="更新时间"
     )
+    is_deleted: bool = Field(default=False, description="是否软删除")
+    deleted_at: Optional[datetime] = Field(default=None, description="删除时间")
 
 
 class UserGroupPublic(UserGroupBase):

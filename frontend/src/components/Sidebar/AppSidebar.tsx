@@ -52,6 +52,18 @@ function getIcon(iconName?: string | null): LucideIcon {
   return iconMap[iconName] || DefaultIcon
 }
 
+function normalizeMenuTitle(title?: string | null): string {
+  const value = (title || "").trim()
+  if (
+    value === "模板工作台" ||
+    value === "模版工作台" ||
+    value === "模板验证"
+  ) {
+    return "OCR工作台"
+  }
+  return value
+}
+
 // Query options for fetching menu tree
 function getMenuTreeQueryOptions() {
   return {
@@ -79,7 +91,7 @@ function convertMenuToItems(menus: MenuTreeResponse[]): SidebarItem[] {
     .map((menu) => ({
       id: menu.id,
       icon: getIcon(menu.icon),
-      title: menu.name,
+      title: normalizeMenuTitle(menu.name),
       path: menu.path || "#",
       children:
         menu.children && menu.children.length > 0

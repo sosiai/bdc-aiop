@@ -192,16 +192,23 @@ export function ArchiveBatchListPage() {
   // 预览状态
   const [previewOpen, setPreviewOpen] = useState(false)
   const [previewing, setPreviewing] = useState(false)
-  const [previewData, setPreviewData] = useState<{ rows: Record<string, unknown>[]; total_count: number } | null>(null)
+  const [previewData, setPreviewData] = useState<{
+    rows: Record<string, unknown>[]
+    total_count: number
+  } | null>(null)
 
   // 新建数据源对话框
   const [showDataSourceDialog, setShowDataSourceDialog] = useState(false)
-  const [dataSourceForm, setDataSourceForm] = useState<DataSourceFormData>(initialDataSourceForm)
+  const [dataSourceForm, setDataSourceForm] = useState<DataSourceFormData>(
+    initialDataSourceForm,
+  )
   const [savingDataSource, setSavingDataSource] = useState(false)
 
   // 批次详情对话框状态
   const [showDetailDialog, setShowDetailDialog] = useState(false)
-  const [detailBatch, setDetailBatch] = useState<ArchiveBatchResponse | null>(null)
+  const [detailBatch, setDetailBatch] = useState<ArchiveBatchResponse | null>(
+    null,
+  )
   const [batchArchives, setBatchArchives] = useState<ArchiveResponse[]>([])
   const [loadingArchives, setLoadingArchives] = useState(false)
   const [archivesPage, setArchivesPage] = useState(1)
@@ -210,7 +217,8 @@ export function ArchiveBatchListPage() {
 
   // 查看批次详情
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
-  const [deletingBatch, setDeletingBatch] = useState<ArchiveBatchResponse | null>(null)
+  const [deletingBatch, setDeletingBatch] =
+    useState<ArchiveBatchResponse | null>(null)
   const [deleting, setDeleting] = useState(false)
 
   // 确认删除
@@ -237,11 +245,17 @@ export function ArchiveBatchListPage() {
     setLoadingArchives(true)
     try {
       // 获取该批次下的档案列表
-      const response = await archiveApi.listArchives({
+      const response = (await archiveApi.listArchives({
         batch_id: batch.id,
         page_size: 100,
-      }) as unknown as { success: boolean; data?: { items: ArchiveResponse[] } }
-      const data = response.success && response.data ? response.data : (response as unknown as { items: ArchiveResponse[] })
+      })) as unknown as {
+        success: boolean
+        data?: { items: ArchiveResponse[] }
+      }
+      const data =
+        response.success && response.data
+          ? response.data
+          : (response as unknown as { items: ArchiveResponse[] })
       setBatchArchives(data.items || [])
     } catch (error) {
       console.error("加载批次档案失败:", error)
@@ -256,7 +270,9 @@ export function ArchiveBatchListPage() {
     if (!detailBatch) return
     setImporting(true)
     try {
-      const result = await archiveApi.importArchivesFromDatasource(detailBatch.id)
+      const result = await archiveApi.importArchivesFromDatasource(
+        detailBatch.id,
+      )
       if (result.success) {
         toast.success(result.message)
       } else {
@@ -310,7 +326,6 @@ export function ArchiveBatchListPage() {
       setUpdatingStatus(false)
     }
   }
-
 
   // 加载数据源列表
   const loadDataSources = useCallback(async () => {
@@ -466,8 +481,8 @@ export function ArchiveBatchListPage() {
 
     // 构建SELECT子句 - 根据用户映射
     const selectClauses: string[] = values.column_mappings
-      .filter(col => col.sourceColumn.trim() !== "")
-      .map(col => `${col.sourceColumn.trim()} AS ${col.targetAlias}`)
+      .filter((col) => col.sourceColumn.trim() !== "")
+      .map((col) => `${col.sourceColumn.trim()} AS ${col.targetAlias}`)
 
     if (selectClauses.length === 0) return "请至少填入一列映射"
 
@@ -567,11 +582,7 @@ WHERE ${whereClause}`
 
   const actions = (
     <div className="flex items-center gap-2">
-      <Button
-        variant="default"
-        size="sm"
-        onClick={openCreateDialog}
-      >
+      <Button variant="default" size="sm" onClick={openCreateDialog}>
         <Plus className="mr-1 h-4 w-4" />
         新建批次
       </Button>
@@ -671,7 +682,10 @@ WHERE ${whereClause}`
                         ? Math.round((completedCount / batch.total_count) * 100)
                         : 0
                     return (
-                      <TableRow key={batch.id} className="hover:bg-muted/50">
+                      <TableRow
+                        key={batch.id}
+                        className="hover:bg-teal-50/70 dark:hover:bg-teal-900/20"
+                      >
                         <TableCell className="p-3">
                           <span className="text-sm font-medium">
                             {batch.batch_no}
@@ -784,10 +798,7 @@ WHERE ${whereClause}`
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>业务分类</FormLabel>
-                    <Select
-                      value={field.value}
-                      onValueChange={field.onChange}
-                    >
+                    <Select value={field.value} onValueChange={field.onChange}>
                       <SelectTrigger>
                         <SelectValue placeholder="请选择业务分类" />
                       </SelectTrigger>
@@ -811,10 +822,7 @@ WHERE ${whereClause}`
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>数据获取方式</FormLabel>
-                    <Select
-                      value={field.value}
-                      onValueChange={field.onChange}
-                    >
+                    <Select value={field.value} onValueChange={field.onChange}>
                       <SelectTrigger>
                         <SelectValue placeholder="请选择导入方式" />
                       </SelectTrigger>
@@ -892,7 +900,9 @@ WHERE ${whereClause}`
                     name="table_name"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>表名 <span className="text-red-500">*</span></FormLabel>
+                        <FormLabel>
+                          表名 <span className="text-red-500">*</span>
+                        </FormLabel>
                         <FormControl>
                           <Input
                             placeholder="如: HD_TTDIGITALSCANIMG.DSIMAGE101 或 V_SALES_CONTRACT"
@@ -916,7 +926,9 @@ WHERE ${whereClause}`
                   name="excel_file"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Excel文件 <span className="text-red-500">*</span></FormLabel>
+                      <FormLabel>
+                        Excel文件 <span className="text-red-500">*</span>
+                      </FormLabel>
                       <FormControl>
                         <Input
                           type="file"
@@ -929,7 +941,8 @@ WHERE ${whereClause}`
                         />
                       </FormControl>
                       <p className="text-xs text-muted-foreground mt-1">
-                        上传Excel文件，文件格式要求：business_id, business_type, datasource 列
+                        上传Excel文件，文件格式要求：business_id, business_type,
+                        datasource 列
                       </p>
                       <FormMessage />
                     </FormItem>
@@ -943,29 +956,39 @@ WHERE ${whereClause}`
                   {/* 列映射 - 源列名对应目标别名 */}
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
-                      <Label>列映射 <span className="text-red-500">*</span></Label>
-                      <span className="text-xs text-muted-foreground">源表列名 → 目标字段</span>
+                      <Label>
+                        列映射 <span className="text-red-500">*</span>
+                      </Label>
+                      <span className="text-xs text-muted-foreground">
+                        源表列名 → 目标字段
+                      </span>
                     </div>
                     <div className="border rounded-md p-3 space-y-2">
                       {TARGET_ALIASES.map((target) => {
-                        const mapping = form.watch("column_mappings").find(
-                          (m) => m.targetAlias === target.alias
-                        )
+                        const mapping = form
+                          .watch("column_mappings")
+                          .find((m) => m.targetAlias === target.alias)
                         return (
-                          <div key={target.alias} className="flex items-center gap-2">
+                          <div
+                            key={target.alias}
+                            className="flex items-center gap-2"
+                          >
                             <span className="text-xs text-muted-foreground w-[80px] shrink-0">
                               {target.label}
                             </span>
-                            <span className="text-xs text-muted-foreground">=</span>
+                            <span className="text-xs text-muted-foreground">
+                              =
+                            </span>
                             <Input
                               placeholder={`源表列名`}
                               value={mapping?.sourceColumn || ""}
                               onChange={(e) => {
-                                const current = form.getValues("column_mappings")
+                                const current =
+                                  form.getValues("column_mappings")
                                 const updated = current.map((m) =>
                                   m.targetAlias === target.alias
                                     ? { ...m, sourceColumn: e.target.value }
-                                    : m
+                                    : m,
                                 )
                                 form.setValue("column_mappings", updated)
                               }}
@@ -1008,7 +1031,10 @@ WHERE ${whereClause}`
                 <div className="space-y-2">
                   <Label>SQL预览</Label>
                   <div className="p-3 bg-muted rounded-md text-xs font-mono whitespace-pre-wrap">
-                    {form.watch("table_name") && form.getValues("column_mappings").some(m => m.sourceColumn.trim() !== "")
+                    {form.watch("table_name") &&
+                    form
+                      .getValues("column_mappings")
+                      .some((m) => m.sourceColumn.trim() !== "")
                       ? generateSqlContent(form.getValues())
                       : "请输入表名和列映射后查看SQL预览"}
                   </div>
@@ -1056,7 +1082,9 @@ WHERE ${whereClause}`
             ) : previewData ? (
               <>
                 <div className="text-sm text-muted-foreground">
-                  共找到 <span className="font-medium">{previewData.total_count}</span> 条数据
+                  共找到{" "}
+                  <span className="font-medium">{previewData.total_count}</span>{" "}
+                  条数据
                 </div>
                 <div className="border rounded-md overflow-auto max-h-[400px]">
                   <Table>
@@ -1099,7 +1127,10 @@ WHERE ${whereClause}`
       </Dialog>
 
       {/* 新建数据源对话框 */}
-      <Dialog open={showDataSourceDialog} onOpenChange={setShowDataSourceDialog}>
+      <Dialog
+        open={showDataSourceDialog}
+        onOpenChange={setShowDataSourceDialog}
+      >
         <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
             <DialogTitle>新建数据源</DialogTitle>
@@ -1190,7 +1221,10 @@ WHERE ${whereClause}`
                 id="ds_db"
                 value={dataSourceForm.database_name}
                 onChange={(e) =>
-                  setDataSourceForm({ ...dataSourceForm, database_name: e.target.value })
+                  setDataSourceForm({
+                    ...dataSourceForm,
+                    database_name: e.target.value,
+                  })
                 }
                 placeholder="如: bdc_archive"
                 className="col-span-3 text-xs h-8"
@@ -1206,7 +1240,10 @@ WHERE ${whereClause}`
                 id="ds_schema"
                 value={dataSourceForm.schema_name}
                 onChange={(e) =>
-                  setDataSourceForm({ ...dataSourceForm, schema_name: e.target.value })
+                  setDataSourceForm({
+                    ...dataSourceForm,
+                    schema_name: e.target.value,
+                  })
                 }
                 placeholder="如: public"
                 className="col-span-3 text-xs h-8"
@@ -1222,7 +1259,10 @@ WHERE ${whereClause}`
                 id="ds_user"
                 value={dataSourceForm.username}
                 onChange={(e) =>
-                  setDataSourceForm({ ...dataSourceForm, username: e.target.value })
+                  setDataSourceForm({
+                    ...dataSourceForm,
+                    username: e.target.value,
+                  })
                 }
                 placeholder="数据库用户名"
                 className="col-span-3 text-xs h-8"
@@ -1239,7 +1279,10 @@ WHERE ${whereClause}`
                 type="password"
                 value={dataSourceForm.password_enc}
                 onChange={(e) =>
-                  setDataSourceForm({ ...dataSourceForm, password_enc: e.target.value })
+                  setDataSourceForm({
+                    ...dataSourceForm,
+                    password_enc: e.target.value,
+                  })
                 }
                 placeholder="数据库密码"
                 className="col-span-3 text-xs h-8"
@@ -1253,7 +1296,10 @@ WHERE ${whereClause}`
                 <Select
                   value={dataSourceForm.is_public ? "true" : "false"}
                   onValueChange={(v) =>
-                    setDataSourceForm({ ...dataSourceForm, is_public: v === "true" })
+                    setDataSourceForm({
+                      ...dataSourceForm,
+                      is_public: v === "true",
+                    })
                   }
                 >
                   <SelectTrigger className="text-xs h-8 w-[120px]">
@@ -1316,9 +1362,11 @@ WHERE ${whereClause}`
                     业务分类
                   </label>
                   <p className="text-sm">
-                    {(detailBatch as unknown as { batch_category?: string }).batch_category === "registered"
+                    {(detailBatch as unknown as { batch_category?: string })
+                      .batch_category === "registered"
                       ? "登记类业务"
-                      : (detailBatch as unknown as { batch_category?: string }).batch_category === "non_registered"
+                      : (detailBatch as unknown as { batch_category?: string })
+                            .batch_category === "non_registered"
                         ? "非登记类业务"
                         : detailBatch.source_type || "-"}
                   </p>
@@ -1328,36 +1376,51 @@ WHERE ${whereClause}`
                     数据获取方式
                   </label>
                   <p className="text-sm">
-                    {(detailBatch as unknown as { source_type?: string }).source_type === "non_registered"
+                    {(detailBatch as unknown as { source_type?: string })
+                      .source_type === "non_registered"
                       ? "Excel文件导入"
                       : "数据源SQL导入"}
                   </p>
                 </div>
-                {(detailBatch as unknown as { source_type?: string }).source_type !== "non_registered" && detailBatch.data_source_id && (
-                  <div>
-                    <label className="text-sm font-medium text-muted-foreground">
-                      数据源ID
-                    </label>
-                    <p className="text-sm">{detailBatch.data_source_id}</p>
-                  </div>
-                )}
-                {(detailBatch as unknown as { source_type?: string }).source_type === "non_registered" && (
+                {(detailBatch as unknown as { source_type?: string })
+                  .source_type !== "non_registered" &&
+                  detailBatch.data_source_id && (
+                    <div>
+                      <label className="text-sm font-medium text-muted-foreground">
+                        数据源ID
+                      </label>
+                      <p className="text-sm">{detailBatch.data_source_id}</p>
+                    </div>
+                  )}
+                {(detailBatch as unknown as { source_type?: string })
+                  .source_type === "non_registered" && (
                   <div>
                     <label className="text-sm font-medium text-muted-foreground">
                       文件路径
                     </label>
-                    <p className="text-sm truncate" title={(detailBatch as unknown as { file_path?: string }).file_path}>
-                      {(detailBatch as unknown as { file_path?: string }).file_path || "-"}
+                    <p
+                      className="text-sm truncate"
+                      title={
+                        (detailBatch as unknown as { file_path?: string })
+                          .file_path
+                      }
+                    >
+                      {(detailBatch as unknown as { file_path?: string })
+                        .file_path || "-"}
                     </p>
                   </div>
                 )}
-                {(detailBatch as unknown as { sql_content?: string }).sql_content && (
+                {(detailBatch as unknown as { sql_content?: string })
+                  .sql_content && (
                   <div className="col-span-2">
                     <label className="text-sm font-medium text-muted-foreground">
                       SQL内容
                     </label>
                     <pre className="mt-1 p-2 bg-muted rounded text-xs overflow-auto max-h-32">
-                      {(detailBatch as unknown as { sql_content?: string }).sql_content}
+                      {
+                        (detailBatch as unknown as { sql_content?: string })
+                          .sql_content
+                      }
                     </pre>
                   </div>
                 )}
@@ -1367,7 +1430,8 @@ WHERE ${whereClause}`
                   </label>
                   <p className="text-sm">
                     {detailBatch.total_count} /{" "}
-                    {(detailBatch as unknown as { completed_count?: number }).completed_count || 0}
+                    {(detailBatch as unknown as { completed_count?: number })
+                      .completed_count || 0}
                   </p>
                 </div>
                 <div>
@@ -1375,7 +1439,9 @@ WHERE ${whereClause}`
                     状态
                   </label>
                   <div className="flex items-center gap-2 mt-1">
-                    <Badge className={getStatusConfig(detailBatch.status).className}>
+                    <Badge
+                      className={getStatusConfig(detailBatch.status).className}
+                    >
                       {getStatusConfig(detailBatch.status).label}
                     </Badge>
                     {detailBatch.status === "PENDING" && (
@@ -1463,22 +1529,30 @@ WHERE ${whereClause}`
                         档案总数
                       </div>
                       <div className="text-xs text-muted-foreground mt-2">
-                        已处理: {(detailBatch as unknown as { completed_count?: number }).completed_count || 0}
+                        已处理:{" "}
+                        {(
+                          detailBatch as unknown as { completed_count?: number }
+                        ).completed_count || 0}
                       </div>
                     </div>
 
                     {/* 无档案业务数 */}
                     <div className="border rounded-lg p-4 bg-muted/30">
                       <div className="text-2xl font-bold text-orange-600">
-                        {(detailBatch as unknown as { missing_file_count?: number }).missing_file_count || 0}
+                        {(
+                          detailBatch as unknown as {
+                            missing_file_count?: number
+                          }
+                        ).missing_file_count || 0}
                       </div>
                       <div className="text-xs text-muted-foreground mt-1">
                         无档案业务
                       </div>
                       <div className="text-xs text-muted-foreground mt-2">
                         {detailBatch.total_count > 0
-                          ? `${Math.round(((detailBatch as unknown as { missing_file_count?: number }).missing_file_count || 0) / detailBatch.total_count * 100)}%`
-                          : "0%"} 无档案率
+                          ? `${Math.round((((detailBatch as unknown as { missing_file_count?: number }).missing_file_count || 0) / detailBatch.total_count) * 100)}%`
+                          : "0%"}{" "}
+                        无档案率
                       </div>
                     </div>
 
@@ -1488,36 +1562,77 @@ WHERE ${whereClause}`
                         <span className="text-sm">预处理进度</span>
                         <span className="text-xs text-muted-foreground">
                           {detailBatch.total_count > 0
-                            ? Math.round(((detailBatch as unknown as { completed_count?: number }).completed_count || 0) / detailBatch.total_count * 100)
-                            : 0}%
+                            ? Math.round(
+                                (((
+                                  detailBatch as unknown as {
+                                    completed_count?: number
+                                  }
+                                ).completed_count || 0) /
+                                  detailBatch.total_count) *
+                                  100,
+                              )
+                            : 0}
+                          %
                         </span>
                       </div>
                       <div className="mt-2 h-2 bg-background rounded-full overflow-hidden">
                         <div
                           className="h-full bg-primary transition-all"
                           style={{
-                            width: `${detailBatch.total_count > 0
-                              ? ((detailBatch as unknown as { completed_count?: number }).completed_count || 0) / detailBatch.total_count * 100
-                              : 0}%`
+                            width: `${
+                              detailBatch.total_count > 0
+                                ? (((
+                                    detailBatch as unknown as {
+                                      completed_count?: number
+                                    }
+                                  ).completed_count || 0) /
+                                    detailBatch.total_count) *
+                                  100
+                                : 0
+                            }%`,
                           }}
                         />
                       </div>
                       <div className="flex justify-between text-xs text-muted-foreground mt-2">
-                        <span>待处理: {(detailBatch as unknown as { pending_count?: number }).pending_count || (detailBatch.total_count || 0) - ((detailBatch as unknown as { completed_count?: number }).completed_count || 0)}</span>
-                        <span>已完成: {(detailBatch as unknown as { completed_count?: number }).completed_count || 0}</span>
+                        <span>
+                          待处理:{" "}
+                          {(
+                            detailBatch as unknown as { pending_count?: number }
+                          ).pending_count ||
+                            (detailBatch.total_count || 0) -
+                              ((
+                                detailBatch as unknown as {
+                                  completed_count?: number
+                                }
+                              ).completed_count || 0)}
+                        </span>
+                        <span>
+                          已完成:{" "}
+                          {(
+                            detailBatch as unknown as {
+                              completed_count?: number
+                            }
+                          ).completed_count || 0}
+                        </span>
                       </div>
                     </div>
 
                     {/* 档案类型分布（需API支持） */}
                     <div className="border rounded-lg p-4 bg-muted/30">
-                      <div className="text-sm font-medium mb-2">档案类型分布</div>
+                      <div className="text-sm font-medium mb-2">
+                        档案类型分布
+                      </div>
                       <div className="space-y-1 text-xs">
                         <div className="flex justify-between">
-                          <span className="text-muted-foreground">登记类档案</span>
+                          <span className="text-muted-foreground">
+                            登记类档案
+                          </span>
                           <span className="font-medium">-</span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-muted-foreground">非登记类档案</span>
+                          <span className="text-muted-foreground">
+                            非登记类档案
+                          </span>
                           <span className="font-medium">-</span>
                         </div>
                       </div>
@@ -1542,7 +1657,8 @@ WHERE ${whereClause}`
           <div className="py-4">
             <p className="text-sm">
               确定要删除批次 "
-              <span className="font-medium">{deletingBatch?.batch_name}</span>" 吗？
+              <span className="font-medium">{deletingBatch?.batch_name}</span>"
+              吗？
             </p>
             <p className="text-xs text-muted-foreground mt-2">
               删除后该批次下的所有档案将一并删除，此操作不可恢复。

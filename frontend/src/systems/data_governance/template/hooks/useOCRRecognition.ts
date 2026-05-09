@@ -8,14 +8,14 @@
 import { useCallback, useRef } from "react"
 import { toast } from "sonner"
 import { archiveApi, ocrApi } from "../api"
-import type {
-  OcrTemplateCreate,
-  OcrTemplateUpdate,
-  SatisfactionRating,
-} from "../api/ocr-types"
+import type { SatisfactionRating } from "../api/ocr-types"
 import { useTemplateStore } from "../stores/templateStore"
 import type { OcrResult } from "../types"
 import { buildTemplateOutputSchema } from "../utils/outputSchema"
+import {
+  buildTemplateCreatePayload,
+  buildTemplateUpdatePayload,
+} from "../utils/templatePayload"
 
 function normalizeFieldValue(value: unknown): string | number | boolean {
   if (
@@ -438,36 +438,41 @@ export function useOCRRecognition() {
         latestFieldMappings,
       )
       let templateId = currentTemplateId
-      const { workflowId: wfId } = useTemplateStore.getState()
+      const { workflowId: wfId, archiveTypeNameToCode } = useTemplateStore.getState()
+      const archiveTypeCodeForTemplate =
+        modeForApi === "upload"
+          ? (archiveTypeNameToCode[archiveTypeForApi] ?? archiveTypeForApi)
+          : (archiveForApi?.archiveType ?? "")
 
       if (templateId) {
         // 更新已有模板
-        await ocrApi.updateTemplate(templateId, {
-          name: templateName,
-          system_prompt: systemPrompt,
-          user_prompt: userPrompt,
-          output_schema: outputSchema,
-          change_description: "验证测试",
-          workflow_id: wfId || undefined,
-        } as OcrTemplateUpdate)
+        await ocrApi.updateTemplate(
+          templateId,
+          buildTemplateUpdatePayload({
+            name: templateName,
+            archiveType: archiveTypeCodeForTemplate,
+            ocrModel,
+            systemPrompt,
+            userPrompt,
+            outputSchema,
+            workflowId: wfId,
+            changeDescription: "验证测试",
+          }),
+        )
       } else {
         // 创建新模板
-        // 将 archive_type 从 name 转换为 code（upload 模式下 archiveTypeForApi 是 name）
-        const { archiveTypeNameToCode } = useTemplateStore.getState()
-        const archiveTypeCodeForTemplate =
-          modeForApi === "upload"
-            ? (archiveTypeNameToCode[archiveTypeForApi] ?? archiveTypeForApi)
-            : (archiveForApi?.archiveType ?? "")
-
-        const createResponse = await ocrApi.createTemplate({
-          name: templateName,
-          archive_type: archiveTypeCodeForTemplate,
-          model_name: ocrModel,
-          system_prompt: systemPrompt,
-          user_prompt: userPrompt,
-          output_schema: outputSchema,
-          workflow_id: wfId || undefined,
-        } as OcrTemplateCreate)
+        const createResponse = await ocrApi.createTemplate(
+          buildTemplateCreatePayload({
+            name: templateName,
+            archiveType: archiveTypeCodeForTemplate,
+            ocrModel,
+            systemPrompt,
+            userPrompt,
+            outputSchema,
+            workflowId: wfId,
+            changeDescription: "验证测试",
+          }),
+        )
 
         if (createResponse.data?.template_id) {
           templateId = createResponse.data.template_id as string

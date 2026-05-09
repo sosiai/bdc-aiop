@@ -4,7 +4,7 @@
  * @module systems/data_governance/archive-type/pages/ArchiveTypeListPage
  */
 
-import { ArrowDown, ArrowUp, Pencil, Plus, Search, Trash2 } from "lucide-react"
+import { Pencil, Plus, Search, Trash2 } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 import { DataListPage } from "@/components/DataListPage/DataListPage"
@@ -53,7 +53,6 @@ interface ArchiveTypeItem {
   match_keywords: Record<string, unknown> | null
   exclude_keywords: Record<string, unknown> | null
   match_logic: string
-  priority: number
   is_public: boolean
   division_id: number | null
   sort_order: number
@@ -67,7 +66,6 @@ interface ArchiveTypeFormData {
   match_keywords: string[]
   exclude_keywords: string[]
   match_logic: string
-  priority: number
   is_public: boolean
   sort_order: number
 }
@@ -80,7 +78,6 @@ const initialFormData: ArchiveTypeFormData = {
   match_keywords: [],
   exclude_keywords: [],
   match_logic: "fuzzy",
-  priority: 0,
   is_public: true,
   sort_order: 0,
 }
@@ -162,7 +159,8 @@ export function ArchiveTypeListPage() {
     let excludeKeywordsArray: string[] = []
     if (archiveType.exclude_keywords) {
       if (Array.isArray(archiveType.exclude_keywords)) {
-        excludeKeywordsArray = archiveType.exclude_keywords as unknown as string[]
+        excludeKeywordsArray =
+          archiveType.exclude_keywords as unknown as string[]
       } else if (typeof archiveType.exclude_keywords === "object") {
         excludeKeywordsArray = Object.keys(archiveType.exclude_keywords)
       }
@@ -175,7 +173,6 @@ export function ArchiveTypeListPage() {
       match_keywords: keywordsArray,
       exclude_keywords: excludeKeywordsArray,
       match_logic: archiveType.match_logic,
-      priority: archiveType.priority,
       is_public: archiveType.is_public,
       sort_order: archiveType.sort_order,
     })
@@ -206,19 +203,25 @@ export function ArchiveTypeListPage() {
       // match_keywords 直接使用数组
       const keywords: Record<string, unknown> | null =
         formData.match_keywords.length > 0
-          ? formData.match_keywords.reduce((acc, kw, idx) => {
-              acc[kw] = idx
-              return acc
-            }, {} as Record<string, unknown>)
+          ? formData.match_keywords.reduce(
+              (acc, kw, idx) => {
+                acc[kw] = idx
+                return acc
+              },
+              {} as Record<string, unknown>,
+            )
           : null
 
       // exclude_keywords 直接使用数组
       const excludeKw: Record<string, unknown> | null =
         formData.exclude_keywords.length > 0
-          ? formData.exclude_keywords.reduce((acc, kw, idx) => {
-              acc[kw] = idx
-              return acc
-            }, {} as Record<string, unknown>)
+          ? formData.exclude_keywords.reduce(
+              (acc, kw, idx) => {
+                acc[kw] = idx
+                return acc
+              },
+              {} as Record<string, unknown>,
+            )
           : null
 
       const payload = {
@@ -229,7 +232,6 @@ export function ArchiveTypeListPage() {
         match_keywords: keywords,
         exclude_keywords: excludeKw,
         match_logic: formData.match_logic,
-        priority: formData.priority,
         is_public: formData.is_public,
         sort_order: formData.sort_order,
       }
@@ -274,22 +276,6 @@ export function ArchiveTypeListPage() {
       toast.error("删除失败，请重试")
     } finally {
       setDeleting(false)
-    }
-  }
-
-  // 调整优先级
-  const adjustPriority = async (
-    type: ArchiveTypeItem,
-    direction: "up" | "down",
-  ) => {
-    const newPriority =
-      direction === "up" ? type.priority + 1 : type.priority - 1
-    try {
-      await systemApi.updateArchiveType(type.id, { priority: newPriority })
-      loadTypes()
-    } catch (error) {
-      console.error("调整优先级失败:", error)
-      toast.error("调整失败，请重试")
     }
   }
 
@@ -365,9 +351,8 @@ export function ArchiveTypeListPage() {
                   匹配逻辑
                 </TableHead>
                 <TableHead className="p-3 text-xs font-bold">关键字</TableHead>
-                <TableHead className="p-3 text-xs font-bold">排除关键字</TableHead>
-                <TableHead className="p-3 text-xs font-bold w-[100px]">
-                  优先级
+                <TableHead className="p-3 text-xs font-bold">
+                  排除关键字
                 </TableHead>
                 <TableHead className="p-3 text-xs font-bold">公开</TableHead>
                 <TableHead className="p-3 text-xs font-bold text-right">
@@ -379,7 +364,7 @@ export function ArchiveTypeListPage() {
               {loading ? (
                 <TableRow>
                   <TableCell
-                    colSpan={9}
+                    colSpan={8}
                     className="text-center p-8 text-muted-foreground"
                   >
                     加载中...
@@ -388,7 +373,7 @@ export function ArchiveTypeListPage() {
               ) : filteredTypes.length === 0 ? (
                 <TableRow>
                   <TableCell
-                    colSpan={9}
+                    colSpan={8}
                     className="text-center p-8 text-muted-foreground"
                   >
                     {keyword || categoryFilter !== "all"
@@ -398,7 +383,10 @@ export function ArchiveTypeListPage() {
                 </TableRow>
               ) : (
                 filteredTypes.map((archiveType) => (
-                  <TableRow key={archiveType.id} className="hover:bg-muted/50">
+                  <TableRow
+                    key={archiveType.id}
+                    className="hover:bg-teal-50/70 dark:hover:bg-teal-900/20"
+                  >
                     <TableCell className="p-3">
                       <span className="text-sm font-mono">
                         {archiveType.type_code}
@@ -440,9 +428,12 @@ export function ArchiveTypeListPage() {
                                 {kw}
                               </Badge>
                             ))}
-                          {Object.keys(archiveType.match_keywords).length > 3 && (
+                          {Object.keys(archiveType.match_keywords).length >
+                            3 && (
                             <Badge variant="outline" className="text-xs">
-                              +{Object.keys(archiveType.match_keywords).length - 3}
+                              +
+                              {Object.keys(archiveType.match_keywords).length -
+                                3}
                             </Badge>
                           )}
                         </div>
@@ -451,7 +442,8 @@ export function ArchiveTypeListPage() {
                       )}
                     </TableCell>
                     <TableCell className="p-3">
-                      {archiveType.exclude_keywords && Object.keys(archiveType.exclude_keywords).length > 0 ? (
+                      {archiveType.exclude_keywords &&
+                      Object.keys(archiveType.exclude_keywords).length > 0 ? (
                         <div className="flex flex-wrap gap-1">
                           {Object.keys(archiveType.exclude_keywords)
                             .slice(0, 2)
@@ -464,38 +456,18 @@ export function ArchiveTypeListPage() {
                                 {kw}
                               </Badge>
                             ))}
-                          {Object.keys(archiveType.exclude_keywords).length > 2 && (
+                          {Object.keys(archiveType.exclude_keywords).length >
+                            2 && (
                             <Badge variant="destructive" className="text-xs">
-                              +{Object.keys(archiveType.exclude_keywords).length - 2}
+                              +
+                              {Object.keys(archiveType.exclude_keywords)
+                                .length - 2}
                             </Badge>
                           )}
                         </div>
                       ) : (
                         <span className="text-xs text-muted-foreground">-</span>
                       )}
-                    </TableCell>
-                    <TableCell className="p-3">
-                      <div className="flex items-center gap-1">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-5 w-5"
-                          onClick={() => adjustPriority(archiveType, "up")}
-                        >
-                          <ArrowUp className="h-2.5 w-2.5" />
-                        </Button>
-                        <span className="text-xs font-mono w-6 text-center">
-                          {archiveType.priority}
-                        </span>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-5 w-5"
-                          onClick={() => adjustPriority(archiveType, "down")}
-                        >
-                          <ArrowDown className="h-2.5 w-2.5" />
-                        </Button>
-                      </div>
                     </TableCell>
                     <TableCell className="p-3 text-xs text-muted-foreground">
                       {archiveType.is_public ? "是" : "否"}
@@ -629,14 +601,14 @@ export function ArchiveTypeListPage() {
 
             {/* 匹配关键字 - 标签输入 */}
             <div className="grid grid-cols-4 items-start gap-2">
-              <Label className="text-right text-xs pt-2">
-                匹配关键字
-              </Label>
+              <Label className="text-right text-xs pt-2">匹配关键字</Label>
               <div className="col-span-3 space-y-2">
                 {/* 关键字标签显示 */}
                 <div className="flex flex-wrap gap-1 min-h-[32px] p-2 border rounded-md bg-background">
                   {formData.match_keywords.length === 0 ? (
-                    <span className="text-xs text-muted-foreground">暂无关键字</span>
+                    <span className="text-xs text-muted-foreground">
+                      暂无关键字
+                    </span>
                   ) : (
                     formData.match_keywords.map((kw, idx) => (
                       <Badge
@@ -665,10 +637,7 @@ export function ArchiveTypeListPage() {
                     if (e.key === "Enter") {
                       e.preventDefault()
                       const value = e.currentTarget.value.trim()
-                      if (
-                        value &&
-                        !formData.match_keywords.includes(value)
-                      ) {
+                      if (value && !formData.match_keywords.includes(value)) {
                         setFormData({
                           ...formData,
                           match_keywords: [...formData.match_keywords, value],
@@ -686,14 +655,14 @@ export function ArchiveTypeListPage() {
 
             {/* 排除关键字 - 标签输入 */}
             <div className="grid grid-cols-4 items-start gap-2">
-              <Label className="text-right text-xs pt-2">
-                排除关键字
-              </Label>
+              <Label className="text-right text-xs pt-2">排除关键字</Label>
               <div className="col-span-3 space-y-2">
                 {/* 排除关键字标签显示 */}
                 <div className="flex flex-wrap gap-1 min-h-[32px] p-2 border rounded-md bg-background">
                   {formData.exclude_keywords.length === 0 ? (
-                    <span className="text-xs text-muted-foreground">暂无排除关键字</span>
+                    <span className="text-xs text-muted-foreground">
+                      暂无排除关键字
+                    </span>
                   ) : (
                     formData.exclude_keywords.map((kw, idx) => (
                       <Badge
@@ -722,13 +691,13 @@ export function ArchiveTypeListPage() {
                     if (e.key === "Enter") {
                       e.preventDefault()
                       const value = e.currentTarget.value.trim()
-                      if (
-                        value &&
-                        !formData.exclude_keywords.includes(value)
-                      ) {
+                      if (value && !formData.exclude_keywords.includes(value)) {
                         setFormData({
                           ...formData,
-                          exclude_keywords: [...formData.exclude_keywords, value],
+                          exclude_keywords: [
+                            ...formData.exclude_keywords,
+                            value,
+                          ],
                         })
                         e.currentTarget.value = ""
                       }
@@ -739,25 +708,6 @@ export function ArchiveTypeListPage() {
                   命中的文件将被排除，点击关键字标签可删除
                 </p>
               </div>
-            </div>
-
-            {/* 优先级 */}
-            <div className="grid grid-cols-4 items-center gap-2">
-              <Label htmlFor="priority" className="text-right text-xs">
-                优先级
-              </Label>
-              <Input
-                id="priority"
-                type="number"
-                value={formData.priority}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    priority: parseInt(e.target.value, 10) || 0,
-                  })
-                }
-                className="col-span-3 text-xs h-8"
-              />
             </div>
 
             {/* 排序号 */}

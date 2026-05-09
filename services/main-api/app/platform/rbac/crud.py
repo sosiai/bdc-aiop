@@ -5,6 +5,7 @@ RBAC 模块 - CRUD 操作
 """
 
 import re
+from datetime import datetime, timezone
 from typing import Optional
 
 from sqlmodel import Session, select
@@ -46,12 +47,18 @@ def create_division(*, session: Session, division_in: DivisionCreate) -> Divisio
 
 def get_division(*, session: Session, division_id: int) -> Division | None:
     """获取区县"""
-    return session.get(Division, division_id)
+    division = session.get(Division, division_id)
+    if division and division.is_deleted:
+        return None
+    return division
 
 
 def get_division_by_code(*, session: Session, division_code: str) -> Division | None:
     """根据编码获取区县"""
-    statement = select(Division).where(Division.division_code == division_code)
+    statement = select(Division).where(
+        Division.division_code == division_code,
+        Division.is_deleted == False,
+    )
     return session.exec(statement).first()
 
 
@@ -63,7 +70,7 @@ def get_divisions(
     parent_id: int | None = None,
 ) -> list[Division]:
     """获取区县列表"""
-    statement = select(Division)
+    statement = select(Division).where(Division.is_deleted == False)
     if parent_id is not None:
         statement = statement.where(Division.parent_id == parent_id)
     statement = statement.offset(skip).limit(limit)
@@ -72,7 +79,10 @@ def get_divisions(
 
 def get_active_divisions(*, session: Session) -> list[Division]:
     """获取所有启用的区县"""
-    statement = select(Division).where(Division.is_active == True).order_by(Division.sort_order)
+    statement = select(Division).where(
+        Division.is_active == True,
+        Division.is_deleted == False,
+    ).order_by(Division.sort_order)
     return list(session.exec(statement).all())
 
 
@@ -94,10 +104,12 @@ def update_division(
 
 
 def delete_division(*, session: Session, division_id: int) -> bool:
-    """删除区县"""
+    """软删除区县"""
     division = session.get(Division, division_id)
     if division:
-        session.delete(division)
+        division.is_deleted = True
+        division.deleted_at = datetime.now(timezone.utc)
+        session.add(division)
         session.commit()
         return True
     return False
@@ -118,12 +130,18 @@ def create_role(*, session: Session, role_in: RoleCreate) -> Role:
 
 def get_role(*, session: Session, role_id: int) -> Role | None:
     """获取角色"""
-    return session.get(Role, role_id)
+    role = session.get(Role, role_id)
+    if role and role.is_deleted:
+        return None
+    return role
 
 
 def get_role_by_code(*, session: Session, role_code: str) -> Role | None:
     """根据编码获取角色"""
-    statement = select(Role).where(Role.role_code == role_code)
+    statement = select(Role).where(
+        Role.role_code == role_code,
+        Role.is_deleted == False,
+    )
     return session.exec(statement).first()
 
 
@@ -131,13 +149,13 @@ def get_roles(
     *, session: Session, skip: int = 0, limit: int = 100
 ) -> list[Role]:
     """获取角色列表"""
-    statement = select(Role).offset(skip).limit(limit)
+    statement = select(Role).where(Role.is_deleted == False).offset(skip).limit(limit)
     return list(session.exec(statement).all())
 
 
 def get_all_roles(*, session: Session) -> list[Role]:
     """获取所有角色"""
-    statement = select(Role)
+    statement = select(Role).where(Role.is_deleted == False)
     return list(session.exec(statement).all())
 
 
@@ -152,10 +170,12 @@ def update_role(*, session: Session, role: Role, role_in: RoleUpdate) -> Role:
 
 
 def delete_role(*, session: Session, role_id: int) -> bool:
-    """删除角色"""
+    """软删除角色"""
     role = session.get(Role, role_id)
     if role:
-        session.delete(role)
+        role.is_deleted = True
+        role.deleted_at = datetime.now(timezone.utc)
+        session.add(role)
         session.commit()
         return True
     return False
@@ -184,12 +204,18 @@ def create_permission(*, session: Session, permission_in: PermissionCreate) -> P
 
 def get_permission(*, session: Session, permission_id: int) -> Permission | None:
     """获取权限"""
-    return session.get(Permission, permission_id)
+    permission = session.get(Permission, permission_id)
+    if permission and permission.is_deleted:
+        return None
+    return permission
 
 
 def get_permission_by_code(*, session: Session, perm_code: str) -> Permission | None:
     """根据编码获取权限"""
-    statement = select(Permission).where(Permission.perm_code == perm_code)
+    statement = select(Permission).where(
+        Permission.perm_code == perm_code,
+        Permission.is_deleted == False,
+    )
     return session.exec(statement).first()
 
 
@@ -197,7 +223,7 @@ def get_permissions(
     *, session: Session, skip: int = 0, limit: int = 100
 ) -> list[Permission]:
     """获取权限列表"""
-    statement = select(Permission).offset(skip).limit(limit)
+    statement = select(Permission).where(Permission.is_deleted == False).offset(skip).limit(limit)
     return list(session.exec(statement).all())
 
 
@@ -205,13 +231,16 @@ def get_permissions_by_resource_type(
     *, session: Session, resource_type: str
 ) -> list[Permission]:
     """根据资源类型获取权限"""
-    statement = select(Permission).where(Permission.resource_type == resource_type)
+    statement = select(Permission).where(
+        Permission.resource_type == resource_type,
+        Permission.is_deleted == False,
+    )
     return list(session.exec(statement).all())
 
 
 def get_all_permissions(*, session: Session) -> list[Permission]:
     """获取所有权限"""
-    statement = select(Permission)
+    statement = select(Permission).where(Permission.is_deleted == False)
     return list(session.exec(statement).all())
 
 
@@ -228,10 +257,12 @@ def update_permission(
 
 
 def delete_permission(*, session: Session, permission_id: int) -> bool:
-    """删除权限"""
+    """软删除权限"""
     permission = session.get(Permission, permission_id)
     if permission:
-        session.delete(permission)
+        permission.is_deleted = True
+        permission.deleted_at = datetime.now(timezone.utc)
+        session.add(permission)
         session.commit()
         return True
     return False
@@ -431,7 +462,7 @@ def get_user_roles_and_permissions(
     roles = []
     for rid in role_ids:
         role = session.get(Role, rid)
-        if role:
+        if role and not role.is_deleted:
             roles.append(role)
 
     # 获取权限列表
@@ -596,7 +627,10 @@ def create_user_group(
 
 def get_user_group(*, session: Session, group_id: int) -> UserGroup | None:
     """获取用户组"""
-    return session.get(UserGroup, group_id)
+    group = session.get(UserGroup, group_id)
+    if group and group.is_deleted:
+        return None
+    return group
 
 
 def get_user_groups(
@@ -607,7 +641,7 @@ def get_user_groups(
     is_active: bool | None = None,
 ) -> list[UserGroup]:
     """获取用户组列表"""
-    statement = select(UserGroup)
+    statement = select(UserGroup).where(UserGroup.is_deleted == False)
     if is_active is not None:
         statement = statement.where(UserGroup.is_active == is_active)
     statement = statement.offset(skip).limit(limit).order_by(UserGroup.id)
@@ -616,7 +650,10 @@ def get_user_groups(
 
 def get_user_group_by_code(*, session: Session, group_code: str) -> UserGroup | None:
     """根据编码获取用户组"""
-    statement = select(UserGroup).where(UserGroup.group_code == group_code)
+    statement = select(UserGroup).where(
+        UserGroup.group_code == group_code,
+        UserGroup.is_deleted == False,
+    )
     return session.exec(statement).first()
 
 
@@ -633,15 +670,12 @@ def update_user_group(
 
 
 def delete_user_group(*, session: Session, group_id: int) -> bool:
-    """删除用户组"""
+    """软删除用户组（关联的 UserUserGroup 保留）"""
     group = session.get(UserGroup, group_id)
     if group:
-        # 删除关联的用户
-        statement = select(UserUserGroup).where(UserUserGroup.group_id == group_id)
-        user_groups = session.exec(statement).all()
-        for ug in user_groups:
-            session.delete(ug)
-        session.delete(group)
+        group.is_deleted = True
+        group.deleted_at = datetime.now(timezone.utc)
+        session.add(group)
         session.commit()
         return True
     return False
@@ -718,6 +752,9 @@ def get_user_groups_for_user(*, session: Session, user_id: int) -> list[UserGrou
     statement = (
         select(UserGroup)
         .join(UserUserGroup, UserUserGroup.group_id == UserGroup.id)
-        .where(UserUserGroup.user_id == user_id)
+        .where(
+            UserUserGroup.user_id == user_id,
+            UserGroup.is_deleted == False,
+        )
     )
     return list(session.exec(statement).all())

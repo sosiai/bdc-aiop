@@ -410,7 +410,10 @@ export function InterfaceConfigListPage() {
                     INTERFACE_TYPE_CONFIG[config.interface_type] ||
                     INTERFACE_TYPE_CONFIG.ocr
                   return (
-                    <TableRow key={config.id} className="hover:bg-muted/50">
+                    <TableRow
+                      key={config.id}
+                      className="hover:bg-teal-50/70 dark:hover:bg-teal-900/20"
+                    >
                       <TableCell className="p-3">
                         <span className="text-sm font-mono">
                           {config.interface_code}

@@ -178,6 +178,32 @@ class ArchiveApiClient:
                 )
         return []
 
+    async def get_archive_batches(self) -> list[dict]:
+        """
+        获取档案批次列表
+
+        Returns:
+            批次信息字典列表
+        """
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            try:
+                resp = await client.get(
+                    f"{self.base_url}{self.api_prefix}/dg/archive/batches",
+                    params={"page": 1, "page_size": 200},
+                )
+                if resp.status_code == 200:
+                    data = resp.json()
+                    if isinstance(data, dict) and "items" in data:
+                        return data.get("items", [])
+                    return data.get("data", {}).get("items", [])
+                resp.raise_for_status()
+            except httpx.HTTPError as e:
+                raise HTTPException(
+                    status_code=503,
+                    detail=f"Archive API 调用失败: {str(e)}",
+                )
+        return []
+
 
 class HTTPException(Exception):
     """HTTP 异常"""

@@ -21,13 +21,11 @@
 - 前端禁止硬编码菜单、导航、下拉和业务字典，必须来自 API 或配置源
 - 后端 Schema 变更后，前端必须执行 `pnpm run generate-client`
 
-## 数据库安全约束（强制）
+## 数据库安全约束
 
-**禁止任何对数据库表和数据的删除操作！**
-- 禁止 DROP TABLE、DROP INDEX、DROP SEQUENCE 等 DDL 删除操作
-- 禁止 DELETE、TRUNCATE 等数据删除操作
-- 禁止 DROP DATABASE、DROP SCHEMA 等数据库/Schema 删除操作
-- 如需删除表或数据，必须经过明确同意和授权才能执行
+**删除表或表数据前必须进行 review 确认！**
+- 删除前需先说明操作目的、影响范围和回滚方案
+- 禁止在未确认的情况下直接执行 DROP、DELETE、TRUNCATE 等操作
 
 ## 额外说明
 

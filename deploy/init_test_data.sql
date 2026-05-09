@@ -56,6 +56,7 @@ INSERT INTO bdc_permission (perm_code, perm_name, resource_type, action, descrip
 ('ocr:task:read', '查看OCR任务', 'ocr', 'read', '查看任务列表和详情', NOW(), NOW()),
 ('ocr:task:cancel', '取消OCR任务', 'ocr', 'cancel', '取消进行中的任务', NOW(), NOW()),
 ('ocr:result:read', '查看OCR结果', 'ocr', 'read', '查看OCR识别结果', NOW(), NOW()),
+('ocr:review:audit', '审阅工作台', 'ocr', 'audit', '审阅OCR识别结果工作台', NOW(), NOW()),
 ('ocr:result:edit', '编辑OCR结果', 'ocr', 'edit', '编辑OCR识别结果', NOW(), NOW()),
 ('ocr:result:audit', '审核OCR结果', 'ocr', 'audit', '审核OCR识别结果', NOW(), NOW()),
 
@@ -180,6 +181,7 @@ INSERT INTO bdc_menu (name, code, path, component, icon, order_num, menu_type, p
 
 -- OCR子菜单
 ('任务列表', 'ocr-task-list', '/data-governance/ocr/tasks', '/systems/data_governance/ocr/pages/TaskListPage', NULL, 1, 'menu', 2, true, false, false, 'OCR任务列表', NOW(), NOW()),
+('审阅工作台', 'ocr-review-workbench', '/data-governance/ocr/review-workbench', '/systems/data_governance/ocr/pages/ReviewWorkbenchPage', NULL, 2, 'menu', 2, true, false, false, 'OCR识别结果审阅工作台', NOW(), NOW()),
 ('新建任务', 'ocr-task-create', '/data-governance/ocr/tasks/new', '/systems/data_governance/ocr/pages/TaskCreatePage', NULL, 2, 'menu', 2, true, false, false, '创建OCR任务', NOW(), NOW()),
 ('识别结果', 'ocr-result', '/data-governance/ocr/results', '/systems/data_governance/ocr/pages/ResultListPage', NULL, 3, 'menu', 2, true, false, false, '识别结果', NOW(), NOW()),
 
@@ -231,7 +233,7 @@ BEGIN
     -- data_auditor 拥有OCR结果审核菜单
     INSERT INTO bdc_role_menu (role_id, menu_id, created_at)
     SELECT auditor_role_id, id, NOW() FROM bdc_menu
-    WHERE code = 'ocr-result'
+    WHERE code IN ('ocr-result', 'ocr-review-workbench')
     ON CONFLICT DO NOTHING;
 
     -- archivist 拥有档案菜单

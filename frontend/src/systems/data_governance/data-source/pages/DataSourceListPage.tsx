@@ -434,7 +434,10 @@ export function DataSourceListPage() {
                   const dbConfig =
                     DB_TYPE_CONFIG[source.db_type] || DB_TYPE_CONFIG.postgresql
                   return (
-                    <TableRow key={source.id} className="hover:bg-muted/50">
+                    <TableRow
+                      key={source.id}
+                      className="hover:bg-teal-50/70 dark:hover:bg-teal-900/20"
+                    >
                       <TableCell className="p-3">
                         <span className="text-sm font-medium">
                           {source.name}

@@ -111,11 +111,15 @@ export function ArchiveListPage() {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
 
   // 批量选择
-  const [selectedArchiveIds, setSelectedArchiveIds] = useState<Set<number>>(new Set())
+  const [selectedArchiveIds, setSelectedArchiveIds] = useState<Set<number>>(
+    new Set(),
+  )
   const [batchOperating, setBatchOperating] = useState(false)
 
   // 详情对话框状态
-  const [detailArchive, setDetailArchive] = useState<ArchiveResponse | null>(null)
+  const [detailArchive, setDetailArchive] = useState<ArchiveResponse | null>(
+    null,
+  )
   const [archiveFiles, setArchiveFiles] = useState<ArchiveFileResponse[]>([])
   const [loadingFiles, setLoadingFiles] = useState(false)
   const [showDetailDialog, setShowDetailDialog] = useState(false)
@@ -124,7 +128,9 @@ export function ArchiveListPage() {
   const [fileTotal, setFileTotal] = useState(0)
 
   // 预览对话框状态
-  const [previewFile, setPreviewFile] = useState<ArchiveFileResponse | null>(null)
+  const [previewFile, setPreviewFile] = useState<ArchiveFileResponse | null>(
+    null,
+  )
   const [showPreviewDialog, setShowPreviewDialog] = useState(false)
 
   // 加载档案文件列表
@@ -182,7 +188,7 @@ export function ArchiveListPage() {
     setBatchPreprocessing(true)
     try {
       const result = await archiveApi.batchPreprocessArchives(
-        Array.from(selectedArchiveIds)
+        Array.from(selectedArchiveIds),
       )
       if (result.success) {
         toast.success(result.message)
@@ -416,7 +422,10 @@ export function ArchiveListPage() {
         共 {total} 份档案
       </Badge>
       {selectedArchiveIds.size > 0 && (
-        <Badge variant="secondary" className="h-8 px-3 text-xs bg-blue-100 text-blue-700">
+        <Badge
+          variant="secondary"
+          className="h-8 px-3 text-xs bg-blue-100 text-blue-700"
+        >
           已选择 {selectedArchiveIds.size} 个
         </Badge>
       )}
@@ -432,7 +441,10 @@ export function ArchiveListPage() {
             <Download className="mr-1 h-4 w-4" />
             批量下载
           </Button>
-          <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
+          <AlertDialog
+            open={showDeleteConfirm}
+            onOpenChange={setShowDeleteConfirm}
+          >
             <AlertDialogTrigger asChild>
               <Button
                 variant="outline"
@@ -447,7 +459,8 @@ export function ArchiveListPage() {
               <AlertDialogHeader>
                 <AlertDialogTitle>确认删除</AlertDialogTitle>
                 <AlertDialogDescription>
-                  确定要删除选中的 {selectedArchiveIds.size} 个档案吗？此操作不可撤销。
+                  确定要删除选中的 {selectedArchiveIds.size}{" "}
+                  个档案吗？此操作不可撤销。
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
@@ -487,10 +500,7 @@ export function ArchiveListPage() {
   )
 
   return (
-    <DataListPage
-      title="档案管理"
-      filters={filters}
-    >
+    <DataListPage title="档案管理" filters={filters}>
       <div className="p-[15px]">
         <Card className="overflow-hidden">
           <Table>
@@ -498,7 +508,10 @@ export function ArchiveListPage() {
               <TableRow className="bg-muted/50">
                 <TableHead className="w-[40px] p-3">
                   <Checkbox
-                    checked={archives.length > 0 && selectedArchiveIds.size === archives.length}
+                    checked={
+                      archives.length > 0 &&
+                      selectedArchiveIds.size === archives.length
+                    }
                     onCheckedChange={handleSelectAll}
                   />
                 </TableHead>
@@ -576,7 +589,7 @@ export function ArchiveListPage() {
                   return (
                     <TableRow
                       key={archive.id}
-                      className="hover:bg-muted/50 cursor-pointer"
+                      className="cursor-pointer hover:bg-teal-50/70 dark:hover:bg-teal-900/20"
                     >
                       <TableCell className="w-[40px] p-3">
                         <Checkbox
@@ -635,15 +648,15 @@ export function ArchiveListPage() {
         {/* 分页 */}
         {totalPages > 1 && (
           <div className="flex items-center justify-between mt-3">
-            <span className="text-sm text-muted-foreground">
-              共 {total} 条
-            </span>
+            <span className="text-sm text-muted-foreground">共 {total} 条</span>
             <Pagination>
               <PaginationContent>
                 <PaginationItem>
                   <PaginationPrevious
                     onClick={() => loadArchives(page - 1)}
-                    className={page <= 1 ? "pointer-events-none opacity-50" : ""}
+                    className={
+                      page <= 1 ? "pointer-events-none opacity-50" : ""
+                    }
                   />
                 </PaginationItem>
                 <PaginationItem>
@@ -654,7 +667,9 @@ export function ArchiveListPage() {
                 <PaginationItem>
                   <PaginationNext
                     onClick={() => loadArchives(page + 1)}
-                    className={page >= totalPages ? "pointer-events-none opacity-50" : ""}
+                    className={
+                      page >= totalPages ? "pointer-events-none opacity-50" : ""
+                    }
                   />
                 </PaginationItem>
               </PaginationContent>
@@ -738,7 +753,9 @@ export function ArchiveListPage() {
                 <label className="text-sm font-medium text-muted-foreground mb-2 block">
                   文件列表
                 </label>
-                {loadingFiles && <p className="text-sm text-muted-foreground">加载中...</p>}
+                {loadingFiles && (
+                  <p className="text-sm text-muted-foreground">加载中...</p>
+                )}
                 {!loadingFiles && archiveFiles.length === 0 && (
                   <p className="text-sm text-muted-foreground">暂无文件</p>
                 )}
@@ -748,17 +765,24 @@ export function ArchiveListPage() {
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead className="text-xs w-12">文件名</TableHead>
+                            <TableHead className="text-xs w-12">
+                              文件名
+                            </TableHead>
                             <TableHead className="text-xs w-16">类型</TableHead>
                             <TableHead className="text-xs w-12">页码</TableHead>
-                            <TableHead className="text-xs w-24">预处理状态</TableHead>
+                            <TableHead className="text-xs w-24">
+                              预处理状态
+                            </TableHead>
                             <TableHead className="text-xs w-20">操作</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
                           {archiveFiles.map((file) => (
                             <TableRow key={file.id}>
-                              <TableCell className="text-xs truncate max-w-[150px]" title={file.file_name}>
+                              <TableCell
+                                className="text-xs truncate max-w-[150px]"
+                                title={file.file_name}
+                              >
                                 {file.file_name}
                               </TableCell>
                               <TableCell className="text-xs">
@@ -776,7 +800,9 @@ export function ArchiveListPage() {
                                       : "bg-yellow-100 text-yellow-700"
                                   }
                                 >
-                                  {file.is_preprocessed ? "已预处理" : "未预处理"}
+                                  {file.is_preprocessed
+                                    ? "已预处理"
+                                    : "未预处理"}
                                 </Badge>
                               </TableCell>
                               <TableCell className="text-xs">
@@ -798,7 +824,8 @@ export function ArchiveListPage() {
                                   onClick={() => {
                                     const link = document.createElement("a")
                                     link.href = `/api/v1/dg/archive/files/${file.id}/download`
-                                    link.download = file.file_name || `file_${file.id}`
+                                    link.download =
+                                      file.file_name || `file_${file.id}`
                                     link.click()
                                   }}
                                 >
@@ -821,7 +848,10 @@ export function ArchiveListPage() {
                             size="sm"
                             className="h-6 px-2"
                             disabled={filePage <= 1}
-                            onClick={() => detailArchive && loadArchiveFiles(detailArchive.id, filePage - 1)}
+                            onClick={() =>
+                              detailArchive &&
+                              loadArchiveFiles(detailArchive.id, filePage - 1)
+                            }
                           >
                             上一页
                           </Button>
@@ -833,7 +863,10 @@ export function ArchiveListPage() {
                             size="sm"
                             className="h-6 px-2"
                             disabled={filePage >= fileTotalPages}
-                            onClick={() => detailArchive && loadArchiveFiles(detailArchive.id, filePage + 1)}
+                            onClick={() =>
+                              detailArchive &&
+                              loadArchiveFiles(detailArchive.id, filePage + 1)
+                            }
                           >
                             下一页
                           </Button>
@@ -852,11 +885,13 @@ export function ArchiveListPage() {
       <Dialog open={showPreviewDialog} onOpenChange={setShowPreviewDialog}>
         <DialogContent className="max-w-[95vw] max-h-[95vh] overflow-hidden p-0">
           <DialogHeader className="p-4 border-b shrink-0">
-            <DialogTitle className="text-sm">{previewFile?.file_name}</DialogTitle>
+            <DialogTitle className="text-sm">
+              {previewFile?.file_name}
+            </DialogTitle>
           </DialogHeader>
           <div className="flex-1 overflow-auto flex items-center justify-center bg-slate-100 dark:bg-slate-800">
-            {previewFile && (
-              previewFile.file_type?.toLowerCase() === "pdf" ? (
+            {previewFile &&
+              (previewFile.file_type?.toLowerCase() === "pdf" ? (
                 <iframe
                   src={`/api/v1/dg/archive/files/${previewFile.id}/preview`}
                   className="w-full h-full"
@@ -869,8 +904,7 @@ export function ArchiveListPage() {
                   alt={previewFile.file_name}
                   className="max-w-full max-h-[80vh] object-contain"
                 />
-              )
-            )}
+              ))}
           </div>
         </DialogContent>
       </Dialog>

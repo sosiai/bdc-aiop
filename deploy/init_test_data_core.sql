@@ -48,6 +48,7 @@ INSERT INTO bdc_permission (perm_code, perm_name, resource_type, action, descrip
 ('ocr:result:read', '查看OCR结果', 'ocr', 'read', '查看OCR识别结果', NOW(), NOW()),
 ('ocr:result:edit', '编辑OCR结果', 'ocr', 'edit', '编辑OCR识别结果', NOW(), NOW()),
 ('ocr:result:audit', '审核OCR结果', 'ocr', 'audit', '审核OCR识别结果', NOW(), NOW()),
+('ocr:review:audit', '审阅工作台', 'ocr', 'audit', '审阅OCR识别结果工作台', NOW(), NOW()),
 ('archive:batch:create', '创建档案批次', 'archive', 'create', '创建新的档案批次', NOW(), NOW()),
 ('archive:batch:read', '查看档案批次', 'archive', 'read', '查看批次列表和详情', NOW(), NOW()),
 ('user:create', '创建用户', 'user', 'create', '创建新用户', NOW(), NOW()),
@@ -87,6 +88,7 @@ INSERT INTO bdc_menu (name, code, path, component, icon, order_num, menu_type, p
 ('模板管理', 'template', '/data-governance/template', NULL, 'FileText', 3, 'directory', 1, true, false, false, '模板配置', NOW(), NOW()),
 ('系统管理', 'system', '/system', NULL, 'Settings', 10, 'directory', NULL, true, false, true, '系统管理', NOW(), NOW()),
 ('任务列表', 'ocr-task-list', '/data-governance/ocr/tasks', NULL, NULL, 1, 'menu', 2, true, false, false, 'OCR任务列表', NOW(), NOW()),
+('审阅工作台', 'ocr-review-workbench', '/data-governance/ocr/review-workbench', '/systems/data_governance/ocr/pages/ReviewWorkbenchPage', NULL, 2, 'menu', 2, true, false, false, 'OCR识别结果审阅工作台', NOW(), NOW()),
 ('批次列表', 'archive-batch-list', '/data-governance/archive/batches', NULL, NULL, 1, 'menu', 3, true, false, false, '档案批次列表', NOW(), NOW()),
 ('模板列表', 'template-list', '/data-governance/template', NULL, NULL, 1, 'menu', 4, true, false, false, '模板列表', NOW(), NOW()),
 ('用户管理', 'system-user', '/system/users', NULL, NULL, 1, 'menu', 5, true, false, false, '用户管理', NOW(), NOW())

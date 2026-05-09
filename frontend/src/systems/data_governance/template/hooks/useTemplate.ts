@@ -12,6 +12,10 @@ import type { OcrTemplateCreate, OcrTemplateUpdate } from "../api/ocr-types"
 import { useTemplateStore } from "../stores/templateStore"
 import type { TemplateStatus } from "../types"
 import { buildTemplateOutputSchema } from "../utils/outputSchema"
+import {
+  buildTemplateCreatePayload,
+  buildTemplateUpdatePayload,
+} from "../utils/templatePayload"
 import { toPinyin } from "../utils/pinyin"
 
 const AUTOSAVE_INTERVAL = 30000 // 30 秒
@@ -287,29 +291,33 @@ export function useTemplate() {
       )
 
       if (state.currentTemplateId) {
-        await ocrApi.updateTemplate(state.currentTemplateId, {
-          name: templateName,
-          archive_type: archiveType,
-          archive_id: archiveId,
-          change_description: state.changeDescription,
-          system_prompt: systemPrompt,
-          user_prompt: userPrompt,
-          output_schema: outputSchema,
-          workflow_id: state.workflowId || undefined,
-        } as OcrTemplateUpdate)
+        await ocrApi.updateTemplate(
+          state.currentTemplateId,
+          buildTemplateUpdatePayload({
+            name: templateName,
+            archiveType,
+            ocrModel,
+            systemPrompt,
+            userPrompt,
+            outputSchema,
+            workflowId: state.workflowId,
+            changeDescription: state.changeDescription,
+          }),
+        )
         toast.success("模板更新成功！")
       } else {
-        const response = await ocrApi.createTemplate({
-          name: templateName,
-          archive_type: archiveType,
-          archive_id: archiveId,
-          description: state.changeDescription,
-          model_name: ocrModel,
-          system_prompt: systemPrompt,
-          user_prompt: userPrompt,
-          output_schema: outputSchema,
-          workflow_id: state.workflowId || undefined,
-        } as OcrTemplateCreate)
+        const response = await ocrApi.createTemplate(
+          buildTemplateCreatePayload({
+            name: templateName,
+            archiveType,
+            ocrModel,
+            systemPrompt,
+            userPrompt,
+            outputSchema,
+            workflowId: state.workflowId,
+            changeDescription: state.changeDescription,
+          }),
+        )
 
         if (response.data?.template_id) {
           setCurrentTemplateId(response.data.template_id as string)

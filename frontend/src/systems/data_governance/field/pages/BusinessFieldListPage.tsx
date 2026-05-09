@@ -51,15 +51,60 @@ const FIELD_TYPE_OPTIONS = [
 /** 验证规则预设 */
 const VALIDATION_PRESETS = [
   { value: "none", label: "不使用验证" },
-  { value: "date", label: "日期格式", pattern: "^\\d{4}-\\d{2}-\\d{2}$", example: "2024-01-10" },
-  { value: "datetime", label: "日期时间格式", pattern: "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$", example: "2024-01-10 10:30:00" },
-  { value: "phone", label: "手机号", pattern: "^1[3-9]\\d{9}$", example: "13812345678" },
-  { value: "tel", label: "固定电话", pattern: "^\\d{3,4}-\\d{7,8}$", example: "010-12345678" },
-  { value: "email", label: "邮箱", pattern: "^\\w+([.-]?\\w+)*@\\w+([.-]?\\w+)*(\\.\\w{2,})+$", example: "user@example.com" },
-  { value: "id_card", label: "身份证", pattern: "^\\d{17}[\\dXx]$", example: "11010119900101123X" },
-  { value: "bank_card", label: "银行卡号", pattern: "^\\d{16,19}$", example: "6222021234567890123" },
-  { value: "price", label: "价格/金额", pattern: "^\\d+(\\.\\d{1,2})?$", example: "123.45" },
-  { value: "area", label: "面积", pattern: "^\\d+(\\.\\d{1,2})?$", example: "89.5" },
+  {
+    value: "date",
+    label: "日期格式",
+    pattern: "^\\d{4}-\\d{2}-\\d{2}$",
+    example: "2024-01-10",
+  },
+  {
+    value: "datetime",
+    label: "日期时间格式",
+    pattern: "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$",
+    example: "2024-01-10 10:30:00",
+  },
+  {
+    value: "phone",
+    label: "手机号",
+    pattern: "^1[3-9]\\d{9}$",
+    example: "13812345678",
+  },
+  {
+    value: "tel",
+    label: "固定电话",
+    pattern: "^\\d{3,4}-\\d{7,8}$",
+    example: "010-12345678",
+  },
+  {
+    value: "email",
+    label: "邮箱",
+    pattern: "^\\w+([.-]?\\w+)*@\\w+([.-]?\\w+)*(\\.\\w{2,})+$",
+    example: "user@example.com",
+  },
+  {
+    value: "id_card",
+    label: "身份证",
+    pattern: "^\\d{17}[\\dXx]$",
+    example: "11010119900101123X",
+  },
+  {
+    value: "bank_card",
+    label: "银行卡号",
+    pattern: "^\\d{16,19}$",
+    example: "6222021234567890123",
+  },
+  {
+    value: "price",
+    label: "价格/金额",
+    pattern: "^\\d+(\\.\\d{1,2})?$",
+    example: "123.45",
+  },
+  {
+    value: "area",
+    label: "面积",
+    pattern: "^\\d+(\\.\\d{1,2})?$",
+    example: "89.5",
+  },
   { value: "custom", label: "自定义正则" },
 ]
 
@@ -91,6 +136,22 @@ const FIELD_TYPE_CONFIG: Record<string, { label: string; className: string }> =
       className: "bg-muted text-muted-foreground",
     },
   }
+
+const FIELD_CATEGORY_OPTIONS = [
+  { value: "房屋", label: "房屋" },
+  { value: "土地", label: "土地" },
+  { value: "权利人", label: "权利人" },
+  { value: "权证及业务", label: "权证及业务" },
+]
+
+const FIELD_CATEGORY_CONFIG: Record<string, string> = {
+  房屋: "bg-cyan-100 text-cyan-800 dark:bg-cyan-900/30 dark:text-cyan-300",
+  土地: "bg-lime-100 text-lime-800 dark:bg-lime-900/30 dark:text-lime-300",
+  权利人:
+    "bg-violet-100 text-violet-800 dark:bg-violet-900/30 dark:text-violet-300",
+  权证及业务:
+    "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300",
+}
 
 interface BusinessFieldItem {
   id: number
@@ -149,7 +210,9 @@ export function BusinessFieldListPage() {
   // 筛选条件
   const [keyword, setKeyword] = useState("")
   const [typeFilter, setTypeFilter] = useState<string>("all")
+  const [categoryFilter, setCategoryFilter] = useState<string>("all")
   const [publicFilter, setPublicFilter] = useState<string>("all")
+  const [classifying, setClassifying] = useState(false)
 
   // 新建/编辑对话框
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -191,12 +254,111 @@ export function BusinessFieldListPage() {
       field.field_name.toLowerCase().includes(keyword.toLowerCase()) ||
       field.field_code.toLowerCase().includes(keyword.toLowerCase())
     const matchType = typeFilter === "all" || field.field_type === typeFilter
+    const matchCategory =
+      categoryFilter === "all" || field.field_category === categoryFilter
     const matchPublic =
       publicFilter === "all" ||
       (publicFilter === "public" && field.is_public) ||
       (publicFilter === "private" && !field.is_public)
-    return matchKeyword && matchType && matchPublic
+    return matchKeyword && matchType && matchCategory && matchPublic
   })
+
+  const inferFieldCategory = (field: BusinessFieldItem): string => {
+    const text =
+      `${field.field_name} ${field.field_code} ${field.description ?? ""}`.toLowerCase()
+
+    const houseKeywords = [
+      "房屋",
+      "建筑",
+      "楼栋",
+      "坐落",
+      "幢",
+      "室",
+      "建筑面积",
+      "套内",
+    ]
+    const parcelKeywords = [
+      "土地",
+      "宗地",
+      "地号",
+      "地块",
+      "使用权",
+      "土地面积",
+    ]
+    const obligeeKeywords = [
+      "权利人",
+      "所有权人",
+      "义务人",
+      "姓名",
+      "身份证",
+      "证件",
+      "电话",
+      "联系",
+    ]
+    const certificateBizKeywords = [
+      "权证",
+      "证号",
+      "不动产权证",
+      "登记",
+      "业务",
+      "受理",
+      "登簿",
+      "领证",
+      "日期",
+      "时间",
+    ]
+
+    if (houseKeywords.some((keyword) => text.includes(keyword))) return "房屋"
+    if (parcelKeywords.some((keyword) => text.includes(keyword))) return "土地"
+    if (obligeeKeywords.some((keyword) => text.includes(keyword)))
+      return "权利人"
+    if (certificateBizKeywords.some((keyword) => text.includes(keyword)))
+      return "权证及业务"
+    return "权证及业务"
+  }
+
+  const handleAutoClassify = async () => {
+    if (!fields.length) return
+    setClassifying(true)
+    try {
+      const updates = fields
+        .map((field) => ({
+          field,
+          category: inferFieldCategory(field),
+        }))
+        .filter(({ field, category }) => field.field_category !== category)
+
+      if (!updates.length) {
+        toast.success("业务字段分类已是最新")
+        return
+      }
+
+      for (const { field, category } of updates) {
+        await systemApi.updateBusinessField(field.id, {
+          field_code: field.field_code,
+          field_name: field.field_name,
+          field_type: field.field_type,
+          field_category: category,
+          description: field.description,
+          validation_rule: field.validation_rule,
+          example_value: field.example_value,
+          is_enum: field.is_enum,
+          enum_values: field.enum_values,
+          enum_description: field.enum_description,
+          is_public: field.is_public,
+          sort_order: field.sort_order,
+        })
+      }
+
+      toast.success(`自动分类完成，更新 ${updates.length} 个字段`)
+      await loadFields()
+    } catch (error) {
+      console.error("自动分类失败:", error)
+      toast.error("自动分类失败，请重试")
+    } finally {
+      setClassifying(false)
+    }
+  }
 
   // 打开新建对话框
   const openCreateDialog = () => {
@@ -346,6 +508,21 @@ export function BusinessFieldListPage() {
         </SelectContent>
       </Select>
 
+      {/* 字段分类筛选 */}
+      <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+        <SelectTrigger className="w-[140px] text-xs h-7">
+          <SelectValue placeholder="字段分类" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">全部分类</SelectItem>
+          {FIELD_CATEGORY_OPTIONS.map((opt) => (
+            <SelectItem key={opt.value} value={opt.value}>
+              {opt.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+
       {/* 关键词搜索 */}
       <div className="relative flex-1 max-w-[240px]">
         <Search className="absolute left-2 top-1.5 h-3 w-3 text-muted-foreground" />
@@ -358,13 +535,17 @@ export function BusinessFieldListPage() {
       </div>
 
       {/* 重置按钮 */}
-      {(publicFilter !== "all" || typeFilter !== "all" || keyword) && (
+      {(publicFilter !== "all" ||
+        typeFilter !== "all" ||
+        categoryFilter !== "all" ||
+        keyword) && (
         <Button
           variant="ghost"
           size="sm"
           onClick={() => {
             setPublicFilter("all")
             setTypeFilter("all")
+            setCategoryFilter("all")
             setKeyword("")
           }}
           className="text-xs h-7 px-2"
@@ -372,6 +553,16 @@ export function BusinessFieldListPage() {
           重置
         </Button>
       )}
+
+      <Button
+        onClick={handleAutoClassify}
+        size="sm"
+        variant="outline"
+        disabled={classifying || loading || fields.length === 0}
+        className="text-xs h-7 px-2"
+      >
+        {classifying ? "分类中..." : "自动分类"}
+      </Button>
 
       {/* 新建字段按钮 */}
       <Button onClick={openCreateDialog} size="sm" variant="default">
@@ -431,7 +622,10 @@ export function BusinessFieldListPage() {
                     FIELD_TYPE_CONFIG[field.field_type] ||
                     FIELD_TYPE_CONFIG.text
                   return (
-                    <TableRow key={field.id} className="hover:bg-muted/50">
+                    <TableRow
+                      key={field.id}
+                      className="hover:bg-teal-50/70 dark:hover:bg-teal-900/20"
+                    >
                       <TableCell className="p-3">
                         <span className="text-sm font-mono">
                           {field.field_code}
@@ -456,7 +650,19 @@ export function BusinessFieldListPage() {
                         </Badge>
                       </TableCell>
                       <TableCell className="p-3 text-xs text-muted-foreground">
-                        {field.field_category || "-"}
+                        {field.field_category ? (
+                          <Badge
+                            variant="secondary"
+                            className={
+                              FIELD_CATEGORY_CONFIG[field.field_category] ||
+                              "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                            }
+                          >
+                            {field.field_category}
+                          </Badge>
+                        ) : (
+                          "-"
+                        )}
                       </TableCell>
                       <TableCell className="p-3 text-xs text-muted-foreground">
                         {field.is_enum && field.enum_values ? (
@@ -586,15 +792,27 @@ export function BusinessFieldListPage() {
               <Label htmlFor="field_category" className="text-right text-xs">
                 字段分类
               </Label>
-              <Input
-                id="field_category"
-                value={formData.field_category}
-                onChange={(e) =>
-                  setFormData({ ...formData, field_category: e.target.value })
+              <Select
+                value={formData.field_category || "none"}
+                onValueChange={(v) =>
+                  setFormData({
+                    ...formData,
+                    field_category: v === "none" ? "" : v,
+                  })
                 }
-                placeholder="如: 登记信息"
-                className="col-span-3 text-xs h-8"
-              />
+              >
+                <SelectTrigger className="col-span-3 text-xs h-8">
+                  <SelectValue placeholder="选择字段分类" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">未分类</SelectItem>
+                  {FIELD_CATEGORY_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             {/* 描述 */}
@@ -631,23 +849,31 @@ export function BusinessFieldListPage() {
 
             {/* 验证规则 - 预设+自定义 */}
             <div className="grid grid-cols-4 items-start gap-2">
-              <Label className="text-right text-xs pt-2">
-                验证规则
-              </Label>
+              <Label className="text-right text-xs pt-2">验证规则</Label>
               <div className="col-span-3 space-y-2">
                 {/* 预设规则下拉 */}
                 <Select
-                  value={!formData.validation_rule ? "none" :
-                         VALIDATION_PRESETS.find(p => p.pattern === formData.validation_rule)?.value ||
-                         (formData.validation_rule ? "custom" : "none")}
+                  value={
+                    !formData.validation_rule
+                      ? "none"
+                      : VALIDATION_PRESETS.find(
+                          (p) => p.pattern === formData.validation_rule,
+                        )?.value ||
+                        (formData.validation_rule ? "custom" : "none")
+                  }
                   onValueChange={(v) => {
                     if (v === "custom") {
                       // 保持当前值，用户可以编辑
                     } else if (v === "none") {
                       setFormData({ ...formData, validation_rule: "" })
                     } else {
-                      const preset = VALIDATION_PRESETS.find(p => p.value === v)
-                      setFormData({ ...formData, validation_rule: preset?.pattern || "" })
+                      const preset = VALIDATION_PRESETS.find(
+                        (p) => p.value === v,
+                      )
+                      setFormData({
+                        ...formData,
+                        validation_rule: preset?.pattern || "",
+                      })
                     }
                   }}
                 >
@@ -667,14 +893,20 @@ export function BusinessFieldListPage() {
                   id="validation_rule"
                   value={formData.validation_rule}
                   onChange={(e) =>
-                    setFormData({ ...formData, validation_rule: e.target.value })
+                    setFormData({
+                      ...formData,
+                      validation_rule: e.target.value,
+                    })
                   }
                   placeholder="自定义正则表达式"
                   className="text-xs h-8"
                 />
                 {formData.validation_rule && (
                   <p className="text-xs text-muted-foreground">
-                    示例：{VALIDATION_PRESETS.find(p => p.pattern === formData.validation_rule)?.example || "无"}
+                    示例：
+                    {VALIDATION_PRESETS.find(
+                      (p) => p.pattern === formData.validation_rule,
+                    )?.example || "无"}
                   </p>
                 )}
               </div>

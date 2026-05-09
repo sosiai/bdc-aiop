@@ -35,6 +35,7 @@ export interface BusinessField {
   name: string
   type: "string" | "number" | "date" | "boolean"
   description: string
+  category?: string
   enumValues?: string[]
   isEnum?: boolean
 }

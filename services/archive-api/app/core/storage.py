@@ -28,7 +28,11 @@ class StorageManager:
             config=Config(signature_version="s3v4"),
         )
         self.bucket = settings.MINIO_BUCKET
-        self._ensure_bucket_exists()
+        self.available = True
+        try:
+            self._ensure_bucket_exists()
+        except Exception:
+            self.available = False
 
     def _ensure_bucket_exists(self) -> None:
         """确保 bucket 存在"""
@@ -59,6 +63,8 @@ class StorageManager:
         Returns:
             存储路径
         """
+        if not self.available:
+            raise RuntimeError("object storage is unavailable")
         # 生成唯一文件名
         ext = filename.rsplit(".", 1)[-1] if "." in filename else ""
         unique_name = f"{uuid.uuid4().hex}.{ext}" if ext else uuid.uuid4().hex
@@ -97,6 +103,8 @@ class StorageManager:
 
     def download_file(self, object_key: str) -> bytes:
         """下载文件"""
+        if not self.available:
+            raise RuntimeError("object storage is unavailable")
         response = self.s3_client.get_object(
             Bucket=self.bucket,
             Key=object_key,
@@ -105,6 +113,8 @@ class StorageManager:
 
     def delete_file(self, object_key: str) -> bool:
         """删除文件"""
+        if not self.available:
+            return False
         try:
             self.s3_client.delete_object(
                 Bucket=self.bucket,
@@ -116,6 +126,8 @@ class StorageManager:
 
     def get_presigned_url(self, object_key: str, expires_in: int = 3600) -> str:
         """获取预签名 URL"""
+        if not self.available:
+            raise RuntimeError("object storage is unavailable")
         return self.s3_client.generate_presigned_url(
             "get_object",
             Params={
@@ -127,6 +139,8 @@ class StorageManager:
 
     def file_exists(self, object_key: str) -> bool:
         """检查文件是否存在"""
+        if not self.available:
+            return False
         try:
             self.s3_client.head_object(
                 Bucket=self.bucket,

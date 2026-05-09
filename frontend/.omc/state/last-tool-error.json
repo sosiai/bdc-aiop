@@ -1,7 +1,7 @@
 {
-  "tool_name": "Bash",
-  "tool_input_preview": "{\"command\":\"ls -la services/\",\"description\":\"List services directory\"}",
-  "error": "Exit code 1\nls: services/: No such file or directory",
-  "timestamp": "2026-04-10T16:09:02.566Z",
+  "tool_name": "mcp__plugin_oh-my-claudecode_t__lsp_goto_definition",
+  "tool_input_preview": "{\"file\":\"/Users/chris/claudecode/workspace/bdc_aiop/frontend/src/systems/data_governance/template/utils/templatePayload.ts\",\"line\":1,\"character\":0}",
+  "error": "Language server 'typescript-language-server' not found.\nInstall with: npm install -g typescript-language-server typescript",
+  "timestamp": "2026-05-08T06:26:17.925Z",
   "retry_count": 1
 }

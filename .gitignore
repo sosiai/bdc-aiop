@@ -216,3 +216,33 @@ dist/
 .gemini/settings.json
 .cursor/hooks.json
 .opencode/plugins/xh-hooks.js
+
+# Claude Code OMC state (per-service and root)
+.omc/
+frontend/.omc/
+deploy/.omc/
+services/*/.omc/
+
+# Playwright
+playwright-report/
+playwright/.auth/
+.playwright-mcp/
+
+# Editor/IDE artifacts
+.codex-backups/
+.cursorrules
+.cursor/
+.mcp.json
+.nezha/
+.opencode.json
+.windsurfrules
+
+# Local artifacts
+context.txt
+entities.json
+Auto\ Run\ Docs/
+GEMINI.md
+mempalace.yaml
+xh
+frontend/test-results/
+frontend/test_archive.mjs

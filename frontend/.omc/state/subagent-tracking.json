@@ -17,10 +17,19 @@
       "status": "completed",
       "completed_at": "2026-04-09T16:09:50.619Z",
       "duration_ms": 139525
+    },
+    {
+      "agent_id": "abf1689b5ef740ca9",
+      "agent_type": "e2e-runner",
+      "started_at": "2026-04-23T10:02:54.750Z",
+      "parent_mode": "none",
+      "status": "completed",
+      "completed_at": "2026-04-23T10:26:20.508Z",
+      "duration_ms": 1405758
     }
   ],
-  "total_spawned": 2,
-  "total_completed": 2,
+  "total_spawned": 3,
+  "total_completed": 3,
   "total_failed": 0,
-  "last_updated": "2026-04-10T16:14:39.857Z"
+  "last_updated": "2026-05-08T04:45:37.027Z"
 }

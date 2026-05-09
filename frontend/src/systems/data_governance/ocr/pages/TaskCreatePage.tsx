@@ -106,7 +106,12 @@ export function TaskCreatePage() {
         const response = await ocrApi.listTemplates({ page_size: 100, archive_type: archiveType.type_code })
         if (response.success && response.data) {
           const officialTemplates = response.data.filter((t) => t.status === "OFFICIAL")
-          setTemplates(officialTemplates)
+          if (officialTemplates.length > 0) {
+            setTemplates(officialTemplates)
+          } else {
+            const draftTemplates = response.data.filter((t) => t.status === "DRAFT")
+            setTemplates(draftTemplates)
+          }
         }
       } catch (error) {
         console.error("加载模板列表失败:", error)

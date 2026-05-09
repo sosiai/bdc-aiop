@@ -18,6 +18,7 @@ function convertBusinessField(apiField: {
   field_code: string
   field_name: string
   field_type: string
+  field_category?: string | null
   description: string | null
   is_enum: boolean
   enum_values: Record<string, unknown> | null
@@ -27,6 +28,7 @@ function convertBusinessField(apiField: {
     name: apiField.field_name,
     type: apiField.field_type as "string" | "number" | "date" | "boolean",
     description: apiField.description ?? "",
+    category: apiField.field_category ?? "",
     isEnum: apiField.is_enum,
     enumValues: apiField.enum_values
       ? (Object.values(apiField.enum_values) as string[])
@@ -144,7 +146,10 @@ export function useSystemData() {
 
       // 如果当前没有选中模型或选中的模型不在列表中，默认选中第一个
       const currentModel = store.ocrModel
-      if (!currentModel || !convertedModels.some(m => m.name === currentModel)) {
+      if (
+        !currentModel ||
+        !convertedModels.some((m) => m.name === currentModel)
+      ) {
         if (convertedModels.length > 0) {
           store.setOcrModel(convertedModels[0].name)
         }
@@ -171,10 +176,16 @@ export function useSystemData() {
   }
 
   // 初始加载 - 只在组件首次挂载时执行
+  // biome-ignore lint/correctness/useExhaustiveDependencies: load once on mount, guarded by hasLoadedRef
   useEffect(() => {
-    loadAll()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loadAll])
+    if (hasLoadedRef.current) return
+    hasLoadedRef.current = true
+    void Promise.all([
+      loadBusinessFields(),
+      loadArchiveTypes(),
+      loadOcrModels(),
+    ])
+  }, [])
 
   return {
     // 业务字段

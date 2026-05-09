@@ -2,7 +2,17 @@
  * OCR 任务列表页面
  */
 import { Link, useNavigate } from "@tanstack/react-router"
-import { Eye, Pause, Play, Plus, RefreshCw, RotateCcw, Square, XCircle } from "lucide-react"
+import {
+  ClipboardCheck,
+  Eye,
+  Pause,
+  Play,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Square,
+  XCircle,
+} from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 import { DataListPage } from "@/components/DataListPage/DataListPage"
@@ -176,7 +186,7 @@ export function TaskListPage() {
   // 全选/取消全选
   const handleSelectAll = (checked: boolean) => {
     if (checked) {
-      setSelectedTaskIds(new Set(tasks.map(t => t.id)))
+      setSelectedTaskIds(new Set(tasks.map((t) => t.id)))
     } else {
       setSelectedTaskIds(new Set())
     }
@@ -279,7 +289,13 @@ export function TaskListPage() {
       </Select>
 
       {/* 分页数量 */}
-      <Select value={pageSize.toString()} onValueChange={(v) => { setPageSize(Number(v)); loadTasks(1); }}>
+      <Select
+        value={pageSize.toString()}
+        onValueChange={(v) => {
+          setPageSize(Number(v))
+          loadTasks(1)
+        }}
+      >
         <SelectTrigger className="w-[100px] text-xs h-7">
           <SelectValue placeholder="每页" />
         </SelectTrigger>
@@ -342,14 +358,17 @@ export function TaskListPage() {
           新建任务
         </Link>
       </Button>
+      <Button asChild size="sm" variant="outline">
+        <Link to="/data-governance/ocr/review-workbench">
+          <ClipboardCheck className="h-4 w-4 mr-1" />
+          审阅工作台
+        </Link>
+      </Button>
     </div>
   )
 
   return (
-    <DataListPage
-      title="OCR 任务"
-      filters={filters}
-    >
+    <DataListPage title="OCR 任务" filters={filters}>
       <div className="p-[15px]">
         <Card className="overflow-hidden">
           <Table>
@@ -357,7 +376,9 @@ export function TaskListPage() {
               <TableRow className="bg-muted/50">
                 <TableHead className="p-3 text-xs font-bold w-[40px]">
                   <Checkbox
-                    checked={selectedTaskIds.size === tasks.length && tasks.length > 0}
+                    checked={
+                      selectedTaskIds.size === tasks.length && tasks.length > 0
+                    }
                     onCheckedChange={handleSelectAll}
                   />
                 </TableHead>
@@ -412,20 +433,28 @@ export function TaskListPage() {
                   return (
                     <TableRow
                       key={task.id}
-                      className={`hover:bg-muted/50 ${task.status === "processing" ? "animate-pulse bg-blue-50/30" : ""}`}
+                      className={`hover:bg-teal-50/70 dark:hover:bg-teal-900/20 ${task.status === "processing" ? "animate-pulse bg-blue-50/30" : ""}`}
                     >
-                      <TableCell className="p-3" onClick={(e) => e.stopPropagation()}>
+                      <TableCell
+                        className="p-3"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <Checkbox
                           checked={selectedTaskIds.has(task.id)}
-                          onCheckedChange={(checked) => handleSelectTask(task.id, !!checked)}
+                          onCheckedChange={(checked) =>
+                            handleSelectTask(task.id, !!checked)
+                          }
                         />
                       </TableCell>
-                      <TableCell className="p-3 font-mono text-xs cursor-pointer" onClick={() =>
-                        navigate({
-                          to: "/data-governance/ocr/tasks/$taskId",
-                          params: { taskId: task.id.toString() },
-                        })
-                      }>
+                      <TableCell
+                        className="p-3 font-mono text-xs cursor-pointer"
+                        onClick={() =>
+                          navigate({
+                            to: "/data-governance/ocr/tasks/$taskId",
+                            params: { taskId: task.id.toString() },
+                          })
+                        }
+                      >
                         {task.id}
                       </TableCell>
                       <TableCell className="p-3 text-xs text-muted-foreground">
@@ -439,12 +468,15 @@ export function TaskListPage() {
                           {statusConfig.label}
                         </Badge>
                       </TableCell>
-                      <TableCell className="p-3 cursor-pointer" onClick={() =>
-                        navigate({
-                          to: "/data-governance/ocr/tasks/$taskId",
-                          params: { taskId: task.id.toString() },
-                        })
-                      }>
+                      <TableCell
+                        className="p-3 cursor-pointer"
+                        onClick={() =>
+                          navigate({
+                            to: "/data-governance/ocr/tasks/$taskId",
+                            params: { taskId: task.id.toString() },
+                          })
+                        }
+                      >
                         <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
                           <div
                             className={`h-2 transition-all ${task.status === "failed" ? "bg-red-500" : task.status === "completed" ? "bg-green-500" : "bg-blue-500"}`}
@@ -469,7 +501,10 @@ export function TaskListPage() {
                           ? new Date(task.created_at).toLocaleDateString()
                           : "-"}
                       </TableCell>
-                      <TableCell className="p-3 text-right" onClick={(e) => e.stopPropagation()}>
+                      <TableCell
+                        className="p-3 text-right"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <Button
                           variant="ghost"
                           size="sm"
@@ -484,7 +519,8 @@ export function TaskListPage() {
                           <Eye className="h-3 w-3 mr-1" />
                           查看
                         </Button>
-                        {(task.status === "pending" || task.status === "processing") && (
+                        {(task.status === "pending" ||
+                          task.status === "processing") && (
                           <Button
                             variant="ghost"
                             size="sm"
@@ -508,30 +544,33 @@ export function TaskListPage() {
                             恢复
                           </Button>
                         )}
-                        {(task.status === "completed" || task.status === "failed") && task.failed_count > 0 && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-7 px-2 text-xs text-amber-600"
-                            disabled={operating === task.id}
-                            onClick={() => handleRetry(task.id)}
-                          >
-                            <RotateCcw className="h-3 w-3 mr-1" />
-                            重试
-                          </Button>
-                        )}
-                        {task.status && !["completed", "cancelled"].includes(task.status) && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-7 px-2 text-xs text-red-600"
-                            disabled={operating === task.id}
-                            onClick={() => handleCancel(task.id)}
-                          >
-                            <XCircle className="h-3 w-3 mr-1" />
-                            取消
-                          </Button>
-                        )}
+                        {(task.status === "completed" ||
+                          task.status === "failed") &&
+                          task.failed_count > 0 && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 px-2 text-xs text-amber-600"
+                              disabled={operating === task.id}
+                              onClick={() => handleRetry(task.id)}
+                            >
+                              <RotateCcw className="h-3 w-3 mr-1" />
+                              重试
+                            </Button>
+                          )}
+                        {task.status &&
+                          !["completed", "cancelled"].includes(task.status) && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 px-2 text-xs text-red-600"
+                              disabled={operating === task.id}
+                              onClick={() => handleCancel(task.id)}
+                            >
+                              <XCircle className="h-3 w-3 mr-1" />
+                              取消
+                            </Button>
+                          )}
                       </TableCell>
                     </TableRow>
                   )

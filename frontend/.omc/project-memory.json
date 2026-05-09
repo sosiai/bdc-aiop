@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "lastScanned": 1775810804812,
+  "lastScanned": 1778132439959,
   "projectRoot": "/Users/chris/claudecode/workspace/bdc_aiop/frontend",
   "techStack": {
     "languages": [
@@ -41,13 +41,18 @@
         "name": "vite",
         "version": "7.3.0",
         "category": "build"
+      },
+      {
+        "name": "vitest",
+        "version": "4.1.4",
+        "category": "testing"
       }
     ],
     "packageManager": "pnpm",
     "runtime": null
   },
   "build": {
-    "buildCommand": "pnpm build",
+    "buildCommand": "npx tsc --noEmit 2>&1 | grep \"TaskDetailPage\" | head -10",
     "testCommand": "pnpm test",
     "lintCommand": "pnpm lint",
     "devCommand": "pnpm dev",
@@ -56,7 +61,10 @@
       "build": "tsc -p tsconfig.build.json && vite build",
       "lint": "biome check --write --unsafe --no-errors-on-unmatched --files-ignore-unknown=true ./",
       "preview": "vite preview",
+      "fetch-openapi": "node scripts/fetch-openapi.js",
+      "merge-openapi": "node scripts/merge-openapi.js",
       "generate-client": "openapi-ts",
+      "generate": "node scripts/fetch-openapi.js && node scripts/merge-openapi.js && openapi-ts",
       "test": "bunx playwright test",
       "test:ui": "bunx playwright test --ui"
     }
@@ -72,6 +80,7 @@
     "workspaces": [],
     "mainDirectories": [
       "public",
+      "scripts",
       "src",
       "tests"
     ],
@@ -86,7 +95,7 @@
       "path": "dist",
       "purpose": "Distribution/build output",
       "fileCount": 2,
-      "lastAccessed": 1775810804803,
+      "lastAccessed": 1778132439948,
       "keyFiles": [
         "index.html"
       ]
@@ -95,21 +104,40 @@
       "path": "playwright",
       "purpose": null,
       "fileCount": 0,
-      "lastAccessed": 1775810804805,
+      "lastAccessed": 1778132439949,
       "keyFiles": []
+    },
+    "playwright-report": {
+      "path": "playwright-report",
+      "purpose": null,
+      "fileCount": 1,
+      "lastAccessed": 1778132439951,
+      "keyFiles": [
+        "index.html"
+      ]
     },
     "public": {
       "path": "public",
       "purpose": "Public files",
       "fileCount": 1,
-      "lastAccessed": 1775810804806,
+      "lastAccessed": 1778132439952,
       "keyFiles": []
+    },
+    "scripts": {
+      "path": "scripts",
+      "purpose": "Build/utility scripts",
+      "fileCount": 2,
+      "lastAccessed": 1778132439952,
+      "keyFiles": [
+        "fetch-openapi.js",
+        "merge-openapi.js"
+      ]
     },
     "src": {
       "path": "src",
       "purpose": "Source code",
       "fileCount": 5,
-      "lastAccessed": 1775810804806,
+      "lastAccessed": 1778132439952,
       "keyFiles": [
         "index.css",
         "main.tsx",
@@ -121,46 +149,52 @@
     "test-results": {
       "path": "test-results",
       "purpose": null,
-      "fileCount": 1,
-      "lastAccessed": 1775810804806,
-      "keyFiles": []
+      "fileCount": 8,
+      "lastAccessed": 1778132439952,
+      "keyFiles": [
+        "01-page-loaded.png",
+        "02-archive-type-dropdown.png",
+        "03-template-filtered.png",
+        "04-form-validation-error.png",
+        "05-form-empty.png"
+      ]
     },
     "tests": {
       "path": "tests",
       "purpose": "Test files",
-      "fileCount": 26,
-      "lastAccessed": 1775810804807,
+      "fileCount": 30,
+      "lastAccessed": 1778132439952,
       "keyFiles": [
         "admin.spec.ts",
         "archive-batch.spec.ts",
+        "archive.spec.ts",
         "auth.setup.ts",
-        "comprehensive_system_test.py",
-        "config.ts"
+        "comprehensive_system_test.py"
       ]
     },
     "dist/assets": {
       "path": "dist/assets",
       "purpose": "Static assets",
-      "fileCount": 96,
-      "lastAccessed": 1775810804808,
+      "fileCount": 99,
+      "lastAccessed": 1778132439953,
       "keyFiles": [
-        "DataTable-Dilf1f2s.js",
-        "PendingUsers-CwC3E7NV.js",
-        "UserGroupListPage-bLx8cIf6.js"
+        "DataTable-oDmycZ5o.js",
+        "PendingUsers-DablcyUn.js",
+        "UserGroupListPage-C0Bqtc2U.js"
       ]
     },
     "public/assets": {
       "path": "public/assets",
       "purpose": "Static assets",
       "fileCount": 1,
-      "lastAccessed": 1775810804808,
+      "lastAccessed": 1778132439953,
       "keyFiles": []
     },
     "src/components": {
       "path": "src/components",
       "purpose": "UI components",
       "fileCount": 1,
-      "lastAccessed": 1775810804809,
+      "lastAccessed": 1778132439954,
       "keyFiles": [
         "theme-provider.tsx"
       ]
@@ -169,7 +203,7 @@
       "path": "src/lib",
       "purpose": "Library code",
       "fileCount": 1,
-      "lastAccessed": 1775810804809,
+      "lastAccessed": 1778132439954,
       "keyFiles": [
         "utils.ts"
       ]
@@ -178,128 +212,221 @@
       "path": "src/routes",
       "purpose": "Route handlers",
       "fileCount": 6,
-      "lastAccessed": 1775810804809,
+      "lastAccessed": 1778132439954,
       "keyFiles": [
         "__root.tsx",
         "_layout.tsx",
         "login.tsx"
       ]
+    },
+    "src/utils": {
+      "path": "src/utils",
+      "purpose": "Utility functions",
+      "fileCount": 1,
+      "lastAccessed": 1778132439954,
+      "keyFiles": [
+        "authUser.ts"
+      ]
     }
   },
   "hotPaths": [
     {
-      "path": "src/systems/data_governance/template/pages/TemplateValidationPage.tsx",
-      "accessCount": 23,
-      "lastAccessed": 1775834866307,
-      "type": "directory"
+      "path": "src/systems/data_governance/archive-batch/pages/ArchiveBatchListPage.tsx",
+      "accessCount": 72,
+      "lastAccessed": 1778133471283,
+      "type": "file"
+    },
+    {
+      "path": "src/systems/data_governance/ocr/pages/TaskCreatePage.tsx",
+      "accessCount": 34,
+      "lastAccessed": 1778136527882,
+      "type": "file"
     },
     {
       "path": "src/systems/data_governance/template/stores/templateStore.ts",
+      "accessCount": 17,
+      "lastAccessed": 1778140995129,
+      "type": "file"
+    },
+    {
+      "path": "src/systems/data_governance/template/api/system-client.ts",
       "accessCount": 16,
-      "lastAccessed": 1775834557661,
+      "lastAccessed": 1778169959561,
       "type": "file"
     },
     {
-      "path": "src/systems/data_governance/archive-batch/pages/ArchiveBatchListPage.tsx",
-      "accessCount": 13,
-      "lastAccessed": 1775816300058,
-      "type": "directory"
+      "path": "src/systems/data_governance/template/hooks/useOCRRecognition.ts",
+      "accessCount": 10,
+      "lastAccessed": 1778221632009,
+      "type": "file"
     },
     {
-      "path": "src/systems/data_governance/archive-type/pages/ArchiveTypeListPage.tsx",
+      "path": "src/systems/data_governance/template/api/ocr-types.ts",
       "accessCount": 8,
-      "lastAccessed": 1775833880703,
+      "lastAccessed": 1778136557240,
       "type": "file"
     },
     {
-      "path": "src/systems/data_governance/template/components/ModelSettings.tsx",
-      "accessCount": 6,
-      "lastAccessed": 1775834143888,
+      "path": "src/systems/data_governance/template/hooks/useModelConfig.ts",
+      "accessCount": 7,
+      "lastAccessed": 1776955320230,
       "type": "file"
     },
     {
-      "path": "tests/archive-batch.spec.ts",
-      "accessCount": 4,
-      "lastAccessed": 1775811405150,
+      "path": "src/hooks/useDistrictStore.ts",
+      "accessCount": 7,
+      "lastAccessed": 1778151424104,
       "type": "file"
     },
     {
       "path": "src/systems/data_governance/field/pages/BusinessFieldListPage.tsx",
+      "accessCount": 7,
+      "lastAccessed": 1778170886322,
+      "type": "file"
+    },
+    {
+      "path": "src/systems/data_governance/ocr/pages/TaskDetailPage.tsx",
+      "accessCount": 7,
+      "lastAccessed": 1778221705638,
+      "type": "file"
+    },
+    {
+      "path": "src/systems/data_governance/template/api/client.ts",
+      "accessCount": 6,
+      "lastAccessed": 1778135210148,
+      "type": "file"
+    },
+    {
+      "path": "src/components/ui/combobox.tsx",
+      "accessCount": 5,
+      "lastAccessed": 1778134424932,
+      "type": "file"
+    },
+    {
+      "path": "src/systems/data_governance/archive-type/pages/ArchiveTypeListPage.tsx",
+      "accessCount": 4,
+      "lastAccessed": 1778121062566,
+      "type": "file"
+    },
+    {
+      "path": "src/systems/data_governance/template/components/TemplateSaver.tsx",
+      "accessCount": 4,
+      "lastAccessed": 1778136647894,
+      "type": "file"
+    },
+    {
+      "path": "src/systems/data_governance/template/hooks/useTemplate.ts",
+      "accessCount": 4,
+      "lastAccessed": 1778142217902,
+      "type": "file"
+    },
+    {
+      "path": "src/routes/_layout.tsx",
+      "accessCount": 4,
+      "lastAccessed": 1778151091137,
+      "type": "file"
+    },
+    {
+      "path": "src/systems/data_governance/template/api/ocr-client.ts",
       "accessCount": 3,
-      "lastAccessed": 1775833982324,
+      "lastAccessed": 1778142237797,
       "type": "file"
     },
     {
-      "path": "src/systems/data_governance/template",
-      "accessCount": 3,
-      "lastAccessed": 1775834570486,
-      "type": "directory"
-    },
-    {
-      "path": "src/systems/data_governance/template/hooks/useModelConfig.ts",
-      "accessCount": 3,
-      "lastAccessed": 1775834625881,
-      "type": "file"
-    },
-    {
-      "path": "tests/sql-direct.spec.ts",
+      "path": "src/systems/data_governance/template/types/index.ts",
       "accessCount": 2,
-      "lastAccessed": 1775816503598,
+      "lastAccessed": 1778136570518,
       "type": "file"
     },
     {
-      "path": "src/systems/data_governance/template/utils/pinyin.ts",
+      "path": "src/systems/data_governance/template/utils/promptGenerator.ts",
       "accessCount": 2,
-      "lastAccessed": 1775833728258,
+      "lastAccessed": 1778141052117,
       "type": "file"
     },
     {
-      "path": "src/routes",
+      "path": "src/client/core/request.ts",
       "accessCount": 2,
-      "lastAccessed": 1775836836743,
-      "type": "directory"
+      "lastAccessed": 1778150716376,
+      "type": "file"
     },
     {
-      "path": "src/routeTree.gen.ts",
+      "path": "Dockerfile",
       "accessCount": 2,
-      "lastAccessed": 1775836874027,
+      "lastAccessed": 1778163634190,
       "type": "file"
     },
     {
-      "path": "src/systems/data_governance/statistics/pages/DashboardPage.tsx",
+      "path": "src/routes/_layout/data-governance/business-field.tsx",
       "accessCount": 2,
-      "lastAccessed": 1775836925746,
+      "lastAccessed": 1778170719537,
       "type": "file"
     },
     {
-      "path": "src/systems/data_governance/archive-batch",
+      "path": "",
       "accessCount": 1,
-      "lastAccessed": 1775810867297,
+      "lastAccessed": 1776955113827,
       "type": "directory"
     },
     {
-      "path": "src/components/ui/dialog.tsx",
+      "path": "src/systems/data_governance/template/stores",
       "accessCount": 1,
-      "lastAccessed": 1775816116018,
+      "lastAccessed": 1776955215476,
       "type": "directory"
     },
     {
-      "path": "src/systems/data_governance/template/hooks/useSystemData.ts",
+      "path": "src/systems/data_governance/template/components/ModelSettings.tsx",
       "accessCount": 1,
-      "lastAccessed": 1775834192457,
-      "type": "directory"
-    },
-    {
-      "path": "src/systems/data_governance/statistics/api/client.ts",
-      "accessCount": 1,
-      "lastAccessed": 1775834257104,
+      "lastAccessed": 1778133836034,
       "type": "file"
     },
     {
-      "path": "src/systems/data_governance/template/hooks",
+      "path": "src/systems/data_governance/template/pages/TemplateListPage.tsx",
       "accessCount": 1,
-      "lastAccessed": 1775834583938,
-      "type": "directory"
+      "lastAccessed": 1778136588998,
+      "type": "file"
+    },
+    {
+      "path": "src/client/core/OpenAPI.ts",
+      "accessCount": 1,
+      "lastAccessed": 1778150641616,
+      "type": "file"
+    },
+    {
+      "path": "vite.config.ts",
+      "accessCount": 1,
+      "lastAccessed": 1778150645817,
+      "type": "file"
+    },
+    {
+      "path": "src/components/Admin/AssignDivisions.tsx",
+      "accessCount": 1,
+      "lastAccessed": 1778150669528,
+      "type": "file"
+    },
+    {
+      "path": "src/hooks/useAuth.ts",
+      "accessCount": 1,
+      "lastAccessed": 1778150686886,
+      "type": "file"
+    },
+    {
+      "path": "src/main.tsx",
+      "accessCount": 1,
+      "lastAccessed": 1778150728554,
+      "type": "file"
+    },
+    {
+      "path": "nginx.conf",
+      "accessCount": 1,
+      "lastAccessed": 1778159916794,
+      "type": "file"
+    },
+    {
+      "path": "src/systems/data_governance/template/utils/templatePayload.ts",
+      "accessCount": 1,
+      "lastAccessed": 1778221589860,
+      "type": "file"
     }
   ],
   "userDirectives": []

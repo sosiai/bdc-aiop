@@ -3,7 +3,7 @@
  */
 import { useNavigate } from "@tanstack/react-router"
 import { ArrowLeft, ChevronDown, ChevronUp, AlertCircle, Pause, Play, RotateCcw, XCircle, RefreshCw } from "lucide-react"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -133,6 +133,30 @@ export function TaskDetailPage({ taskId }: TaskDetailPageProps) {
       console.error("SSE 连接错误:", error)
     }, []),
   })
+
+  // 子任务列表轮询：当任务处理中时，每 5s 刷新 subtasks
+  const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null)
+
+  useEffect(() => {
+    const currentStatus = task?.status
+    if (currentStatus === "PROCESSING") {
+      pollingRef.current = setInterval(() => {
+        void ocrApi.getTask(taskId).then((response) => {
+          setSubtasks(response.subtasks || [])
+        }).catch(console.error)
+      }, 5000)
+    } else {
+      if (pollingRef.current) {
+        clearInterval(pollingRef.current)
+        pollingRef.current = null
+      }
+    }
+    return () => {
+      if (pollingRef.current) {
+        clearInterval(pollingRef.current)
+      }
+    }
+  }, [task?.status, taskId])
 
   // 暂停任务
   const handlePause = async () => {

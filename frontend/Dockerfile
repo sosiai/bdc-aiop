@@ -1,10 +1,10 @@
 # Stage 0, build stage
 FROM node:20-alpine AS build-stage
 
-WORKDIR /app
+WORKDIR /app/frontend
 
 # Copy package files
-COPY package.json pnpm-lock.yaml* ./
+COPY frontend/package.json frontend/pnpm-lock.yaml ./
 
 # Install pnpm
 RUN npm install -g pnpm
@@ -13,7 +13,7 @@ RUN npm install -g pnpm
 RUN pnpm install --frozen-lockfile || pnpm install
 
 # Copy source files
-COPY . ./
+COPY frontend/ ./
 
 # Build
 RUN pnpm run build
@@ -24,8 +24,8 @@ FROM nginx:alpine
 
 COPY --from=build-stage /app/dist/ /usr/share/nginx/html/
 
-# Copy nginx config
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+# Copy nginx config from the frontend directory in the build context
+COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
 
 EXPOSE 80
 

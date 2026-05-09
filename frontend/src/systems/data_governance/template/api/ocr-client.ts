@@ -55,6 +55,9 @@ import type {
   PromptTemplateListResponse,
   PromptTemplateResponse,
   PromptTemplateUpdate,
+  ReviewWorkbenchBatchUpdateRequest,
+  ReviewWorkbenchBusinessResponse,
+  ReviewWorkbenchOptionsResponse,
   SatisfactionRating,
   TemplateValidationResponse,
   ValidationCreate,
@@ -302,6 +305,51 @@ export const ocrApi = {
     const { data } = await ocrApiClient.post<MessageResponse>(
       `${OCR_API_BASE}/validations`,
       validation,
+    )
+    return data
+  },
+
+  // ===== 审阅工作台 =====
+
+  /** 获取审阅工作台筛选项 */
+  async getReviewWorkbenchOptions(): Promise<ReviewWorkbenchOptionsResponse> {
+    const { data } = await ocrApiClient.get<ReviewWorkbenchOptionsResponse>(
+      `${OCR_API_BASE}/review-workbench/options`,
+    )
+    return data
+  },
+
+  /** 获取审阅业务列表 */
+  async listReviewWorkbenchBusinesses(params?: {
+    batch_id?: number
+    archive_type?: string
+    page?: number
+    page_size?: number
+  }): Promise<PaginatedResponse<ReviewWorkbenchBusinessResponse>> {
+    const { data } = await ocrApiClient.get<
+      PaginatedResponse<ReviewWorkbenchBusinessResponse>
+    >(`${OCR_API_BASE}/review-workbench/businesses`, { params })
+    return data
+  },
+
+  /** 获取单笔业务审阅详情 */
+  async getReviewWorkbenchBusiness(
+    resultId: number,
+  ): Promise<ReviewWorkbenchBusinessResponse> {
+    const { data } = await ocrApiClient.get<ReviewWorkbenchBusinessResponse>(
+      `${OCR_API_BASE}/review-workbench/businesses/${resultId}`,
+    )
+    return data
+  },
+
+  /** 批量更新字段审阅结果 */
+  async updateReviewWorkbenchFields(
+    resultId: number,
+    request: ReviewWorkbenchBatchUpdateRequest,
+  ): Promise<MessageResponse> {
+    const { data } = await ocrApiClient.put<MessageResponse>(
+      `${OCR_API_BASE}/review-workbench/businesses/${resultId}/fields`,
+      request,
     )
     return data
   },

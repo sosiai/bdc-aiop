@@ -19,6 +19,13 @@ export function buildTemplateOutputSchema(
         label: mapping.label,
         json_key: mapping.jsonKey,
         description: mapping.description,
+        extraction_result: {
+          field_name: field.name,
+          keyword_name: mapping.label,
+          recognized_value: "",
+          bbox: null,
+          page: null,
+        },
       })),
     }
     return schema

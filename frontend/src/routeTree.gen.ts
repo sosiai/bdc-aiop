@@ -46,6 +46,7 @@ import { Route as LayoutDataGovernanceArchiveIndexRouteImport } from './routes/_
 import { Route as LayoutDataGovernanceUserGroupRouteImport } from './routes/_layout/data-governance/user/group'
 import { Route as LayoutDataGovernanceTemplateNewRouteImport } from './routes/_layout/data-governance/template/new'
 import { Route as LayoutDataGovernanceOcrTasksRouteImport } from './routes/_layout/data-governance/ocr/tasks'
+import { Route as LayoutDataGovernanceOcrReviewWorkbenchRouteImport } from './routes/_layout/data-governance/ocr/review-workbench'
 import { Route as LayoutDataGovernanceOcrTasksIndexRouteImport } from './routes/_layout/data-governance/ocr/tasks/index'
 import { Route as LayoutDataGovernanceTemplateIdEditRouteImport } from './routes/_layout/data-governance/template/$id/edit'
 import { Route as LayoutDataGovernanceOcrTasksNewRouteImport } from './routes/_layout/data-governance/ocr/tasks/new'
@@ -255,6 +256,12 @@ const LayoutDataGovernanceOcrTasksRoute =
     path: '/tasks',
     getParentRoute: () => LayoutDataGovernanceOcrRoute,
   } as any)
+const LayoutDataGovernanceOcrReviewWorkbenchRoute =
+  LayoutDataGovernanceOcrReviewWorkbenchRouteImport.update({
+    id: '/review-workbench',
+    path: '/review-workbench',
+    getParentRoute: () => LayoutDataGovernanceOcrRoute,
+  } as any)
 const LayoutDataGovernanceOcrTasksIndexRoute =
   LayoutDataGovernanceOcrTasksIndexRouteImport.update({
     id: '/',
@@ -309,6 +316,7 @@ export interface FileRoutesByFullPath {
   '/data-governance/template-validation': typeof LayoutDataGovernanceTemplateValidationRoute
   '/data-governance/verification': typeof LayoutDataGovernanceVerificationRoute
   '/admin/': typeof LayoutAdminIndexRoute
+  '/data-governance/ocr/review-workbench': typeof LayoutDataGovernanceOcrReviewWorkbenchRoute
   '/data-governance/ocr/tasks': typeof LayoutDataGovernanceOcrTasksRouteWithChildren
   '/data-governance/template/new': typeof LayoutDataGovernanceTemplateNewRoute
   '/data-governance/user/group': typeof LayoutDataGovernanceUserGroupRoute
@@ -347,6 +355,7 @@ export interface FileRoutesByTo {
   '/data-governance/template-validation': typeof LayoutDataGovernanceTemplateValidationRoute
   '/data-governance/verification': typeof LayoutDataGovernanceVerificationRoute
   '/admin': typeof LayoutAdminIndexRoute
+  '/data-governance/ocr/review-workbench': typeof LayoutDataGovernanceOcrReviewWorkbenchRoute
   '/data-governance/template/new': typeof LayoutDataGovernanceTemplateNewRoute
   '/data-governance/user/group': typeof LayoutDataGovernanceUserGroupRoute
   '/data-governance/archive': typeof LayoutDataGovernanceArchiveIndexRoute
@@ -390,6 +399,7 @@ export interface FileRoutesById {
   '/_layout/data-governance/template-validation': typeof LayoutDataGovernanceTemplateValidationRoute
   '/_layout/data-governance/verification': typeof LayoutDataGovernanceVerificationRoute
   '/_layout/admin/': typeof LayoutAdminIndexRoute
+  '/_layout/data-governance/ocr/review-workbench': typeof LayoutDataGovernanceOcrReviewWorkbenchRoute
   '/_layout/data-governance/ocr/tasks': typeof LayoutDataGovernanceOcrTasksRouteWithChildren
   '/_layout/data-governance/template/new': typeof LayoutDataGovernanceTemplateNewRoute
   '/_layout/data-governance/user/group': typeof LayoutDataGovernanceUserGroupRoute
@@ -434,6 +444,7 @@ export interface FileRouteTypes {
     | '/data-governance/template-validation'
     | '/data-governance/verification'
     | '/admin/'
+    | '/data-governance/ocr/review-workbench'
     | '/data-governance/ocr/tasks'
     | '/data-governance/template/new'
     | '/data-governance/user/group'
@@ -472,6 +483,7 @@ export interface FileRouteTypes {
     | '/data-governance/template-validation'
     | '/data-governance/verification'
     | '/admin'
+    | '/data-governance/ocr/review-workbench'
     | '/data-governance/template/new'
     | '/data-governance/user/group'
     | '/data-governance/archive'
@@ -514,6 +526,7 @@ export interface FileRouteTypes {
     | '/_layout/data-governance/template-validation'
     | '/_layout/data-governance/verification'
     | '/_layout/admin/'
+    | '/_layout/data-governance/ocr/review-workbench'
     | '/_layout/data-governance/ocr/tasks'
     | '/_layout/data-governance/template/new'
     | '/_layout/data-governance/user/group'
@@ -797,6 +810,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutDataGovernanceOcrTasksRouteImport
       parentRoute: typeof LayoutDataGovernanceOcrRoute
     }
+    '/_layout/data-governance/ocr/review-workbench': {
+      id: '/_layout/data-governance/ocr/review-workbench'
+      path: '/review-workbench'
+      fullPath: '/data-governance/ocr/review-workbench'
+      preLoaderRoute: typeof LayoutDataGovernanceOcrReviewWorkbenchRouteImport
+      parentRoute: typeof LayoutDataGovernanceOcrRoute
+    }
     '/_layout/data-governance/ocr/tasks/': {
       id: '/_layout/data-governance/ocr/tasks/'
       path: '/'
@@ -888,11 +908,14 @@ const LayoutDataGovernanceOcrTasksRouteWithChildren =
   )
 
 interface LayoutDataGovernanceOcrRouteChildren {
+  LayoutDataGovernanceOcrReviewWorkbenchRoute: typeof LayoutDataGovernanceOcrReviewWorkbenchRoute
   LayoutDataGovernanceOcrTasksRoute: typeof LayoutDataGovernanceOcrTasksRouteWithChildren
 }
 
 const LayoutDataGovernanceOcrRouteChildren: LayoutDataGovernanceOcrRouteChildren =
   {
+    LayoutDataGovernanceOcrReviewWorkbenchRoute:
+      LayoutDataGovernanceOcrReviewWorkbenchRoute,
     LayoutDataGovernanceOcrTasksRoute:
       LayoutDataGovernanceOcrTasksRouteWithChildren,
   }

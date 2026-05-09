@@ -164,7 +164,7 @@ export function ResultViewer({
 
               {/* 表单视图 */}
               <TabsContent value="form">
-                <ScrollArea className="h-[200px] border rounded-lg overflow-x-auto">
+                <ScrollArea className="h-[340px] border rounded-lg overflow-x-auto">
                   <Table className="w-full min-w-0" style={{ tableLayout: "fixed" }}>
                     <TableHeader>
                       <TableRow>
@@ -272,7 +272,7 @@ export function ResultViewer({
 
               {/* JSON 视图 */}
               <TabsContent value="json">
-                <ScrollArea className="h-[200px] border rounded-lg">
+                <ScrollArea className="h-[340px] border rounded-lg">
                   <pre className="p-3 text-xs font-mono bg-slate-50 dark:bg-slate-800">
                     {JSON.stringify(result.rawJson, null, 2)}
                   </pre>

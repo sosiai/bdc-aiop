@@ -3,127 +3,158 @@
 
 负责将 OCR 返回的原始 JSON 解析为结构化字段，并支持优先级合并到业务字段。
 """
+from collections.abc import Iterable
 from typing import Any
+import json
+
+
+def _normalize_key(key: Any) -> str:
+    return str(key).strip()
+
+
+def _to_scalar_string(value: Any) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, str):
+        return value
+    if isinstance(value, (list, dict)):
+        return json.dumps(value, ensure_ascii=False)
+    return str(value)
+
+
+def _normalize_bbox(bbox: Any) -> list[float] | None:
+    if not isinstance(bbox, Iterable) or isinstance(bbox, (str, bytes, dict)):
+        return None
+    values = [float(v) for v in bbox if isinstance(v, (int, float))]
+    return values if len(values) == 4 else None
+
+
+def _is_field_object(node: Any) -> bool:
+    return isinstance(node, dict) and "value" in node
 
 
 def parse_ocr_result_to_fields(ocr_json: dict) -> list[dict]:
     """
     将 OCR JSON 解析为结构化字段
 
-    Args:
-        ocr_json: OCR 返回的原始 JSON
-
-    Returns:
-        字段列表，每条记录包含:
-        - field_key: 字段标识
-        - field_category: SCALAR/OBJECT/TABLE
-        - field_value: 字段值
-        - field_confidence: 置信度
-        - field_bbox: 边界框
-        - field_page: 页码
-        - parent_key: 父级键名（OBJECT/TABLE 类型）
-        - line_index: 行索引（TABLE 类型）
+    支持三类输入：
+    - 标量字段对象：{"name": "...", "value": "...", "bbox": [...], "page": 1}
+    - 普通对象：{"房屋信息": {...}}
+    - 对象数组：{"房屋信息": [{...}, {...}]}
     """
-    fields = []
+    fields: list[dict[str, Any]] = []
+    field_order = 0
 
-    for field_key, field_value in ocr_json.items():
-        if field_value is None:
-            continue
+    def append_field(
+        *,
+        field_key: str,
+        field_path: str,
+        field_value: Any,
+        source_name: str | None = None,
+        field_confidence: float | None = None,
+        field_bbox: list[float] | None = None,
+        field_page: int | None = None,
+        parent_key: str | None = None,
+        line_index: int = 0,
+        field_category: str = "SCALAR",
+        field_type: str = "scalar",
+    ) -> None:
+        nonlocal field_order
+        fields.append({
+            "field_key": field_key,
+            "field_category": field_category,
+            "field_path": field_path,
+            "source_name": source_name or field_key,
+            "field_order": field_order,
+            "field_type": field_type,
+            "parent_key": parent_key,
+            "line_index": line_index,
+            "field_value": _to_scalar_string(field_value),
+            "field_confidence": field_confidence,
+            "field_bbox": field_bbox,
+            "field_page": field_page,
+        })
+        field_order += 1
 
-        if isinstance(field_value, str):
-            # SCALAR 类型
-            fields.append({
-                "field_key": field_key,
-                "field_category": "SCALAR",
-                "parent_key": None,
-                "line_index": 0,
-                "field_value": field_value,
-                "field_confidence": None,
-                "field_bbox": None,
-                "field_page": None,
-            })
+    def walk(node: Any, path_parts: list[str], parent_key: str | None, line_index: int) -> None:
+        if node is None:
+            return
 
-        elif isinstance(field_value, dict):
-            # OBJECT 类型
-            for child_key, child_value in field_value.items():
+        if _is_field_object(node):
+            field_key = _normalize_key(path_parts[-1]) if path_parts else _normalize_key(node.get("name") or "")
+            append_field(
+                field_key=field_key,
+                field_path=".".join(path_parts) if path_parts else field_key,
+                field_value=node.get("value"),
+                source_name=_normalize_key(node.get("name") or field_key),
+                field_confidence=node.get("confidence"),
+                field_bbox=_normalize_bbox(node.get("bbox")),
+                field_page=node.get("page"),
+                parent_key=parent_key,
+                line_index=line_index,
+                field_category="TABLE" if parent_key is not None else "SCALAR",
+                field_type="array_item" if parent_key is not None else "scalar",
+            )
+            return
+
+        if isinstance(node, dict):
+            for child_key_raw, child_value in node.items():
+                child_key = _normalize_key(child_key_raw)
+                if child_key in {"name", "value", "bbox", "page", "confidence"} and not path_parts:
+                    continue
+
+                child_path = [*path_parts, child_key]
+                if isinstance(child_value, list):
+                    for idx, item in enumerate(child_value):
+                        walk(item, [f"{child_key}[{idx}]"], child_key, idx)
+                    continue
+
+                if isinstance(child_value, dict):
+                    if _is_field_object(child_value):
+                        walk(child_value, child_path, parent_key, line_index)
+                    else:
+                        walk(child_value, child_path, parent_key, line_index)
+                    continue
+
                 if child_value is None:
                     continue
-                if isinstance(child_value, dict) and "value" in child_value:
-                    # 标准格式 {value, confidence, bbox, ...}
-                    fields.append({
-                        "field_key": child_key,
-                        "field_category": "SCALAR",
-                        "parent_key": field_key,
-                        "line_index": 0,
-                        "field_value": str(child_value.get("value", "")),
-                        "field_confidence": child_value.get("confidence"),
-                        "field_bbox": child_value.get("bbox"),
-                        "field_page": child_value.get("page"),
-                    })
-                elif isinstance(child_value, str):
-                    fields.append({
-                        "field_key": child_key,
-                        "field_category": "SCALAR",
-                        "parent_key": field_key,
-                        "line_index": 0,
-                        "field_value": child_value,
-                        "field_confidence": None,
-                        "field_bbox": None,
-                        "field_page": None,
-                    })
-                elif isinstance(child_value, (int, float, bool)):
-                    fields.append({
-                        "field_key": child_key,
-                        "field_category": "SCALAR",
-                        "parent_key": field_key,
-                        "line_index": 0,
-                        "field_value": str(child_value),
-                        "field_confidence": None,
-                        "field_bbox": None,
-                        "field_page": None,
-                    })
 
-        elif isinstance(field_value, list):
-            # TABLE 类型
-            for line_index, line_item in enumerate(field_value):
-                if isinstance(line_item, dict):
-                    for child_key, child_value in line_item.items():
-                        if child_value is None:
-                            continue
-                        if isinstance(child_value, dict) and "value" in child_value:
-                            fields.append({
-                                "field_key": child_key,
-                                "field_category": "SCALAR",
-                                "parent_key": field_key,
-                                "line_index": line_index,
-                                "field_value": str(child_value.get("value", "")),
-                                "field_confidence": child_value.get("confidence"),
-                                "field_bbox": child_value.get("bbox"),
-                                "field_page": child_value.get("page"),
-                            })
-                        elif isinstance(child_value, str):
-                            fields.append({
-                                "field_key": child_key,
-                                "field_category": "SCALAR",
-                                "parent_key": field_key,
-                                "line_index": line_index,
-                                "field_value": child_value,
-                                "field_confidence": None,
-                                "field_bbox": None,
-                                "field_page": None,
-                            })
-                        elif isinstance(child_value, (int, float, bool)):
-                            fields.append({
-                                "field_key": child_key,
-                                "field_category": "SCALAR",
-                                "parent_key": field_key,
-                                "line_index": line_index,
-                                "field_value": str(child_value),
-                                "field_confidence": None,
-                                "field_bbox": None,
-                                "field_page": None,
-                            })
+                append_field(
+                    field_key=child_key,
+                    field_path=".".join(child_path),
+                    field_value=child_value,
+                    source_name=child_key,
+                    field_bbox=None,
+                    field_page=None,
+                    parent_key=parent_key,
+                    line_index=line_index,
+                    field_category="TABLE" if parent_key is not None else "SCALAR",
+                    field_type="array_item" if parent_key is not None else "scalar",
+                )
+            return
 
+        if isinstance(node, list):
+            for idx, item in enumerate(node):
+                walk(item, [f"{path_parts[-1]}[{idx}]"], path_parts[-1] if path_parts else None, idx)
+            return
+
+        if path_parts:
+            append_field(
+                field_key=_normalize_key(path_parts[-1]),
+                field_path=".".join(path_parts),
+                field_value=node,
+                source_name=_normalize_key(path_parts[-1]),
+                parent_key=parent_key,
+                line_index=line_index,
+                field_category="TABLE" if parent_key is not None else "SCALAR",
+                field_type="array_item" if parent_key is not None else "scalar",
+            )
+
+    walk(ocr_json, [], None, 0)
     return fields
 
 

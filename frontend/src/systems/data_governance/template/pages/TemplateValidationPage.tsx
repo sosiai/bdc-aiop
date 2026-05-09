@@ -140,7 +140,6 @@ export function TemplateValidationPage() {
     loadTemplate,
     startAutoSave,
     stopAutoSave,
-    restoreDraftState,
     draftStatus,
   } = useTemplate()
 
@@ -167,7 +166,7 @@ export function TemplateValidationPage() {
       : (selectedArchiveType ?? selectedArchive?.archiveType ?? "")
 
   useEffect(() => {
-    setTitle("OCR 模板验证")
+    setTitle("OCR工作台")
     // 加载提示词历史和模板库
     loadPromptHistory()
     loadPromptTemplates()
@@ -240,7 +239,7 @@ export function TemplateValidationPage() {
     useTemplateStore.getState().resetAll()
     // 清除草稿，避免恢复之前的数据
     localStorage.removeItem("template_draft")
-  }, [templateId, loadTemplate, loadLatestValidation])
+  }, [templateId, loadTemplate, loadLatestValidation, searchArchives])
 
   useEffect(() => {
     startAutoSave()
@@ -302,21 +301,34 @@ export function TemplateValidationPage() {
         setArchiveFiles(files.items)
 
         // 检查是否需要预处理（存在未处理的文件）
-        const needsPreprocess = files.items.some((f) => !f.is_preprocessed && f.file_path)
+        const needsPreprocess = files.items.some(
+          (f) => !f.is_preprocessed && f.file_path,
+        )
         if (needsPreprocess) {
           console.log("[OCR] 档案包含未预处理的文件，触发预处理...")
-          await archiveApi.preprocessArchive(Number(archiveId), "pdf_to_image", 150)
+          await archiveApi.preprocessArchive(
+            Number(archiveId),
+            "pdf_to_image",
+            150,
+          )
           // 重新获取文件列表（预处理后会生成多页图片）
-          const processedFiles = await archiveApi.getArchiveFiles(Number(archiveId))
+          const processedFiles = await archiveApi.getArchiveFiles(
+            Number(archiveId),
+          )
           setArchiveFiles(processedFiles.items)
           const previewUrls = processedFiles.items.map(
-            (file: typeof processedFiles.items[number]) =>
-              file.file_path ? `/api/v1/dg/archive/files/${file.id}/preview` : "",
+            (file: (typeof processedFiles.items)[number]) =>
+              file.file_path
+                ? `/api/v1/dg/archive/files/${file.id}/preview`
+                : "",
           )
           setUploadedPreviewUrls(previewUrls.filter(Boolean))
         } else {
-          const previewUrls = files.items.map((file: typeof files.items[number]) =>
-            file.file_path ? `/api/v1/dg/archive/files/${file.id}/preview` : "",
+          const previewUrls = files.items.map(
+            (file: (typeof files.items)[number]) =>
+              file.file_path
+                ? `/api/v1/dg/archive/files/${file.id}/preview`
+                : "",
           )
           setUploadedPreviewUrls(previewUrls.filter(Boolean))
         }
@@ -365,7 +377,8 @@ export function TemplateValidationPage() {
         isUploadingRef.current = true
         try {
           const { archiveTypeNameToCode } = useTemplateStore.getState()
-          const archiveTypeCode = archiveTypeNameToCode[uploadArchiveType] ?? uploadArchiveType
+          const archiveTypeCode =
+            archiveTypeNameToCode[uploadArchiveType] ?? uploadArchiveType
           const { selectedDivisionId } = useTemplateStore.getState()
 
           const result = await archiveApi.createArchiveWithFiles({
@@ -395,7 +408,13 @@ export function TemplateValidationPage() {
       }
       doUpload()
     }
-  }, [uploadMode, uploadedFiles, uploadedArchiveId, uploadArchiveType, processState])
+  }, [
+    uploadMode,
+    uploadedFiles,
+    uploadedArchiveId,
+    uploadArchiveType,
+    processState,
+  ])
 
   const addFiles = (files: File[]) => addUploadedFiles(files)
   const removeFile = (index: number) => removeUploadedFile(index)
@@ -447,10 +466,10 @@ export function TemplateValidationPage() {
         </div>
       ) : null}
 
-      <div className="flex flex-1 gap-3 overflow-hidden p-4">
-        <div className="w-full lg:w-1/2 overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-slate-200 order-2 lg:order-1">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-x-hidden overflow-y-hidden p-2.5 min-[1200px]:flex-row min-[1200px]:gap-3 min-[1200px]:p-4">
+        <div className="order-2 min-h-0 min-w-0 w-full overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-slate-200 min-[1200px]:order-1 min-[1200px]:w-[45%]">
           <ScrollArea className="h-full">
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               {expandedModules.has("archive") ? (
                 <div id="section-archive">
                   <ArchiveSelector
@@ -516,7 +535,10 @@ export function TemplateValidationPage() {
                     userPrompt={userPrompt}
                     workflowId={workflowId}
                     ocrModels={ocrModels}
-                    archiveTypes={archiveTypes.map(t => ({ type_code: t, type_name: t }))}
+                    archiveTypes={archiveTypes.map((t) => ({
+                      type_code: t,
+                      type_name: t,
+                    }))}
                     currentArchiveType={archiveTypeLabel}
                     promptHistory={promptHistory}
                     promptTemplates={promptTemplates}
@@ -529,33 +551,19 @@ export function TemplateValidationPage() {
                 </div>
               ) : null}
 
-              {expandedModules.has("save") ? (
-                <div id="section-save">
-                  <TemplateSaver
-                    templateName={templateName}
-                    templateStatus={templateStatus}
-                    changeDescription={changeDescription}
-                    fieldCount={selectedFields.length}
-                    archiveType={archiveTypeLabel}
-                    onSetTemplateName={setTemplateName}
-                    onSetTemplateStatus={setTemplateStatus}
-                    onSetChangeDescription={setChangeDescription}
-                  />
-                </div>
-              ) : null}
             </div>
           </ScrollArea>
         </div>
 
-        <div className="flex w-full lg:w-1/2 flex-col gap-3 order-1 lg:order-2 h-full min-h-0 overflow-hidden">
+        <div className="order-1 flex h-full min-h-0 min-w-0 w-full flex-col gap-2.5 overflow-hidden min-[1200px]:order-2 min-[1200px]:w-[55%] min-[1200px]:gap-3">
           {/* ResultViewer - 有结果数据或处理中时显示，带过渡动画 */}
           <div
             className={cn(
               "shrink-0 overflow-hidden transition-all duration-300 ease-in-out",
-              (result && result.fields && result.fields.length > 0) ||
+              (result?.fields && result.fields.length > 0) ||
                 processState === "loading"
-                ? "opacity-100 max-h-[500px]"
-                : "opacity-0 max-h-0"
+                ? "opacity-100 max-h-[680px]"
+                : "opacity-0 max-h-0",
             )}
           >
             <Card className="!bg-white dark:!bg-slate-800 !border-slate-200 dark:!border-slate-700">
@@ -598,6 +606,19 @@ export function TemplateValidationPage() {
               isPreparingPreview={isPreparingUploadPreview}
             />
           </Card>
+
+          <div id="section-save" className="shrink-0">
+            <TemplateSaver
+              templateName={templateName}
+              templateStatus={templateStatus}
+              changeDescription={changeDescription}
+              fieldCount={selectedFields.length}
+              archiveType={archiveTypeLabel}
+              onSetTemplateName={setTemplateName}
+              onSetTemplateStatus={setTemplateStatus}
+              onSetChangeDescription={setChangeDescription}
+            />
+          </div>
         </div>
       </div>
     </div>
