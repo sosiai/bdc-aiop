@@ -66,6 +66,7 @@ async def create_template(
     template = OcrTemplate(**template_create)
     session.add(template)
     await session.flush()
+    template_division_id = template.division_id if template.division_id is not None else 0
 
     # 如果提供了版本信息，创建初始版本
     if "version" in template_create and template_create["version"]:
@@ -79,6 +80,7 @@ async def create_template(
             system_prompt=version_data.get("system_prompt"),
             user_prompt=version_data.get("user_prompt"),
             output_schema=version_data.get("output_schema"),
+            division_id=template_division_id,
         )
         session.add(version)
         await session.flush()
@@ -94,6 +96,7 @@ async def create_template(
                 archive_type_priority=field_data.get("archive_type_priority", 1),
                 description=field_data.get("description"),
                 enum_values=field_data.get("enum_values"),
+                division_id=template_division_id,
             )
             session.add(field)
             await session.flush()
@@ -105,6 +108,7 @@ async def create_template(
                     label=rf_data["label"],
                     json_key=rf_data["json_key"],
                     priority=rf_data.get("priority", 1),
+                    division_id=template_division_id,
                 )
                 session.add(rf)
 
@@ -148,7 +152,10 @@ async def get_templates(
 
     # 数据访问隔离：按区县过滤
     if division_ids is not None and len(division_ids) > 0:
-        query = query.where(OcrTemplate.division_id.in_(division_ids))
+        query = query.where(
+            (OcrTemplate.division_id.in_(division_ids))
+            | (OcrTemplate.division_id.is_(None))
+        )
     elif division_ids is not None and len(division_ids) == 0:
         # 用户没有任何区县权限，返回空列表
         return [], 0
@@ -261,6 +268,7 @@ async def update_template(
             system_prompt=template_update.get("system_prompt"),
             user_prompt=template_update.get("user_prompt"),
             output_schema=template_update.get("output_schema"),
+            division_id=template.division_id if template.division_id is not None else 0,
         )
         session.add(version)
 
@@ -573,6 +581,13 @@ async def create_ocr_subtask(
     # 生成 archive_type
     if "archive_type" not in subtask_data or not subtask_data["archive_type"]:
         subtask_data["archive_type"] = "UNKNOWN"
+    if "division_id" not in subtask_data or subtask_data["division_id"] is None:
+        task_id = subtask_data.get("task_id")
+        if task_id is not None:
+            task = await get_ocr_task(session, int(task_id))
+            subtask_data["division_id"] = task.division_id if task else 0
+        else:
+            subtask_data["division_id"] = 0
 
     subtask = OcrSubtask(**subtask_data)
     session.add(subtask)
@@ -1796,12 +1811,15 @@ async def create_template_history(
     version: str | None = None,
 ) -> OcrTemplateHistory:
     """创建模板历史记录"""
+    template = await get_template(session, template_id)
+    division_id = template.division_id if template and template.division_id is not None else 0
     history = OcrTemplateHistory(
         template_id=template_id,
         action=action,
         operator_id=operator_id,
         detail=detail,
         version=version,
+        division_id=division_id,
     )
     session.add(history)
     await session.flush()
@@ -1861,11 +1879,23 @@ async def create_ocr_result_fields(
         创建的字段列表
     """
     result_fields = []
+    result_division_id = 0
+    result_row = await session.execute(
+        model_select(OcrResult).where(OcrResult.id == ocr_result_id)
+    )
+    ocr_result = result_row.scalar_one_or_none()
+    if ocr_result:
+        result_division_id = ocr_result.division_id
     for field_data in fields_data:
         field = OcrResultField(
             ocr_result_id=ocr_result_id,
             field_key=field_data.get("field_key", ""),
             field_category=field_data.get("field_category", "SCALAR"),
+            field_path=field_data.get("field_path"),
+            source_name=field_data.get("source_name"),
+            field_order=field_data.get("field_order", 0),
+            field_type=field_data.get("field_type", "scalar"),
+            division_id=field_data.get("division_id", result_division_id),
             field_value=field_data.get("field_value"),
             field_confidence=field_data.get("field_confidence"),
             field_bbox=field_data.get("field_bbox"),
@@ -1878,6 +1908,13 @@ async def create_ocr_result_fields(
             audited_by=field_data.get("audited_by"),
             audited_at=field_data.get("audited_at"),
             audit_comment=field_data.get("audit_comment"),
+            review_status=field_data.get("review_status", "pending"),
+            review_result=field_data.get("review_result"),
+            issue_category=field_data.get("issue_category"),
+            issue_subcategory=field_data.get("issue_subcategory"),
+            review_note=field_data.get("review_note"),
+            reviewed_by=field_data.get("reviewed_by"),
+            reviewed_at=field_data.get("reviewed_at"),
         )
         session.add(field)
         result_fields.append(field)
@@ -1905,6 +1942,12 @@ async def update_ocr_result_field_audit(
     field_corrected_value: str | None = None,
     audited_by: int | None = None,
     audit_comment: str | None = None,
+    review_status: str | None = None,
+    review_result: str | None = None,
+    issue_category: str | None = None,
+    issue_subcategory: str | None = None,
+    review_note: str | None = None,
+    reviewed_by: int | None = None,
 ) -> OcrResultField | None:
     """更新字段的审核状态"""
     result = await session.execute(
@@ -1924,6 +1967,19 @@ async def update_ocr_result_field_audit(
     if audit_comment is not None:
         field.audit_comment = audit_comment
     field.audited_at = get_datetime_utc()
+    if review_status is not None:
+        field.review_status = review_status
+    if review_result is not None:
+        field.review_result = review_result
+    if issue_category is not None:
+        field.issue_category = issue_category
+    if issue_subcategory is not None:
+        field.issue_subcategory = issue_subcategory
+    if review_note is not None:
+        field.review_note = review_note
+    if reviewed_by is not None:
+        field.reviewed_by = reviewed_by
+    field.reviewed_at = get_datetime_utc()
 
     await session.flush()
     await session.refresh(field)
@@ -1970,6 +2026,13 @@ async def create_ocr_result_unions(
             audited_at=data.get("audited_at"),
             field_corrected_value=data.get("field_corrected_value"),
             audit_comment=data.get("audit_comment"),
+            review_status=data.get("review_status", "pending"),
+            review_result=data.get("review_result"),
+            issue_category=data.get("issue_category"),
+            issue_subcategory=data.get("issue_subcategory"),
+            review_note=data.get("review_note"),
+            reviewed_by=data.get("reviewed_by"),
+            reviewed_at=data.get("reviewed_at"),
         )
         session.add(union)
         unions.append(union)
@@ -1996,6 +2059,12 @@ async def update_ocr_result_union_audit(
     field_corrected_value: str | None = None,
     audited_by: int | None = None,
     audit_comment: str | None = None,
+    review_status: str | None = None,
+    review_result: str | None = None,
+    issue_category: str | None = None,
+    issue_subcategory: str | None = None,
+    review_note: str | None = None,
+    reviewed_by: int | None = None,
 ) -> OcrResultUnion | None:
     """更新合并字段的审核状态"""
     result = await session.execute(
@@ -2013,6 +2082,19 @@ async def update_ocr_result_union_audit(
     if audit_comment is not None:
         union.audit_comment = audit_comment
     union.audited_at = get_datetime_utc()
+    if review_status is not None:
+        union.review_status = review_status
+    if review_result is not None:
+        union.review_result = review_result
+    if issue_category is not None:
+        union.issue_category = issue_category
+    if issue_subcategory is not None:
+        union.issue_subcategory = issue_subcategory
+    if review_note is not None:
+        union.review_note = review_note
+    if reviewed_by is not None:
+        union.reviewed_by = reviewed_by
+    union.reviewed_at = get_datetime_utc()
 
     await session.flush()
     await session.refresh(union)

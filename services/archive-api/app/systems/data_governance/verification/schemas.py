@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 class VerificationTaskResponse(BaseModel):
     """验证任务响应"""
     id: int
+    division_id: int
     validation_id: int
     archive_id: int
     field_name: str
@@ -27,6 +28,7 @@ class VerificationTaskResponse(BaseModel):
 
 class VerificationTaskCreate(BaseModel):
     """创建验证任务"""
+    division_id: int = Field(default=0, description="所属区县ID")
     validation_id: int = Field(description="关联的验证任务ID")
     archive_id: int = Field(description="档案ID")
     field_name: str = Field(max_length=100, description="字段名称")

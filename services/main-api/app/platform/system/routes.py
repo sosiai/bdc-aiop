@@ -552,6 +552,7 @@ def list_ocr_models(
     return [
         {
             "id": m.id,
+            "division_id": m.division_id,
             "model_name": m.model_name,
             "provider": m.provider,
             "endpoint_url": m.endpoint_url,
@@ -569,6 +570,7 @@ def get_ocr_model(session: SessionDep, model_id: int) -> dict:
         raise HTTPException(status_code=404, detail="OCR模型不存在")
     return {
         "id": model.id,
+        "division_id": model.division_id,
         "model_name": model.model_name,
         "provider": model.provider,
         "endpoint_url": model.endpoint_url,
@@ -816,6 +818,7 @@ def list_data_source_sqls(
     return [
         {
             "id": s.id,
+            "division_id": s.division_id,
             "data_source_id": s.data_source_id,
             "source_type": s.source_type,
             "archive_type": s.archive_type,
@@ -837,6 +840,7 @@ def get_data_source_sql(session: SessionDep, sql_id: int) -> dict:
         raise HTTPException(status_code=404, detail="SQL模板不存在")
     return {
         "id": sql_template.id,
+        "division_id": sql_template.division_id,
         "data_source_id": sql_template.data_source_id,
         "source_type": sql_template.source_type,
         "archive_type": sql_template.archive_type,
@@ -866,6 +870,7 @@ def create_data_source_sql(
 
     return {
         "id": sql_template.id,
+        "division_id": sql_template.division_id,
         "data_source_id": sql_template.data_source_id,
         "source_type": sql_template.source_type,
         "archive_type": sql_template.archive_type,
@@ -902,6 +907,7 @@ def update_data_source_sql(
 
     return {
         "id": sql_template.id,
+        "division_id": sql_template.division_id,
         "data_source_id": sql_template.data_source_id,
         "source_type": sql_template.source_type,
         "archive_type": sql_template.archive_type,

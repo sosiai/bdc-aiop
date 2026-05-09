@@ -120,6 +120,7 @@ def create_test_data():
                 Permission(perm_code="dg:division:delete", perm_name="删除区县", resource_type="division", action="delete"),
                 Permission(perm_code="dg:ocr:submit", perm_name="提交OCR任务", resource_type="ocr", action="submit"),
                 Permission(perm_code="dg:ocr:read", perm_name="查看OCR结果", resource_type="ocr", action="read"),
+                Permission(perm_code="ocr:review:audit", perm_name="审阅工作台", resource_type="ocr", action="audit"),
                 Permission(perm_code="dg:template:read", perm_name="查看模板", resource_type="template", action="read"),
                 Permission(perm_code="dg:template:create", perm_name="创建模板", resource_type="template", action="create"),
                 Permission(perm_code="dg:template:update", perm_name="更新模板", resource_type="template", action="update"),
@@ -146,31 +147,39 @@ def create_test_data():
                 if not existing:
                     session.merge(p)
 
+            session.flush()
+            permission_id_map = {
+                perm.perm_code: int(perm.id)
+                for perm in session.exec(select(Permission)).all()
+                if perm.perm_code is not None and perm.id is not None
+            }
+
             # ========== 5. 角色-权限关联 ==========
             role_permissions = [
                 # SUPER_ADMIN -> 所有权限
-                *(RolePermission(role_id=1, permission_id=i) for i in range(1, 28)),
+                *(RolePermission(role_id=1, permission_id=permission_id_map[p.perm_code]) for p in permissions if p.perm_code in permission_id_map),
                 # CITY_ADMIN -> 市级管理权限
-                RolePermission(role_id=2, permission_id=5),
-                RolePermission(role_id=2, permission_id=6),
-                RolePermission(role_id=2, permission_id=7),
-                RolePermission(role_id=2, permission_id=8),
-                RolePermission(role_id=2, permission_id=9),
-                RolePermission(role_id=2, permission_id=12),
-                RolePermission(role_id=2, permission_id=13),
-                RolePermission(role_id=2, permission_id=14),
-                RolePermission(role_id=2, permission_id=16),
-                RolePermission(role_id=2, permission_id=17),
-                RolePermission(role_id=2, permission_id=18),
-                RolePermission(role_id=2, permission_id=20),
-                RolePermission(role_id=2, permission_id=21),
-                RolePermission(role_id=2, permission_id=22),
+                RolePermission(role_id=2, permission_id=permission_id_map["dg:ocr:submit"]),
+                RolePermission(role_id=2, permission_id=permission_id_map["dg:ocr:read"]),
+                RolePermission(role_id=2, permission_id=permission_id_map["ocr:review:audit"]),
+                RolePermission(role_id=2, permission_id=permission_id_map["dg:template:read"]),
+                RolePermission(role_id=2, permission_id=permission_id_map["dg:template:create"]),
+                RolePermission(role_id=2, permission_id=permission_id_map["dg:template:update"]),
+                RolePermission(role_id=2, permission_id=permission_id_map["dg:archive:read"]),
+                RolePermission(role_id=2, permission_id=permission_id_map["dg:archive:create"]),
+                RolePermission(role_id=2, permission_id=permission_id_map["dg:archive:update"]),
+                RolePermission(role_id=2, permission_id=permission_id_map["dg:user:read"]),
+                RolePermission(role_id=2, permission_id=permission_id_map["dg:user:create"]),
+                RolePermission(role_id=2, permission_id=permission_id_map["dg:user:update"]),
+                RolePermission(role_id=2, permission_id=permission_id_map["dg:role:read"]),
+                RolePermission(role_id=2, permission_id=permission_id_map["dg:role:create"]),
+                RolePermission(role_id=2, permission_id=permission_id_map["dg:role:update"]),
                 # OPERATOR -> 基础操作权限
-                RolePermission(role_id=4, permission_id=5),
-                RolePermission(role_id=4, permission_id=6),
-                RolePermission(role_id=4, permission_id=7),
-                RolePermission(role_id=4, permission_id=12),
-                RolePermission(role_id=4, permission_id=13),
+                RolePermission(role_id=4, permission_id=permission_id_map["dg:ocr:submit"]),
+                RolePermission(role_id=4, permission_id=permission_id_map["dg:ocr:read"]),
+                RolePermission(role_id=4, permission_id=permission_id_map["ocr:review:audit"]),
+                RolePermission(role_id=4, permission_id=permission_id_map["dg:template:read"]),
+                RolePermission(role_id=4, permission_id=permission_id_map["dg:archive:read"]),
             ]
             for rp in role_permissions:
                 existing = session.exec(select(RolePermission).where(
@@ -267,13 +276,13 @@ def create_test_data():
 
             # ========== 9. OCR 模型配置 (bdc_ocr_model) ==========
             ocr_models = [
-                OcrModel(model_name="Qwen2-VL-7B-Instruct", provider="ollama",
+                OcrModel(division_id=0, model_name="Qwen2-VL-7B-Instruct", provider="ollama",
                         endpoint_url="http://localhost:11434/api/generate",
                         auth_type="none", timeout_seconds=120, is_active=True),
-                OcrModel(model_name="InternVL2-8B", provider="ollama",
+                OcrModel(division_id=0, model_name="InternVL2-8B", provider="ollama",
                         endpoint_url="http://localhost:11435/api/generate",
                         auth_type="none", timeout_seconds=120, is_active=True),
-                OcrModel(model_name="OCR-Internal-Standard", provider="internal",
+                OcrModel(division_id=0, model_name="OCR-Internal-Standard", provider="internal",
                         description="内部标准OCR模型", timeout_seconds=30, is_active=True),
             ]
             for om in ocr_models:
@@ -365,13 +374,13 @@ def create_test_data():
 
             # ========== 14. 数据源SQL模板 (bdc_data_source_sql) ==========
             data_source_sqls = [
-                DataSourceSql(data_source_id=1, source_type="1100", archive_type="MAINTENANCE_CONTRACT",
+                DataSourceSql(division_id=2, data_source_id=1, source_type="1100", archive_type="MAINTENANCE_CONTRACT",
                             sql_template="SELECT business_id, owner_name, property_address, trade_price, register_time FROM v_archive_1100 WHERE division_id = :division_id",
                             description="海淀区买卖合同查询", is_active=True),
-                DataSourceSql(data_source_id=1, source_type="2020", archive_type="MORTGAGE_CONTRACT",
+                DataSourceSql(division_id=2, data_source_id=1, source_type="2020", archive_type="MORTGAGE_CONTRACT",
                             sql_template="SELECT business_id, owner_name, mortgage_amount, register_time FROM v_archive_2020 WHERE division_id = :division_id",
                             description="海淀区抵押合同查询", is_active=True),
-                DataSourceSql(data_source_id=2, source_type="1100", archive_type="MAINTENANCE_CONTRACT",
+                DataSourceSql(division_id=3, data_source_id=2, source_type="1100", archive_type="MAINTENANCE_CONTRACT",
                             sql_template="SELECT business_id, owner_name, property_address, trade_price FROM v_archive_1100_cq WHERE division_id = :division_id",
                             description="朝阳区买卖合同查询", is_active=True),
             ]
@@ -394,10 +403,11 @@ def create_test_data():
                 Menu(id=10, name="模板验证", code="dg-template-validation", path="/data-governance/template-validation", component="/data-governance/template-validation/index", icon="FileCheck", order_num=1, menu_type="menu", parent_id=2, is_visible=True),
                 Menu(id=11, name="模板管理", code="dg-template-list", path="/data-governance/template", component="/data-governance/template/index", icon="Files", order_num=2, menu_type="menu", parent_id=2, is_visible=True),
                 Menu(id=12, name="OCR任务", code="dg-ocr-tasks", path="/data-governance/ocr/tasks", component="/data-governance/ocr/tasks/index", icon="ClipboardList", order_num=3, menu_type="menu", parent_id=2, is_visible=True),
-                Menu(id=13, name="档案管理", code="dg-archive", path="/data-governance/archive", component="/data-governance/archive/index", icon="FolderOpen", order_num=4, menu_type="menu", parent_id=2, is_visible=True),
-                Menu(id=14, name="业务字段", code="dg-field", path="/data-governance/business-field", component="/data-governance/business-field/index", icon="List", order_num=5, menu_type="menu", parent_id=2, is_visible=True),
-                Menu(id=15, name="冲突管理", code="dg-conflict", path="/data-governance/conflict", component="/data-governance/conflict/index", icon="AlertTriangle", order_num=6, menu_type="menu", parent_id=2, is_visible=True),
-                Menu(id=16, name="统计分析", code="dg-statistics", path="/data-governance/statistics", component="/data-governance/statistics/index", icon="BarChart", order_num=7, menu_type="menu", parent_id=2, is_visible=True),
+                Menu(id=18, name="审阅工作台", code="ocr-review-workbench", path="/data-governance/ocr/review-workbench", component="/data-governance/ocr/review-workbench/index", icon="ClipboardCheck", order_num=4, menu_type="menu", parent_id=2, is_visible=True),
+                Menu(id=13, name="档案管理", code="dg-archive", path="/data-governance/archive", component="/data-governance/archive/index", icon="FolderOpen", order_num=5, menu_type="menu", parent_id=2, is_visible=True),
+                Menu(id=14, name="业务字段", code="dg-field", path="/data-governance/business-field", component="/data-governance/business-field/index", icon="List", order_num=6, menu_type="menu", parent_id=2, is_visible=True),
+                Menu(id=15, name="冲突管理", code="dg-conflict", path="/data-governance/conflict", component="/data-governance/conflict/index", icon="AlertTriangle", order_num=7, menu_type="menu", parent_id=2, is_visible=True),
+                Menu(id=16, name="统计分析", code="dg-statistics", path="/data-governance/statistics", component="/data-governance/statistics/index", icon="BarChart", order_num=8, menu_type="menu", parent_id=2, is_visible=True),
                 Menu(id=17, name="用户组管理", code="sys-user-group", path="/admin/user-group", component="/admin/user-group/index", icon="Users", order_num=6, menu_type="menu", parent_id=3, is_visible=True),
                 # 系统管理子菜单
                 Menu(id=20, name="权限管理", code="sys-permission", path="/admin/permissions", component="/admin/permissions/index", icon="Lock", order_num=1, menu_type="menu", parent_id=3, is_visible=True),
@@ -411,22 +421,29 @@ def create_test_data():
                 if not existing:
                     session.merge(m)
 
+            session.flush()
+            menu_id_map = {
+                menu.code: int(menu.id)
+                for menu in session.exec(select(Menu)).all()
+                if menu.code is not None and menu.id is not None
+            }
+
             # ========== 16. 角色-菜单关联 ==========
             # 菜单 ID: 1=首页, 2=数据治理(父), 3=系统管理(父)
-            #          10-16=数据治理子菜单, 20-24=系统管理子菜单
-            all_menu_ids = [1, 2, 3, 10, 11, 12, 13, 14, 15, 16, 17, 20, 21, 22, 23, 24]
-            dg_menu_ids = [10, 11, 12, 13, 14, 15, 16]
+            #          10-18=数据治理子菜单, 20-24=系统管理子菜单
+            all_menu_ids = [1, 2, 3, 10, 11, 12, 18, 13, 14, 15, 16, 17, 20, 21, 22, 23, 24]
+            dg_menu_ids = [10, 11, 12, 18, 13, 14, 15, 16]
             sys_menu_ids = [20, 21, 22, 23, 24, 17]
-            basic_menu_ids = [10, 11, 12, 13]  # 基础菜单
+            basic_menu_ids = [10, 11, 12, 18, 13]  # 基础菜单
 
             role_menus = [
                 # SUPER_ADMIN (role_id=1) -> 所有菜单
-                *[RoleMenu(role_id=1, menu_id=mid) for mid in all_menu_ids],
+                *[RoleMenu(role_id=1, menu_id=menu_id_map[m.code]) for m in menus if m.code in menu_id_map],
                 # CITY_ADMIN (role_id=2) -> 数据治理 + 系统管理(权限/用户/角色)
-                *[RoleMenu(role_id=2, menu_id=mid) for mid in dg_menu_ids],
-                *[RoleMenu(role_id=2, menu_id=mid) for mid in [20, 21, 22]],  # 权限/用户/角色管理
+                *[RoleMenu(role_id=2, menu_id=menu_id_map[m.code]) for m in menus if m.code in {"dg-template-validation", "dg-template-list", "dg-ocr-tasks", "ocr-review-workbench", "dg-archive", "dg-field", "dg-conflict", "dg-statistics"}],
+                *[RoleMenu(role_id=2, menu_id=menu_id_map[m]) for m in ["sys-permission", "sys-user", "sys-role"] if m in menu_id_map],  # 权限/用户/角色管理
                 # OPERATOR (role_id=4) -> 基础菜单
-                *[RoleMenu(role_id=4, menu_id=mid) for mid in basic_menu_ids],
+                *[RoleMenu(role_id=4, menu_id=menu_id_map[m.code]) for m in menus if m.code in {"dg-template-validation", "dg-template-list", "dg-ocr-tasks", "ocr-review-workbench", "dg-archive"}],
             ]
             for rm in role_menus:
                 existing = session.exec(select(RoleMenu).where(

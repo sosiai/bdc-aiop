@@ -285,6 +285,13 @@ def delete_archive(*, session: Session, archive_id: int) -> bool:
 
 def create_archive_file(*, session: Session, file_in: dict) -> ArchiveFile:
     """创建档案文件记录"""
+    if file_in.get("division_id") is None:
+        archive_id = file_in.get("archive_id")
+        if archive_id is not None:
+            archive = get_archive(session=session, archive_id=archive_id)
+            file_in["division_id"] = archive.division_id if archive else 0
+        else:
+            file_in["division_id"] = 0
     file_record = ArchiveFile(**file_in)
     session.add(file_record)
     session.commit()

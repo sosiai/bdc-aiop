@@ -387,6 +387,7 @@ async def update_template_fields(
         system_prompt=template.system_prompt,
         user_prompt=template.user_prompt,
         output_schema=template.output_schema,
+        division_id=template.division_id if template.division_id is not None else 0,
     )
     session.add(new_version)
     await session.flush()
@@ -408,6 +409,7 @@ async def update_template_fields(
             archive_type_priority=field_data.archive_type_priority,
             description=field_data.description,
             enum_values=field_data.enum_values,
+            division_id=template.division_id if template.division_id is not None else 0,
         )
         session.add(field)
         await session.flush()
@@ -419,6 +421,7 @@ async def update_template_fields(
                 label=rf_data.label,
                 json_key=rf_data.json_key,
                 priority=rf_data.priority,
+                division_id=template.division_id if template.division_id is not None else 0,
             )
             session.add(rf)
 

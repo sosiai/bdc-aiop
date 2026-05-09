@@ -5,6 +5,7 @@ from typing import Optional, List, Tuple
 from datetime import datetime
 from sqlmodel import Session, select
 
+from app.systems.data_governance.archive.models import Archive
 from .models import VerificationTask
 
 
@@ -12,6 +13,18 @@ def create_verification_task(
     *, session: Session, task_in: dict
 ) -> VerificationTask:
     """创建验证任务"""
+    if task_in.get("division_id") is None:
+        archive_id = task_in.get("archive_id")
+        if archive_id is not None:
+            archive = session.exec(
+                select(Archive).where(
+                    Archive.id == archive_id,
+                    Archive.is_deleted.is_(False),
+                )
+            ).first()
+            task_in["division_id"] = archive.division_id if archive else 0
+        else:
+            task_in["division_id"] = 0
     task = VerificationTask(**task_in)
     session.add(task)
     session.commit()

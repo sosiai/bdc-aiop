@@ -26,6 +26,7 @@ class OcrReturnFieldCreate(BaseModel):
     label: str = Field(max_length=100)
     json_key: str = Field(max_length=100)
     priority: int = Field(default=1, ge=1)
+    division_id: int = Field(default=0, ge=0)
 
 
 class OcrReturnFieldResponse(BaseModel):
@@ -35,6 +36,7 @@ class OcrReturnFieldResponse(BaseModel):
     label: str
     json_key: str
     priority: int
+    division_id: int
 
 
 class TemplateFieldCreate(BaseModel):
@@ -47,6 +49,7 @@ class TemplateFieldCreate(BaseModel):
     archive_type_priority: int = Field(default=1, ge=1)
     description: str | None = None
     enum_values: list[str] | None = None
+    division_id: int = Field(default=0, ge=0)
     return_fields: list[OcrReturnFieldCreate] = Field(default_factory=list)
 
 
@@ -61,6 +64,7 @@ class TemplateFieldResponse(BaseModel):
     archive_type_priority: int
     description: str | None
     enum_values: list[str] | None
+    division_id: int
     return_fields: list[OcrReturnFieldResponse]
 
 
@@ -72,6 +76,7 @@ class TemplateVersionCreate(BaseModel):
     system_prompt: str | None = None
     user_prompt: str | None = None
     output_schema: dict[str, Any] | None = None
+    division_id: int = Field(default=0, ge=0)
     fields: list[TemplateFieldCreate] = Field(default_factory=list)
 
 
@@ -86,6 +91,7 @@ class TemplateVersionResponse(BaseModel):
     system_prompt: str | None
     user_prompt: str | None
     output_schema: dict[str, Any] | None
+    division_id: int
     created_at: datetime
 
 
@@ -196,6 +202,7 @@ class OcrSubtaskResponse(BaseModel):
     business_id: str | None
     archive_id: int | None
     archive_type: str | None
+    division_id: int
     template_version_id: int | None
     status: SubtaskStatus
     retry_count: int
@@ -243,9 +250,14 @@ class OcrResultFieldResponse(BaseModel):
     ocr_result_id: int
     field_key: str
     field_category: str
+    field_path: str | None
+    source_name: str | None
+    field_order: int
+    field_type: str
+    division_id: int
     field_value: str | None
     field_confidence: float | None
-    field_bbox: dict | None
+    field_bbox: list[float] | None
     field_page: int | None
     parent_key: str | None
     line_index: int
@@ -255,7 +267,16 @@ class OcrResultFieldResponse(BaseModel):
     audited_by: int | None
     audited_at: datetime | None
     audit_comment: str | None
+    review_status: str
+    review_result: str | None
+    issue_category: str | None
+    issue_subcategory: str | None
+    review_note: str | None
+    reviewed_by: int | None
+    reviewed_at: datetime | None
     created_at: datetime
+
+    model_config = {"from_attributes": True}
 
 
 class OcrResultUnionResponse(BaseModel):
@@ -280,7 +301,94 @@ class OcrResultUnionResponse(BaseModel):
     audited_at: datetime | None
     field_corrected_value: str | None
     audit_comment: str | None
+    review_status: str
+    review_result: str | None
+    issue_category: str | None
+    issue_subcategory: str | None
+    review_note: str | None
+    reviewed_by: int | None
+    reviewed_at: datetime | None
     created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class ReviewWorkbenchOptionResponse(BaseModel):
+    """审阅工作台筛选项"""
+
+    value: int | str
+    label: str
+    total_count: int = 0
+    completed_count: int = 0
+
+
+class ReviewWorkbenchFileResponse(BaseModel):
+    """审阅工作台文件预览"""
+
+    file_id: int
+    file_name: str
+    file_path: str | None
+    preview_url: str
+    page_number: int
+
+
+class ReviewWorkbenchFieldResponse(OcrResultFieldResponse):
+    """审阅工作台字段响应"""
+
+    pass
+
+
+class ReviewWorkbenchBusinessResponse(BaseModel):
+    """审阅工作台业务响应"""
+
+    result_id: int
+    task_id: int
+    subtask_id: int
+    batch_id: int | None
+    batch_name: str
+    archive_type: str
+    business_id: str
+    business_no: str
+    archive_id: int | None
+    archive_code: str | None
+    archive_title: str | None
+    owner: str | None
+    pages: int
+    workflow_state: str
+    total_fields: int
+    confirmed_fields: int
+    rejected_fields: int
+    uncertain_fields: int
+    pending_fields: int
+    review_rate: float
+    raw_json: dict[str, Any] | None
+    file_previews: list[ReviewWorkbenchFileResponse] = Field(default_factory=list)
+    fields: list[ReviewWorkbenchFieldResponse] = Field(default_factory=list)
+
+
+class ReviewWorkbenchFieldUpdateRequest(BaseModel):
+    """审阅工作台字段更新"""
+
+    field_id: int
+    review_status: str = Field(pattern="^(pending|confirmed|rejected|uncertain)$")
+    review_result: str | None = Field(default=None)
+    issue_category: str | None = None
+    issue_subcategory: str | None = None
+    review_note: str | None = None
+    field_corrected_value: str | None = None
+
+
+class ReviewWorkbenchBatchUpdateRequest(BaseModel):
+    """审阅工作台批量提交"""
+
+    fields: list[ReviewWorkbenchFieldUpdateRequest] = Field(default_factory=list)
+
+
+class ReviewWorkbenchOptionsResponse(BaseModel):
+    """审阅工作台筛选选项"""
+
+    batch_options: list[ReviewWorkbenchOptionResponse] = Field(default_factory=list)
+    archive_type_options: list[ReviewWorkbenchOptionResponse] = Field(default_factory=list)
 
 
 class TemplateFieldMappingCreate(BaseModel):
@@ -290,6 +398,7 @@ class TemplateFieldMappingCreate(BaseModel):
     priority: int = Field(default=1, ge=1)
     mapping_type: str = Field(default="direct", max_length=20)
     transform_rule: dict | None = None
+    division_id: int = Field(default=0, ge=0)
 
 
 class TemplateFieldMappingResponse(BaseModel):
@@ -301,6 +410,7 @@ class TemplateFieldMappingResponse(BaseModel):
     priority: int
     mapping_type: str
     transform_rule: dict | None
+    division_id: int
     created_at: datetime
 
 
@@ -645,6 +755,7 @@ class OcrTemplateHistoryResponse(BaseModel):
     operator_id: int | None
     detail: str | None
     version: str | None
+    division_id: int
     created_at: datetime
 
     model_config = {"from_attributes": True}

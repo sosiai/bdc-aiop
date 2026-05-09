@@ -13,6 +13,7 @@ def get_datetime_utc():
 
 class VerificationTaskBase(SQLModel):
     """验证任务基类"""
+    division_id: int = Field(default=0, description="所属区县")
     validation_id: int = Field(description="关联的验证任务ID")
     archive_id: int = Field(description="档案ID")
     field_name: str = Field(max_length=100, description="字段名称")

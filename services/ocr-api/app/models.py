@@ -50,6 +50,19 @@ class Archive(SQLModel, table=True):
     archive_type: str = Field(max_length=50)
 
 
+class ArchiveType(SQLModel, table=True):
+    """简化档案类型模型，仅用于主数据查询"""
+    __tablename__ = "bdc_archive_type"
+
+    id: int = Field(default=None, primary_key=True)
+    type_code: str = Field(max_length=50)
+    type_name: str = Field(max_length=100)
+    sort_order: int = Field(default=0)
+    is_public: bool = Field(default=False)
+    division_id: int | None = Field(default=None)
+    is_active: bool = Field(default=True)
+
+
 # ===== 枚举定义 =====
 
 
@@ -185,6 +198,7 @@ class TemplateVersion(TimestampMixin, table=True):
     system_prompt: str | None = Field(default=None)
     user_prompt: str | None = Field(default=None)
     output_schema: dict[str, Any] | None = Field(default=None, sa_type=JSONType)
+    division_id: int = Field(default=0, nullable=False, index=True)
 
     template: OcrTemplate | None = Relationship(back_populates="versions")
     fields: list["TemplateField"] = Relationship(
@@ -209,6 +223,7 @@ class TemplateField(TimestampMixin, table=True):
     archive_type_priority: int = Field(default=1, nullable=False)  # 档案类型优先级
     description: str | None = Field(default=None, max_length=500)
     enum_values: list[str] | None = Field(default=None, sa_type=JSONType)
+    division_id: int = Field(default=0, nullable=False, index=True)
 
     version: TemplateVersion | None = Relationship(back_populates="fields")
     return_fields: list["OcrReturnField"] = Relationship(
@@ -238,6 +253,7 @@ class TemplateFieldMapping(SQLModel, table=True):
     # 映射类型
     mapping_type: str = Field(default="direct", max_length=20)  # direct/transform/conditional
     transform_rule: dict | None = Field(default=None, sa_type=JSONType)
+    division_id: int = Field(default=0, nullable=False, index=True)
 
     created_at: datetime | None = Field(default_factory=get_datetime_utc)
 
@@ -256,6 +272,7 @@ class OcrReturnField(TimestampMixin, table=True):
     label: str = Field(max_length=100, nullable=False)  # 字段标签
     json_key: str = Field(max_length=100, nullable=False)  # JSON key
     priority: int = Field(default=1, nullable=False)  # 优先级
+    division_id: int = Field(default=0, nullable=False, index=True)
 
     template_field: TemplateField | None = Relationship(back_populates="return_fields")
 
@@ -310,6 +327,7 @@ class OcrSubtask(TimestampMixin, SoftDeleteMixin, table=True):
     business_id: str = Field(default=None, max_length=100)  # 业务ID
     archive_id: int | None = Field(default=None)
     archive_type: str = Field(default=None, max_length=50)  # 档案类型
+    division_id: int = Field(default=0, nullable=False, index=True)
     template_version_id: int | None = Field(default=None)
     status: SubtaskStatus = Field(default=SubtaskStatus.PENDING, nullable=False)
     retry_count: int = Field(default=0, nullable=False)
@@ -391,24 +409,36 @@ class OcrResultField(SQLModel, table=True):
     # 字段标识
     field_key: str = Field(max_length=100, nullable=False)
     field_category: str = Field(default="SCALAR", max_length=20)  # SCALAR/OBJECT/TABLE
+    field_path: str | None = Field(default=None, max_length=255)
+    source_name: str | None = Field(default=None, max_length=100)
+    field_order: int = Field(default=0)
+    field_type: str = Field(default="scalar", max_length=20)  # scalar/object/array_item
+    division_id: int = Field(default=0, nullable=False, index=True)
 
     # 字段值
     field_value: str | None = Field(default=None)
     field_confidence: float | None = Field(default=None)
-    field_bbox: dict | None = Field(default=None, sa_type=JSONType)
+    field_bbox: list[float] | None = Field(default=None, sa_type=JSONType)
     field_page: int | None = Field(default=None)
 
     # 层级定位（OBJECT/TABLE 类型）
     parent_key: str | None = Field(max_length=100)
     line_index: int = Field(default=0)
 
-    # 字段级审核状态
+    # 字段级审核状态（兼容旧 audit 字段，同时新增 review 字段）
     audit_status: str = Field(default="pending", max_length=20)
     audit_decision: str | None = Field(max_length=20)
     field_corrected_value: str | None = Field(default=None)
     audited_by: int | None = Field(default=None)
     audited_at: datetime | None = Field(default=None)
     audit_comment: str | None = Field(default=None)
+    review_status: str = Field(default="pending", max_length=20)
+    review_result: str | None = Field(default=None, max_length=20)
+    issue_category: str | None = Field(default=None, max_length=50)
+    issue_subcategory: str | None = Field(default=None, max_length=100)
+    review_note: str | None = Field(default=None)
+    reviewed_by: int | None = Field(default=None)
+    reviewed_at: datetime | None = Field(default=None)
 
     created_at: datetime | None = Field(default_factory=get_datetime_utc)
 
@@ -449,6 +479,13 @@ class OcrResultUnion(SQLModel, table=True):
     audited_at: datetime | None = Field(default=None)
     field_corrected_value: str | None = Field(default=None)
     audit_comment: str | None = Field(default=None)
+    review_status: str = Field(default="pending", max_length=20)
+    review_result: str | None = Field(default=None, max_length=20)
+    issue_category: str | None = Field(default=None, max_length=50)
+    issue_subcategory: str | None = Field(default=None, max_length=100)
+    review_note: str | None = Field(default=None)
+    reviewed_by: int | None = Field(default=None)
+    reviewed_at: datetime | None = Field(default=None)
 
     created_at: datetime | None = Field(default_factory=get_datetime_utc)
 
@@ -570,3 +607,4 @@ class OcrTemplateHistory(TimestampMixin, table=True):
     operator_id: int | None = Field(default=None, description="操作用户ID")
     detail: str | None = Field(default=None, max_length=1000, description="变更详情 JSON")
     version: str | None = Field(default=None, max_length=20, description="关联版本号")
+    division_id: int = Field(default=0, nullable=False, index=True)

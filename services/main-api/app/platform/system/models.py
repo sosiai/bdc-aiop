@@ -258,6 +258,7 @@ class DataSourcePublic(DataSourceBase):
 
 class DataSourceSqlBase(SQLModel):
     """SQL模板基础属性"""
+    division_id: int = Field(default=0, description="所属区县")
     data_source_id: int = Field(description="数据源ID")
     source_type: str = Field(max_length=20, description="数据来源类型：1100/2020/1910")
     archive_type: str = Field(max_length=50, description="档案类型编码")
@@ -374,6 +375,7 @@ class PromptTemplatePublic(PromptTemplateBase):
 
 class OcrModelBase(SQLModel):
     """OCR模型基础属性"""
+    division_id: int = Field(default=0, description="所属区县")
     model_name: str = Field(max_length=100, description="模型名称")
     provider: str = Field(max_length=20, description="提供方：internal/ollama/custom")
     endpoint_url: Optional[str] = Field(default=None, max_length=500, description="API端点URL")

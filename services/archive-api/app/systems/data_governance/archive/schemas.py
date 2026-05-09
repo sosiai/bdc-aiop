@@ -110,6 +110,7 @@ class ArchiveUpdateRequest(BaseModel):
 class ArchiveFileResponse(BaseModel):
     """文件响应"""
     id: int
+    division_id: int
     archive_id: int
     file_uuid: str
     file_name: str

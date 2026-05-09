@@ -127,6 +127,7 @@ async def create_validation(
             system_prompt=template.system_prompt or "",
             user_prompt=template.user_prompt or "",
             output_schema=template.output_schema or {},
+            division_id=template.division_id if template.division_id is not None else 0,
         )
         session.add(new_version)
         await session.flush()

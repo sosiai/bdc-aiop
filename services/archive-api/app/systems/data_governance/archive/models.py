@@ -155,6 +155,7 @@ class Archive(ArchiveBase, table=True):
 
 class ArchiveFileBase(SQLModel):
     """文件基础属性"""
+    division_id: int = Field(default=0, description="所属区县")
     archive_id: int = Field(description="档案ID")
     file_uuid: str = Field(max_length=100, description="文件UUID")
     file_name: str = Field(max_length=255, description="原始文件名")
@@ -254,6 +255,7 @@ class DataSource(DataSourceBase, table=True):
 
 class DataSourceSqlBase(SQLModel):
     """SQL模板基础属性"""
+    division_id: int = Field(default=0, description="所属区县")
     data_source_id: int = Field(description="数据源ID")
     source_type: str = Field(max_length=20, description="数据来源类型：1100/2020/1910")
     archive_type: str = Field(max_length=50, description="档案类型编码")
