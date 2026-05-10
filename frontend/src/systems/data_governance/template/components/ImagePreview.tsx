@@ -336,7 +336,7 @@ export function ImagePreview({
   const displayScale = fitScale * zoom
 
   return (
-    <div className="flex flex-col">
+    <div className="flex h-full min-h-0 flex-col">
       {/* 工具栏 */}
       <div className="flex items-center justify-between p-2 border-b border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shrink-0">
         <div className="flex items-center gap-1">
@@ -402,11 +402,11 @@ export function ImagePreview({
       {/* 图片显示区域 */}
       <div
         ref={scrollContainerRef}
-        className="relative !bg-slate-50 dark:!bg-slate-800 overflow-auto min-h-[300px] max-h-[70vh]"
+        className="relative min-h-0 flex-1 overflow-auto !bg-slate-50 dark:!bg-slate-800"
       >
         <div
           ref={previewViewportRef}
-          className="flex min-h-[300px] items-center justify-center p-4"
+          className="flex h-full min-h-[300px] items-center justify-center p-4"
         >
         {imageUrl ? (
           isPdf ? (
@@ -529,7 +529,7 @@ export function ImagePreview({
 
       {/* Lightbox 弹窗 */}
       <Dialog open={lightboxOpen} onOpenChange={setLightboxOpen}>
-        <DialogContent className="max-w-[95vw] max-h-[95vh] p-0 overflow-hidden bg-black/90 border-none flex items-center justify-center">
+        <DialogContent className="!max-w-none sm:!max-w-[70vw] h-[99vh] !w-[70vw] max-h-[99vh] max-w-[70vw] p-0 overflow-hidden bg-black/90 border-none flex items-center justify-center">
           <DialogTitle className="sr-only">图片预览 - 第 {currentPage} / {totalPages} 页</DialogTitle>
           <DialogDescription className="sr-only">按 ESC 关闭，左右箭头切换页面</DialogDescription>
 
@@ -573,7 +573,7 @@ export function ImagePreview({
           )}
 
           {/* Lightbox 图片/PDF */}
-          <div className="w-full h-full flex items-center justify-center overflow-hidden">
+          <div className="h-full w-full px-1 pb-1 pt-12 flex items-center justify-center overflow-hidden">
             {imageUrl && (() => {
               const isPdfInLightbox = (currentFile?.file_path?.toLowerCase().endsWith(".pdf") || currentFile?.file_name?.toLowerCase().endsWith(".pdf")) ?? false
               return isPdfInLightbox ? (
@@ -586,7 +586,7 @@ export function ImagePreview({
                 <img
                   src={imageUrl}
                   alt={`档案第 ${currentPage} 页`}
-                  className="max-w-full max-h-full object-contain shadow-lg"
+                  className="max-w-[99vw] max-h-[92vh] object-contain shadow-lg"
                   style={{
                     transform: `rotate(${lightboxRotation}deg) scale(${lightboxZoom})`,
                     transformOrigin: "center center",

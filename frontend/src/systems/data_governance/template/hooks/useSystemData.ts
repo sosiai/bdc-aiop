@@ -106,9 +106,16 @@ export function useSystemData() {
     setLoadingArchiveTypes(true)
     setArchiveTypesError(null)
     try {
-      const types = await systemApi.listArchiveTypes({ is_active: true })
+      const { selectedDivisionId } = useTemplateStore.getState()
+      const rawTypes = await systemApi.listArchiveTypes({
+        is_active: true,
+        division_id: selectedDivisionId ?? undefined,
+      })
+      const types = Array.isArray(rawTypes)
+        ? rawTypes
+        : ((rawTypes as { data?: typeof rawTypes }).data ?? [])
       // 保存档案类型名称列表（用于下拉显示）
-      setArchiveTypes(types.map((t) => t.type_name))
+      setArchiveTypes(types.map((t) => t.type_name).filter(Boolean))
       // 构建 type_name -> type_code 的映射（用于保存时获取 code）
       const nameToCode: Record<string, string> = {}
       // 构建 type_code -> type_name 的反向映射（用于从模板加载时反查）

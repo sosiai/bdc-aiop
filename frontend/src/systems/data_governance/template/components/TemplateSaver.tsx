@@ -83,7 +83,7 @@ export function TemplateSaver({
             className="flex gap-4"
           >
             <div className="flex items-center space-x-2">
-              <RadioGroupItem value="draft" id="draft" />
+              <RadioGroupItem value="DRAFT" id="draft" />
               <Label htmlFor="draft" className="text-xs cursor-pointer">
                 草稿
               </Label>

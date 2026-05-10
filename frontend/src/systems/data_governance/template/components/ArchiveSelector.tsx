@@ -179,9 +179,9 @@ export function ArchiveSelector({
   )
 
   return (
-    <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4 shadow-sm">
+    <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 shadow-sm">
       {/* 标题 */}
-      <div className="flex items-center gap-2 mb-4 border-b border-slate-50 dark:border-slate-700 pb-2">
+      <div className="flex items-center gap-2 mb-3 border-b border-slate-50 dark:border-slate-700 pb-2">
         <span className="w-5 h-5 bg-primary text-primary-foreground rounded-full flex items-center justify-center text-[10px] font-black">
           1
         </span>
@@ -191,7 +191,7 @@ export function ArchiveSelector({
       </div>
 
       {/* 模式切换 */}
-      <div className="flex bg-slate-100 dark:bg-slate-700/50 p-0.5 rounded-lg mb-4 w-fit">
+      <div className="flex bg-slate-100 dark:bg-slate-700/50 p-0.5 rounded-lg mb-3 w-fit">
         <Button
           type="button"
           variant={uploadMode === "existing" ? "default" : "ghost"}
@@ -215,10 +215,10 @@ export function ArchiveSelector({
 
       {/* 选择已有档案 */}
       {uploadMode === "existing" ? (
-        <div className="space-y-4">
+        <div className="space-y-3">
           {/* 搜索条件 */}
-          <div className="flex items-center gap-2">
-            <div className="flex flex-1 gap-2 min-w-0">
+          <div className="grid grid-cols-2 gap-2">
+            <div className="min-w-0">
               <Select
                 value={selectedBatchId || "all"}
                 onValueChange={(v) => onSetBatchId(v === "all" ? "" : v)}
@@ -230,10 +230,10 @@ export function ArchiveSelector({
                       : ""
                   }`}
                 >
-                  <SelectValue placeholder="档案批次 *" />
+                  <SelectValue placeholder="请选择档案批次" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">全部批次</SelectItem>
+                  <SelectItem value="all">请选择档案批次</SelectItem>
                   {archiveBatches.map((b) => (
                     <SelectItem key={b.id} value={String(b.id)}>
                       {b.name}
@@ -241,7 +241,9 @@ export function ArchiveSelector({
                   ))}
                 </SelectContent>
               </Select>
+            </div>
 
+            <div className="min-w-0">
               <Select
                 value={selectedArchiveType || "all"}
                 onValueChange={(v) => onSetArchiveType(v === "all" ? "" : v)}
@@ -253,10 +255,10 @@ export function ArchiveSelector({
                       : ""
                   }`}
                 >
-                  <SelectValue placeholder="档案类别 *" />
+                  <SelectValue placeholder="请选择档案类型" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">全部类别</SelectItem>
+                  <SelectItem value="all">请选择档案类型</SelectItem>
                   {archiveTypes.map((t) => (
                     <SelectItem key={t} value={t}>
                       {t}
@@ -269,27 +271,27 @@ export function ArchiveSelector({
 
           {/* 业务号搜索 */}
           <div className="flex items-center gap-2">
-            <div className="relative flex-1 min-w-0">
+            <div className="relative min-w-0 flex-1">
               <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
               <Input
                 placeholder="业务号"
                 value={archiveKeyword}
                 onChange={(e) => onSetKeyword(e.target.value)}
-                className="pl-8 text-xs"
+                className="h-9 w-full pl-8 text-xs"
               />
             </div>
             <Button
               variant="outline"
               size="sm"
               onClick={onResetSearch}
-              className="text-xs"
+              className="h-9 shrink-0 px-3 text-xs"
             >
               重置
             </Button>
             <Button
               size="sm"
               onClick={onSearch}
-              className="text-xs bg-primary hover:bg-primary/90"
+              className="h-9 shrink-0 px-3 text-xs bg-primary hover:bg-primary/90"
             >
               查询
             </Button>

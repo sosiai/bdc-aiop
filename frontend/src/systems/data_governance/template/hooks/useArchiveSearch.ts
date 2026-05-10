@@ -82,6 +82,7 @@ export function useArchiveSearch() {
     uploadMode,
     selectedBatchId,
     selectedArchiveType,
+    archiveTypeNameToCode,
     archiveKeyword,
     loadingBatches,
     loadingArchives,
@@ -98,8 +99,16 @@ export function useArchiveSearch() {
   const loadBatches = useCallback(async () => {
     setLoadingBatches(true)
     try {
-      const response = await archiveApi.listBatches({ page_size: 100 })
-      setArchiveBatches(response.items.map(convertBatch))
+      const response = await archiveApi.listBatches({
+        page_size: 100,
+      })
+      const batchItems =
+        (response as { items?: Array<{ id: number; batch_name: string }> })
+          .items ??
+        ((response as {
+          data?: { items?: Array<{ id: number; batch_name: string }> }
+        }).data?.items ?? [])
+      setArchiveBatches(batchItems.map(convertBatch))
     } catch (error) {
       console.error("加载批次失败:", error)
     } finally {
@@ -111,12 +120,16 @@ export function useArchiveSearch() {
   const loadArchives = useCallback(
     async (page = 1) => {
       setLoadingArchives(true)
+      const archiveTypeCode =
+        selectedArchiveType
+          ? (archiveTypeNameToCode[selectedArchiveType] ?? selectedArchiveType)
+          : undefined
       try {
         const rawResponse = await archiveApi.listArchives({
           page,
           page_size: 5,
           batch_id: selectedBatchId ? Number(selectedBatchId) : undefined,
-          archive_type: selectedArchiveType || undefined,
+          archive_type: archiveTypeCode,
           business_id: archiveKeyword || undefined,
         })
         const data = unwrapResponse(rawResponse)
@@ -133,6 +146,7 @@ export function useArchiveSearch() {
     [
       selectedBatchId,
       selectedArchiveType,
+      archiveTypeNameToCode,
       archiveKeyword,
       setArchives,
       setArchivePage,
@@ -147,13 +161,17 @@ export function useArchiveSearch() {
     if (!archiveKeyword.trim()) {
       return loadArchives(1)
     }
+    const archiveTypeCode =
+      selectedArchiveType
+        ? (archiveTypeNameToCode[selectedArchiveType] ?? selectedArchiveType)
+        : undefined
     setLoadingArchives(true)
     try {
       const rawResponse = await archiveApi.listArchives({
         page: 1,
         page_size: 5,
         batch_id: selectedBatchId ? Number(selectedBatchId) : undefined,
-        archive_type: selectedArchiveType || undefined,
+        archive_type: archiveTypeCode,
         business_id: archiveKeyword,
       })
       const data = unwrapResponse(rawResponse)
@@ -170,6 +188,7 @@ export function useArchiveSearch() {
     archiveKeyword,
     selectedBatchId,
     selectedArchiveType,
+    archiveTypeNameToCode,
     loadArchives,
     setArchives,
     setArchivePage,

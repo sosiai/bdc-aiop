@@ -99,6 +99,22 @@ export function useTemplate() {
     setValidationError,
   } = store
 
+  const normalizeTemplateStatus = useCallback(
+    (status?: string): TemplateStatus => {
+      if (!status) return "DRAFT"
+      const normalized = status.toUpperCase()
+      if (
+        normalized === "DRAFT" ||
+        normalized === "OFFICIAL" ||
+        normalized === "DEPRECATED"
+      ) {
+        return normalized as TemplateStatus
+      }
+      return "DRAFT"
+    },
+    [],
+  )
+
   const buildDraft = useCallback(
     (): TemplateDraft => ({
       templateName,
@@ -368,7 +384,7 @@ export function useTemplate() {
         if (template) {
           setCurrentTemplateId(templateId)
           setTemplateName(template.name ?? "")
-          setTemplateStatus((template.status ?? "draft") as TemplateStatus)
+          setTemplateStatus(normalizeTemplateStatus(template.status))
           setSystemPrompt(template.system_prompt ?? "")
           setUserPrompt(template.user_prompt ?? "")
 
@@ -592,6 +608,7 @@ export function useTemplate() {
     [
       setCurrentTemplateId,
       setTemplateName,
+      normalizeTemplateStatus,
       setTemplateStatus,
       setOcrModel,
       setSystemPrompt,

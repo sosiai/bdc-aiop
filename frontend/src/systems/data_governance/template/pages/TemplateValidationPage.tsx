@@ -6,10 +6,9 @@
  */
 
 import { useNavigate, useParams } from "@tanstack/react-router"
-import { useCallback, useEffect, useRef } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Card } from "@/components/ui/card"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { cn } from "@/lib/utils"
 import { usePageTitle } from "@/routes/_layout"
 import {
   useArchiveSearch,
@@ -21,7 +20,7 @@ import {
   useTemplate,
   useTemplateStore,
 } from ".."
-import { archiveApi } from "../api"
+import { archiveApi, ocrApi } from "../api"
 import { ArchiveSelector } from "../components/ArchiveSelector"
 import { FieldConfiguration } from "../components/FieldConfiguration"
 import { ImagePreview } from "../components/ImagePreview"
@@ -148,15 +147,20 @@ export function TemplateValidationPage() {
   const hasLocalImagePreview = uploadedFiles.some((file) =>
     file.type.startsWith("image/"),
   )
+  const [localPreviewUrls, setLocalPreviewUrls] = useState<string[]>([])
+  const effectivePreviewUrls =
+    uploadMode === "upload" && uploadedPreviewUrls.length === 0
+      ? localPreviewUrls
+      : uploadedPreviewUrls
   const isPreparingUploadPreview =
     uploadMode === "upload" &&
     uploadedFiles.length > 0 &&
-    uploadedPreviewUrls.length === 0
+    effectivePreviewUrls.length === 0
   const previewTotalPages =
     uploadMode === "upload"
       ? Math.max(
           1,
-          uploadedPreviewUrls.length ||
+          effectivePreviewUrls.length ||
             (hasLocalImagePreview ? uploadedFiles.length : 0),
         )
       : (selectedArchive?.pages ?? 1)
@@ -179,9 +183,17 @@ export function TemplateValidationPage() {
         useTemplateStore.getState()
       setLoadingBatches(true)
       try {
-        const response = await archiveApi.listBatches({ page_size: 100 })
+        const response = await archiveApi.listBatches({
+          page_size: 100,
+        })
+        const batchItems =
+          (response as { items?: Array<{ id: number; batch_name: string }> })
+            .items ??
+          ((response as {
+            data?: { items?: Array<{ id: number; batch_name: string }> }
+          }).data?.items ?? [])
         setArchiveBatches(
-          response.items.map((batch: { id: number; batch_name: string }) => ({
+          batchItems.map((batch: { id: number; batch_name: string }) => ({
             id: String(batch.id),
             name: batch.batch_name,
           })),
@@ -216,7 +228,41 @@ export function TemplateValidationPage() {
     if (currentTemplateId) return
 
     if (archiveTypeLabel) {
-      setTemplateName(`${archiveTypeLabel} OCR 模板 v1.0`)
+      const currentName = useTemplateStore.getState().templateName.trim()
+      const autoNamePattern = /OCR 模板 v1\.0(?:-\d{3})?$/
+      if (currentName && !autoNamePattern.test(currentName)) return
+
+      const loadNextTemplateName = async () => {
+        try {
+          const { archiveTypeNameToCode } = useTemplateStore.getState()
+          const archiveTypeCode =
+            archiveTypeNameToCode[archiveTypeLabel] ?? archiveTypeLabel
+          const resp = await ocrApi.listTemplates({
+            page: 1,
+            page_size: 200,
+            archive_type: archiveTypeCode,
+          })
+
+          const prefix = `${archiveTypeLabel} OCR 模板 v1.0-`
+          const usedNumbers = resp.data
+            .map((t: { name?: string }) => t.name?.trim() ?? "")
+            .filter((name: string) => name.startsWith(prefix))
+            .map((name: string) => {
+              const suffix = name.slice(prefix.length)
+              return /^\d{3}$/.test(suffix) ? Number(suffix) : 0
+            })
+            .filter((num: number) => num > 0)
+
+          const next = (usedNumbers.length > 0 ? Math.max(...usedNumbers) : 0) + 1
+          const nextName = `${prefix}${String(next).padStart(3, "0")}`
+          setTemplateName(nextName)
+        } catch (error) {
+          console.error("加载模板名称序号失败:", error)
+          setTemplateName(`${archiveTypeLabel} OCR 模板 v1.0-001`)
+        }
+      }
+
+      void loadNextTemplateName()
     }
   }, [archiveTypeLabel, currentTemplateId, setTemplateName])
 
@@ -351,13 +397,13 @@ export function TemplateValidationPage() {
     const urls = uploadedFiles
       .filter((file) => file.type.startsWith("image/"))
       .map((file) => URL.createObjectURL(file))
-    setUploadedPreviewUrls(urls)
+    setLocalPreviewUrls(urls)
     return () => {
       urls.forEach((url) => {
         URL.revokeObjectURL(url)
       })
     }
-  }, [setUploadedPreviewUrls, uploadedFiles])
+  }, [uploadedFiles])
 
   // 上传模式下，文件添加后自动触发实际上传和预处理
   const isUploadingRef = useRef(false)
@@ -444,6 +490,8 @@ export function TemplateValidationPage() {
     if (selectedArchiveId || uploadedFiles.length > 0) return 2
     return 1
   })()
+  const hasResultViewer =
+    (result?.fields && result.fields.length > 0) || processState === "loading"
 
   return (
     <div className="flex h-full flex-col bg-slate-50 dark:bg-slate-900">
@@ -466,8 +514,8 @@ export function TemplateValidationPage() {
         </div>
       ) : null}
 
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-x-hidden overflow-y-hidden p-2.5 min-[1200px]:flex-row min-[1200px]:gap-3 min-[1200px]:p-4">
-        <div className="order-2 min-h-0 min-w-0 w-full overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-slate-200 min-[1200px]:order-1 min-[1200px]:w-[45%]">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-x-hidden overflow-y-hidden p-2.5 min-[1200px]:grid min-[1200px]:grid-cols-[minmax(0,1.12fr)_minmax(0,1fr)] min-[1200px]:items-stretch min-[1200px]:gap-3 min-[1200px]:p-4">
+        <div className="order-2 min-h-0 min-w-0 w-full overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-slate-200 min-[1200px]:order-1">
           <ScrollArea className="h-full">
             <div className="space-y-2.5">
               {expandedModules.has("archive") ? (
@@ -555,39 +603,33 @@ export function TemplateValidationPage() {
           </ScrollArea>
         </div>
 
-        <div className="order-1 flex h-full min-h-0 min-w-0 w-full flex-col gap-2.5 overflow-hidden min-[1200px]:order-2 min-[1200px]:w-[55%] min-[1200px]:gap-3">
+        <div className="order-1 flex h-full min-h-0 min-w-0 w-full flex-col gap-2.5 overflow-hidden min-[1200px]:order-2 min-[1200px]:gap-3">
           {/* ResultViewer - 有结果数据或处理中时显示，带过渡动画 */}
-          <div
-            className={cn(
-              "shrink-0 overflow-hidden transition-all duration-300 ease-in-out",
-              (result?.fields && result.fields.length > 0) ||
-                processState === "loading"
-                ? "opacity-100 max-h-[680px]"
-                : "opacity-0 max-h-0",
-            )}
-          >
-            <Card className="!bg-white dark:!bg-slate-800 !border-slate-200 dark:!border-slate-700">
-              <ResultViewer
-                processState={processState}
-                progress={progress}
-                currentStep={currentStep}
-                estimatedTime={estimatedTime}
-                result={result}
-                highlightedAnnotationId={highlightedAnnotationId}
-                onSelectField={handleSelectResultField}
-                satisfactionRating={store.satisfactionRating}
-                satisfactionFeedback={store.satisfactionFeedback}
-                onSetSatisfactionRating={setSatisfactionRating}
-                onSetSatisfactionFeedback={setSatisfactionFeedback}
-                onSubmitFeedback={submitFeedback}
-              />
-            </Card>
-          </div>
+          {hasResultViewer ? (
+            <div className="shrink-0 overflow-hidden transition-all duration-300 ease-in-out">
+              <Card className="!bg-white dark:!bg-slate-800 !border-slate-200 dark:!border-slate-700">
+                <ResultViewer
+                  processState={processState}
+                  progress={progress}
+                  currentStep={currentStep}
+                  estimatedTime={estimatedTime}
+                  result={result}
+                  highlightedAnnotationId={highlightedAnnotationId}
+                  onSelectField={handleSelectResultField}
+                  satisfactionRating={store.satisfactionRating}
+                  satisfactionFeedback={store.satisfactionFeedback}
+                  onSetSatisfactionRating={setSatisfactionRating}
+                  onSetSatisfactionFeedback={setSatisfactionFeedback}
+                  onSubmitFeedback={submitFeedback}
+                />
+              </Card>
+            </div>
+          ) : null}
 
           {/* ImagePreview - 始终显示 */}
-          <Card className="shrink-0 overflow-hidden !bg-white dark:!bg-slate-800 !border-slate-200 dark:!border-slate-700">
+          <Card className="flex min-h-0 flex-1 overflow-hidden !bg-white dark:!bg-slate-800 !border-slate-200 dark:!border-slate-700">
             <ImagePreview
-              imageUrls={uploadedPreviewUrls}
+              imageUrls={effectivePreviewUrls}
               currentPage={previewPage}
               totalPages={previewTotalPages}
               zoom={zoom}
