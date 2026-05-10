@@ -224,10 +224,10 @@ export function ArchiveSelector({
                 onValueChange={(v) => onSetBatchId(v === "all" ? "" : v)}
               >
                 <SelectTrigger
-                  className={`flex-1 text-xs ${
+                  className={`h-9 w-full text-xs ${
                     !selectedBatchId
                       ? "border-red-300 dark:border-red-500/50"
-                      : ""
+                      : "border-input"
                   }`}
                 >
                   <SelectValue placeholder="请选择档案批次" />
@@ -249,10 +249,10 @@ export function ArchiveSelector({
                 onValueChange={(v) => onSetArchiveType(v === "all" ? "" : v)}
               >
                 <SelectTrigger
-                  className={`flex-1 text-xs ${
+                  className={`h-9 w-full text-xs ${
                     !selectedArchiveType
                       ? "border-red-300 dark:border-red-500/50"
-                      : ""
+                      : "border-input"
                   }`}
                 >
                   <SelectValue placeholder="请选择档案类型" />
@@ -418,10 +418,10 @@ export function ArchiveSelector({
               >
                 <SelectValue placeholder="-- 请选择档案类别 --" />
               </SelectTrigger>
-              <SelectContent>
-                {archiveTypes.map((t) => (
-                  <SelectItem key={t} value={t}>
-                    {t}
+                <SelectContent position="item-aligned">
+                  {archiveTypes.map((t) => (
+                    <SelectItem key={t} value={t}>
+                      {t}
                   </SelectItem>
                 ))}
               </SelectContent>
