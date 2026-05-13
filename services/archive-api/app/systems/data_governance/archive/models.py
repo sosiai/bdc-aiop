@@ -12,7 +12,7 @@
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-from sqlalchemy import JSON
+from sqlalchemy import JSON, Index
 from sqlmodel import Field, SQLModel
 
 
@@ -42,6 +42,7 @@ class ArchiveBatchBase(SQLModel):
     data_source_sql_id: Optional[int] = Field(default=None, description="SQL模板ID")
     source_type: str = Field(max_length=20, description="数据来源：1100/2020/1910")
     archive_type: Optional[str] = Field(default=None, max_length=50, description="档案类型编码")
+    archive_type_name: Optional[str] = Field(default=None, max_length=100, description="档案类型名称")
     query_conditions: Optional[dict[str, Any]] = Field(default=None, sa_type=JSON, description="查询条件")
     total_count: int = Field(default=0, description="档案总数")
     status: str = Field(default=ArchiveBatchStatus.PENDING, description="状态")
@@ -80,6 +81,12 @@ class ArchiveBatch(ArchiveBatchBase, table=True):
     )
     is_deleted: bool = Field(default=False, index=True, description="是否删除")
     deleted_at: Optional[datetime] = Field(default=None, description="删除时间")
+    # 统计字段
+    processed_count: int = Field(default=0, description="已处理文件数")
+    success_count: int = Field(default=0, description="成功数")
+    failed_count: int = Field(default=0, description="失败数")
+    no_file_count: int = Field(default=0, description="无档案文件数")
+    last_progress_at: Optional[datetime] = Field(default=None, description="最后更新时间")
 
 
 # ============================================================================
@@ -100,6 +107,7 @@ class ArchiveBase(SQLModel):
     business_type: str = Field(max_length=50, description="业务类型")
     division_id: int = Field(description="所属区县")
     archive_type: str = Field(max_length=50, description="档案类型编码")
+    archive_type_name: Optional[str] = Field(default=None, max_length=100, description="档案类型名称")
     batch_id: Optional[int] = Field(default=None, description="所属批次")
     archive_code: Optional[str] = Field(default=None, max_length=100, description="档案编号")
     archive_title: Optional[str] = Field(default=None, max_length=200, description="档案标题")
@@ -192,9 +200,13 @@ class ArchiveFile(ArchiveFileBase, table=True):
     """
     档案文件表 (bdc_archive_file)
 
-    索引: PRIMARY KEY (id), UNIQUE (file_uuid), INDEX (archive_id)
+    索引: PRIMARY KEY (id), UNIQUE (file_uuid), INDEX (archive_id),
+          INDEX (is_preprocessed)
     """
     __tablename__ = "bdc_archive_file"
+    __table_args__ = (
+        Index('idx_archive_file_batch_preprocess', 'archive_id', 'is_preprocessed', 'is_deleted'),
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     created_at: Optional[datetime] = Field(

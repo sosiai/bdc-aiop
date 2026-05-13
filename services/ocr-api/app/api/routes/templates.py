@@ -23,6 +23,16 @@ from app.schemas import (
 router = APIRouter(prefix="/dg/ocr/templates", tags=["OCR Templates"])
 
 
+def _ensure_division_access(
+    requested_division_id: int | None,
+    division_ids: list[int] | None,
+) -> None:
+    if requested_division_id is None or division_ids is None:
+        return
+    if requested_division_id not in division_ids:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无权访问该区县数据")
+
+
 def _template_to_response(template: OcrTemplate) -> OcrTemplateResponse:
     """转换模板模型到响应"""
     return OcrTemplateResponse(
@@ -81,6 +91,7 @@ async def list_templates(
     page_size: int = 20,
     archive_type: str | None = None,
     status: str | None = None,
+    division_id: int | None = None,
 ) -> PaginatedResponse:
     """
     获取 OCR 模板列表
@@ -93,6 +104,7 @@ async def list_templates(
     """
     skip = (page - 1) * page_size
     division_ids = user_info.get("division_ids")
+    _ensure_division_access(division_id, division_ids)
 
     templates, total = await crud.get_templates(
         session,
@@ -100,7 +112,7 @@ async def list_templates(
         limit=page_size,
         archive_type=archive_type,
         status=status,
-        division_ids=division_ids,
+        division_ids=[division_id] if division_id is not None else division_ids,
     )
 
     return PaginatedResponse(
@@ -116,7 +128,9 @@ async def list_templates(
 @router.get("/{template_id}", response_model=OcrTemplateDetailResponse)
 async def get_template(
     session: DBSession,
+    user_info: CurrentUserInfo,
     template_id: int,
+    division_id: int | None = None,
 ) -> OcrTemplateDetailResponse:
     """
     获取模板详情
@@ -129,6 +143,15 @@ async def get_template(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="模板不存在",
         )
+    division_ids = user_info.get("division_ids")
+    _ensure_division_access(division_id, division_ids)
+    effective_divisions = [division_id] if division_id is not None else division_ids
+    if effective_divisions is not None and len(effective_divisions) > 0:
+        if template.division_id not in effective_divisions:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="模板不存在",
+            )
 
     # 获取版本信息
     versions = await crud.get_template_versions(session, template_id)

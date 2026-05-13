@@ -444,15 +444,37 @@ def get_batch_stats(*, session: Session, batch_id: int) -> dict:
     """
     获取批次统计信息
 
-    - business_count: 业务来源数量 (bdc_business_source)
-    - archive_type_count: 档案类型数量 (bdc_archive)
-    - file_count: 文件总数 (bdc_archive_file)
-    - preprocessed_count: 已预处理文件数
-    - pending_count: 待处理文件数
+    优先从 batch 表的缓存字段读取，减少 COUNT 查询
+    仅在缓存字段为空时执行全量 COUNT 查询
     """
     from sqlalchemy import func, distinct
-    from app.systems.data_governance.archive.models import ArchiveFile
+    from app.systems.data_governance.archive.models import ArchiveFile, ArchiveBatch
 
+    batch = session.get(ArchiveBatch, batch_id)
+    if not batch:
+        return None
+
+    # 如果有缓存统计，优先使用缓存
+    if batch.processed_count > 0:
+        no_file_stmt = select(func.count(Archive.id)).where(
+            Archive.batch_id == batch_id,
+            Archive.has_file == False,
+            Archive.is_deleted == False,
+        )
+        no_file_count = session.exec(no_file_stmt).first() or 0
+
+        return {
+            "batch_id": batch_id,
+            "business_count": batch.total_count,
+            "archive_type_count": 0,
+            "file_count": batch.total_count,
+            "preprocessed_count": batch.success_count or 0,
+            "pending_count": max(0, batch.total_count - batch.processed_count),
+            "no_file_count": batch.no_file_count or no_file_count,
+            "version": batch.last_progress_at.isoformat() if batch.last_progress_at else "",
+        }
+
+    # 首次查询，使用 COUNT 查询（缓存为空时）
     # 1. 业务来源数量
     business_stmt = select(func.count(BusinessSource.id)).where(
         BusinessSource.batch_id == batch_id,
@@ -499,6 +521,14 @@ def get_batch_stats(*, session: Session, batch_id: int) -> dict:
     )
     pending_count = session.exec(pending_stmt).first() or 0
 
+    # 6. 无档案文件数
+    no_file_stmt = select(func.count(Archive.id)).where(
+        Archive.batch_id == batch_id,
+        Archive.has_file == False,
+        Archive.is_deleted == False,
+    )
+    no_file_count = session.exec(no_file_stmt).first() or 0
+
     return {
         "batch_id": batch_id,
         "business_count": business_count,
@@ -506,4 +536,6 @@ def get_batch_stats(*, session: Session, batch_id: int) -> dict:
         "file_count": file_count,
         "preprocessed_count": preprocessed_count,
         "pending_count": pending_count,
+        "no_file_count": no_file_count,
+        "version": "",
     }

@@ -46,11 +46,14 @@ async def get_current_user_id(
             pass
 
     # 只有明确传递了 x_division_ids 头才解析
-    if x_division_ids is not None and x_division_ids.strip():
-        try:
-            division_ids = [int(d.strip()) for d in x_division_ids.split(",") if d.strip()]
-        except ValueError:
+    if x_division_ids is not None:
+        if not x_division_ids.strip():
             division_ids = []
+        else:
+            try:
+                division_ids = [int(d.strip()) for d in x_division_ids.split(",") if d.strip()]
+            except ValueError:
+                division_ids = []
 
     return {
         "user_id": user_id,

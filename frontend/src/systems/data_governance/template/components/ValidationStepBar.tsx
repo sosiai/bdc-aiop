@@ -22,7 +22,7 @@ const STEPS = [
 
 export function ValidationStepBar({ currentStep }: ValidationStepBarProps) {
   return (
-    <div className="flex items-center justify-center py-2 px-4 bg-slate-50/80 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-700">
+    <div className="flex items-center justify-center px-4 py-1.5 bg-slate-50/80 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-700">
       <div className="flex items-center gap-0">
         {STEPS.map((step, idx) => {
           const isCompleted = step.index < currentStep
@@ -32,10 +32,10 @@ export function ValidationStepBar({ currentStep }: ValidationStepBarProps) {
           return (
             <div key={step.index} className="flex items-center">
               {/* 步骤圆 */}
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1">
                 <div
                   className={`
-                    flex items-center justify-center w-6 h-6 rounded-full text-[11px] font-semibold
+                    flex items-center justify-center w-6 h-6 rounded-full text-[10px] font-semibold
                     transition-all duration-200
                     ${
                       isCompleted
@@ -50,7 +50,7 @@ export function ValidationStepBar({ currentStep }: ValidationStepBarProps) {
                 </div>
                 <span
                   className={`
-                    text-xs whitespace-nowrap
+                    text-[11px] whitespace-nowrap
                     ${
                       isCurrent
                         ? "font-semibold text-primary"
@@ -68,7 +68,7 @@ export function ValidationStepBar({ currentStep }: ValidationStepBarProps) {
               {!isLast && (
                 <div
                   className={`
-                    h-px w-8 mx-1
+                    h-px w-7 mx-1
                     ${
                       isCompleted
                         ? "bg-primary"

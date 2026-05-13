@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session, select
 
 from app.api.deps import SessionDep, CurrentUser, require_permission
+from app.platform.rbac import crud as rbac_crud
 from app.platform.system.models import (
     ArchiveType,
     ArchiveTypeCreate,
@@ -38,11 +39,64 @@ from app.platform.system.models import (
 router = APIRouter(prefix="/dg", tags=["数据治理-主数据"])
 
 
+def _get_allowed_division_ids(
+    session: Session,
+    current_user: "PlatformUser",
+) -> list[int] | None:
+    """获取当前用户可访问的区县ID列表；超级用户不限制。"""
+    if getattr(current_user, "is_superuser", False):
+        return None
+    return rbac_crud.get_user_division_ids(session=session, user_id=current_user.id)
+
+
+def _ensure_division_access(
+    requested_division_id: int | None,
+    allowed_division_ids: list[int] | None,
+) -> None:
+    if requested_division_id is None:
+        return
+    if allowed_division_ids is None:
+        return
+    if requested_division_id not in allowed_division_ids:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="无权访问该区县数据",
+        )
+
+
+def _apply_division_scope(
+    query,
+    *,
+    division_column,
+    public_column=None,
+    requested_division_id: int | None,
+    allowed_division_ids: list[int] | None,
+):
+    if requested_division_id is not None:
+        _ensure_division_access(requested_division_id, allowed_division_ids)
+        query = query.where(division_column == requested_division_id)
+        if public_column is not None:
+            query = query.where((division_column == requested_division_id) | (public_column == True))  # noqa: E712
+        return query
+    if allowed_division_ids is None:
+        return query
+    if not allowed_division_ids:
+        if public_column is not None:
+            return query.where(public_column == True)  # noqa: E712
+        return query
+    if public_column is not None:
+        return query.where(
+            (division_column.in_(allowed_division_ids)) | (public_column == True)  # noqa: E712
+        )
+    return query.where(division_column.in_(allowed_division_ids))
+
+
 # ===== 业务字段 =====
 
 @router.get("/business-fields")
 def list_business_fields(
     session: SessionDep,
+    current_user: CurrentUser,
     division_id: int | None = None,
     is_public: bool | None = None,
     is_active: bool = True,
@@ -56,13 +110,16 @@ def list_business_fields(
     - **is_active**: 是否启用（默认True）
     - **field_category**: 字段分类（可选）
     """
+    allowed_division_ids = _get_allowed_division_ids(session, current_user)
     query = select(BusinessField).where(BusinessField.is_active == is_active)
-
-    if division_id is not None:
-        query = query.where(
-            (BusinessField.division_id == division_id) | (BusinessField.is_public == True)
-        )
-    elif is_public is not None:
+    query = _apply_division_scope(
+        query,
+        division_column=BusinessField.division_id,
+        public_column=BusinessField.is_public,
+        requested_division_id=division_id,
+        allowed_division_ids=allowed_division_ids,
+    )
+    if division_id is None and is_public is not None:
         query = query.where(BusinessField.is_public == is_public)
 
     if field_category:
@@ -93,11 +150,23 @@ def list_business_fields(
 
 
 @router.get("/business-fields/{field_id}")
-def get_business_field(session: SessionDep, field_id: int) -> dict:
+def get_business_field(
+    session: SessionDep,
+    current_user: CurrentUser,
+    field_id: int,
+) -> dict:
     """获取业务字段详情"""
     field = session.get(BusinessField, field_id)
     if not field:
         raise HTTPException(status_code=404, detail="业务字段不存在")
+    allowed_division_ids = _get_allowed_division_ids(session, current_user)
+    if (
+        allowed_division_ids is not None
+        and field.division_id is not None
+        and field.division_id not in allowed_division_ids
+        and not field.is_public
+    ):
+        raise HTTPException(status_code=403, detail="无权访问该区县数据")
     return {
         "id": field.id,
         "field_code": field.field_code,
@@ -259,6 +328,7 @@ def delete_business_field(
 @router.get("/archive-types")
 def list_archive_types(
     session: SessionDep,
+    current_user: CurrentUser,
     division_id: int | None = None,
     is_public: bool | None = None,
     is_active: bool = True,
@@ -272,13 +342,16 @@ def list_archive_types(
     - **is_active**: 是否启用（默认True）
     - **category**: 分类（可选）
     """
+    allowed_division_ids = _get_allowed_division_ids(session, current_user)
     query = select(ArchiveType).where(ArchiveType.is_active == is_active)
-
-    if division_id is not None:
-        query = query.where(
-            (ArchiveType.division_id == division_id) | (ArchiveType.is_public == True)
-        )
-    elif is_public is not None:
+    query = _apply_division_scope(
+        query,
+        division_column=ArchiveType.division_id,
+        public_column=ArchiveType.is_public,
+        requested_division_id=division_id,
+        allowed_division_ids=allowed_division_ids,
+    )
+    if division_id is None and is_public is not None:
         query = query.where(ArchiveType.is_public == is_public)
 
     if category:
@@ -307,11 +380,23 @@ def list_archive_types(
 
 
 @router.get("/archive-types/{type_id}")
-def get_archive_type(session: SessionDep, type_id: int) -> dict:
+def get_archive_type(
+    session: SessionDep,
+    current_user: CurrentUser,
+    type_id: int,
+) -> dict:
     """获取档案类型详情"""
     archive_type = session.get(ArchiveType, type_id)
     if not archive_type:
         raise HTTPException(status_code=404, detail="档案类型不存在")
+    allowed_division_ids = _get_allowed_division_ids(session, current_user)
+    if (
+        allowed_division_ids is not None
+        and archive_type.division_id is not None
+        and archive_type.division_id not in allowed_division_ids
+        and not archive_type.is_public
+    ):
+        raise HTTPException(status_code=403, detail="无权访问该区县数据")
     return {
         "id": archive_type.id,
         "type_code": archive_type.type_code,
@@ -338,6 +423,7 @@ class MatchRequest(BaseModel):
 @router.post("/archive-types/match", response_model=dict)
 def match_archive_type(
     session: SessionDep,
+    current_user: CurrentUser,
     request: MatchRequest,
 ) -> dict:
     """
@@ -348,12 +434,16 @@ def match_archive_type(
     """
     from typing import Optional
 
+    allowed_division_ids = _get_allowed_division_ids(session, current_user)
+    _ensure_division_access(request.division_id, allowed_division_ids)
     query = select(ArchiveType).where(ArchiveType.is_active == True)
-
-    if request.division_id is not None:
-        query = query.where(
-            (ArchiveType.division_id == request.division_id) | (ArchiveType.is_public == True)
-        )
+    query = _apply_division_scope(
+        query,
+        division_column=ArchiveType.division_id,
+        public_column=ArchiveType.is_public,
+        requested_division_id=request.division_id,
+        allowed_division_ids=allowed_division_ids,
+    )
 
     archive_types = session.exec(query.order_by(ArchiveType.priority.desc())).all()
 
@@ -532,6 +622,8 @@ def delete_archive_type(
 @router.get("/ocr-models")
 def list_ocr_models(
     session: SessionDep,
+    current_user: CurrentUser,
+    division_id: int | None = None,
     provider: str | None = None,
     is_active: bool = True,
 ) -> list[dict]:
@@ -541,7 +633,14 @@ def list_ocr_models(
     - **provider**: 提供方（ollama/internal/custom）
     - **is_active**: 是否启用（默认True）
     """
+    allowed_division_ids = _get_allowed_division_ids(session, current_user)
     query = select(OcrModel).where(OcrModel.is_active == is_active)
+    query = _apply_division_scope(
+        query,
+        division_column=OcrModel.division_id,
+        requested_division_id=division_id,
+        allowed_division_ids=allowed_division_ids,
+    )
 
     if provider:
         query = query.where(OcrModel.provider == provider)
@@ -563,11 +662,18 @@ def list_ocr_models(
 
 
 @router.get("/ocr-models/{model_id}")
-def get_ocr_model(session: SessionDep, model_id: int) -> dict:
+def get_ocr_model(
+    session: SessionDep,
+    current_user: CurrentUser,
+    model_id: int,
+) -> dict:
     """获取 OCR 模型详情"""
     model = session.get(OcrModel, model_id)
     if not model:
         raise HTTPException(status_code=404, detail="OCR模型不存在")
+    allowed_division_ids = _get_allowed_division_ids(session, current_user)
+    if allowed_division_ids is not None and model.division_id not in allowed_division_ids:
+        raise HTTPException(status_code=403, detail="无权访问该区县数据")
     return {
         "id": model.id,
         "division_id": model.division_id,
@@ -584,6 +690,7 @@ def get_ocr_model(session: SessionDep, model_id: int) -> dict:
 @router.get("/data-sources")
 def list_data_sources(
     session: SessionDep,
+    current_user: CurrentUser,
     division_id: int | None = None,
     is_public: bool | None = None,
     is_active: bool = True,
@@ -597,13 +704,16 @@ def list_data_sources(
     - **is_active**: 是否启用（默认True）
     - **db_type**: 数据库类型（oracle/sqlserver/postgresql/mysql）
     """
+    allowed_division_ids = _get_allowed_division_ids(session, current_user)
     query = select(DataSource).where(DataSource.is_active == is_active)
-
-    if division_id is not None:
-        query = query.where(
-            (DataSource.division_id == division_id) | (DataSource.is_public == True)
-        )
-    elif is_public is not None:
+    query = _apply_division_scope(
+        query,
+        division_column=DataSource.division_id,
+        public_column=DataSource.is_public,
+        requested_division_id=division_id,
+        allowed_division_ids=allowed_division_ids,
+    )
+    if division_id is None and is_public is not None:
         query = query.where(DataSource.is_public == is_public)
 
     if db_type:
@@ -633,11 +743,23 @@ def list_data_sources(
 
 
 @router.get("/data-sources/{source_id}")
-def get_data_source(session: SessionDep, source_id: int) -> dict:
+def get_data_source(
+    session: SessionDep,
+    current_user: CurrentUser,
+    source_id: int,
+) -> dict:
     """获取数据源详情"""
     source = session.get(DataSource, source_id)
     if not source:
         raise HTTPException(status_code=404, detail="数据源不存在")
+    allowed_division_ids = _get_allowed_division_ids(session, current_user)
+    if (
+        allowed_division_ids is not None
+        and source.division_id is not None
+        and source.division_id not in allowed_division_ids
+        and not source.is_public
+    ):
+        raise HTTPException(status_code=403, detail="无权访问该区县数据")
     return {
         "id": source.id,
         "name": source.name,
@@ -797,13 +919,22 @@ def test_data_source(session: SessionDep, source_id: int) -> dict:
 @router.get("/data-source-sqls")
 def list_data_source_sqls(
     session: SessionDep,
+    current_user: CurrentUser,
+    division_id: int | None = None,
     data_source_id: int | None = None,
     source_type: str | None = None,
     archive_type: str | None = None,
     is_active: bool = True,
 ) -> list[dict]:
     """获取 SQL 模板列表"""
+    allowed_division_ids = _get_allowed_division_ids(session, current_user)
     query = select(DataSourceSql).where(DataSourceSql.is_active == is_active)
+    query = _apply_division_scope(
+        query,
+        division_column=DataSourceSql.division_id,
+        requested_division_id=division_id,
+        allowed_division_ids=allowed_division_ids,
+    )
 
     if data_source_id is not None:
         query = query.where(DataSourceSql.data_source_id == data_source_id)
@@ -833,11 +964,21 @@ def list_data_source_sqls(
 
 
 @router.get("/data-source-sqls/{sql_id}")
-def get_data_source_sql(session: SessionDep, sql_id: int) -> dict:
+def get_data_source_sql(
+    session: SessionDep,
+    current_user: CurrentUser,
+    sql_id: int,
+) -> dict:
     """获取 SQL 模板详情"""
     sql_template = session.get(DataSourceSql, sql_id)
     if not sql_template:
         raise HTTPException(status_code=404, detail="SQL模板不存在")
+    allowed_division_ids = _get_allowed_division_ids(session, current_user)
+    if (
+        allowed_division_ids is not None
+        and sql_template.division_id not in allowed_division_ids
+    ):
+        raise HTTPException(status_code=403, detail="无权访问该区县数据")
     return {
         "id": sql_template.id,
         "division_id": sql_template.division_id,
@@ -941,11 +1082,20 @@ def delete_data_source_sql(session: SessionDep, sql_id: int) -> None:
 @router.get("/interface-configs")
 def list_interface_configs(
     session: SessionDep,
+    current_user: CurrentUser,
+    division_id: int | None = None,
     interface_type: str | None = None,
     is_active: bool = True,
 ) -> list[dict]:
     """获取接口配置列表"""
+    allowed_division_ids = _get_allowed_division_ids(session, current_user)
     query = select(InterfaceConfig).where(InterfaceConfig.is_active == is_active)
+    query = _apply_division_scope(
+        query,
+        division_column=InterfaceConfig.division_id,
+        requested_division_id=division_id,
+        allowed_division_ids=allowed_division_ids,
+    )
 
     if interface_type:
         query = query.where(InterfaceConfig.interface_type == interface_type)
@@ -970,11 +1120,21 @@ def list_interface_configs(
 
 
 @router.get("/interface-configs/{config_id}")
-def get_interface_config(session: SessionDep, config_id: int) -> dict:
+def get_interface_config(
+    session: SessionDep,
+    current_user: CurrentUser,
+    config_id: int,
+) -> dict:
     """获取接口配置详情"""
     config = session.get(InterfaceConfig, config_id)
     if not config:
         raise HTTPException(status_code=404, detail="接口配置不存在")
+    allowed_division_ids = _get_allowed_division_ids(session, current_user)
+    if (
+        allowed_division_ids is not None
+        and config.division_id not in allowed_division_ids
+    ):
+        raise HTTPException(status_code=403, detail="无权访问该区县数据")
     return {
         "id": config.id,
         "interface_code": config.interface_code,
@@ -1133,22 +1293,27 @@ def test_interface_config(session: SessionDep, config_id: int) -> dict:
 @router.get("/prompt-templates")
 def list_prompt_templates(
     session: SessionDep,
+    current_user: CurrentUser,
     template_type: str | None = None,
     archive_type: str | None = None,
     division_id: int | None = None,
     is_active: bool = True,
 ) -> list[dict]:
     """获取提示词模板列表"""
+    allowed_division_ids = _get_allowed_division_ids(session, current_user)
     query = select(PromptTemplate).where(PromptTemplate.is_active == is_active)
+    query = _apply_division_scope(
+        query,
+        division_column=PromptTemplate.division_id,
+        public_column=PromptTemplate.is_public,
+        requested_division_id=division_id,
+        allowed_division_ids=allowed_division_ids,
+    )
 
     if template_type:
         query = query.where(PromptTemplate.template_type == template_type)
     if archive_type:
         query = query.where(PromptTemplate.archive_type == archive_type)
-    if division_id is not None:
-        query = query.where(
-            (PromptTemplate.division_id == division_id) | (PromptTemplate.is_public == True)
-        )
 
     query = query.order_by(PromptTemplate.id)
     templates = session.exec(query).all()
@@ -1169,11 +1334,23 @@ def list_prompt_templates(
 
 
 @router.get("/prompt-templates/{template_id}")
-def get_prompt_template(session: SessionDep, template_id: int) -> dict:
+def get_prompt_template(
+    session: SessionDep,
+    current_user: CurrentUser,
+    template_id: int,
+) -> dict:
     """获取提示词模板详情"""
     template = session.get(PromptTemplate, template_id)
     if not template:
         raise HTTPException(status_code=404, detail="提示词模板不存在")
+    allowed_division_ids = _get_allowed_division_ids(session, current_user)
+    if (
+        allowed_division_ids is not None
+        and template.division_id is not None
+        and template.division_id not in allowed_division_ids
+        and not template.is_public
+    ):
+        raise HTTPException(status_code=403, detail="无权访问该区县数据")
     return {
         "id": template.id,
         "template_name": template.template_name,

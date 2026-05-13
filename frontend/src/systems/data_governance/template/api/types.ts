@@ -12,12 +12,19 @@ export interface ArchiveBatchResponse {
   data_source_sql_id?: number
   source_type: string
   archive_type?: string
+  archive_type_name?: string
   query_conditions?: Record<string, unknown>
   total_count: number
   status: string
   created_by?: number
   created_at?: string
   updated_at?: string
+  // 统计字段
+  processed_count?: number
+  success_count?: number
+  failed_count?: number
+  no_file_count?: number
+  last_progress_at?: string
 }
 
 export interface ArchiveResponse {
@@ -26,6 +33,7 @@ export interface ArchiveResponse {
   business_type: string
   division_id: number
   archive_type: string
+  archive_type_name?: string
   batch_id?: number
   archive_code?: string
   archive_title?: string
@@ -93,4 +101,16 @@ export interface WrappedPaginatedResponse {
   data?: PaginatedArchiveResponse
   message?: string
   code?: number
+}
+
+/** 批次统计响应 */
+export interface BatchStatsResponse {
+  batch_id: number
+  business_count: number
+  archive_type_count: number
+  file_count: number
+  preprocessed_count: number
+  pending_count: number
+  no_file_count: number
+  version: string
 }

@@ -4,6 +4,8 @@
  */
 
 import axios from "axios"
+import { useDistrictStore } from "@/hooks/useDistrictStore"
+import { getDivisionRequestHeaders } from "../../shared/division-headers"
 
 const ARCHIVE_API_BASE = "/api/v1/dg/archive"
 const ARCHIVE_API_URL = import.meta.env.VITE_ARCHIVE_API_URL ?? ""
@@ -17,11 +19,21 @@ const archiveApiClient = axios.create({
   },
 })
 
+function resolveDivisionId(explicit?: number): number | undefined {
+  if (explicit !== undefined) return explicit
+  const { selectedDivisionId } = useDistrictStore.getState()
+  return selectedDivisionId ?? undefined
+}
+
 // 请求拦截器 - 添加 auth token
 archiveApiClient.interceptors.request.use((config) => {
   const token = localStorage.getItem("access_token")
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
+  }
+  const divisionHeaders = getDivisionRequestHeaders()
+  if (divisionHeaders) {
+    Object.assign(config.headers ?? {}, divisionHeaders)
   }
   return config
 })
@@ -46,6 +58,7 @@ import type {
   PaginatedArchiveBatchResponse,
   PaginatedArchiveFileResponse,
   WrappedPaginatedResponse,
+  BatchStatsResponse,
 } from "./types"
 
 export const archiveApi = {
@@ -59,9 +72,13 @@ export const archiveApi = {
     status?: string
     archive_type?: string
   }): Promise<PaginatedArchiveBatchResponse> {
+    const mergedParams = {
+      ...params,
+      division_id: resolveDivisionId(params?.division_id),
+    }
     const { data } = await archiveApiClient.get<PaginatedArchiveBatchResponse>(
       `${ARCHIVE_API_BASE}/batches`,
-      { params },
+      { params: mergedParams },
     )
     return data
   },
@@ -80,6 +97,14 @@ export const archiveApi = {
       `${ARCHIVE_API_BASE}/batches/${batchId}`,
     )
     return data
+  },
+
+  /** 获取批次统计 */
+  async getBatchStats(batchId: number): Promise<BatchStatsResponse> {
+    const { data } = await archiveApiClient.get<{ success: boolean; data: BatchStatsResponse }>(
+      `${ARCHIVE_API_BASE}/batches/${batchId}/stats`,
+    )
+    return data.data
   },
 
   /** 创建档案批次 */
@@ -144,9 +169,13 @@ export const archiveApi = {
     business_id?: string
     has_file?: boolean
   }): Promise<WrappedPaginatedResponse> {
+    const mergedParams = {
+      ...params,
+      division_id: resolveDivisionId(params?.division_id),
+    }
     const { data } = await archiveApiClient.get<WrappedPaginatedResponse>(
       `${ARCHIVE_API_BASE}`,
-      { params },
+      { params: mergedParams },
     )
     return data
   },
@@ -163,17 +192,21 @@ export const archiveApi = {
   async createArchive(params: {
     business_id: string
     business_type: string
-    division_id: number
+    division_id?: number
     archive_type: string
     batch_id?: number
     datasource?: string
   }): Promise<{ id: number; business_id: string }> {
+    const payload = {
+      ...params,
+      division_id: resolveDivisionId(params.division_id),
+    }
     const { data } = await archiveApiClient.post<{
       success: boolean
       data?: { id: number; business_id: string }
       id?: number
       business_id?: string
-    }>(`${ARCHIVE_API_BASE}`, params)
+    }>(`${ARCHIVE_API_BASE}`, payload)
     // 兼容包装格式 {success, data: {id, business_id}} 或直接返回 {id, business_id}
     if (data.data) {
       return data.data
@@ -252,7 +285,7 @@ export const archiveApi = {
   async createArchiveWithFiles(params: {
     business_id: string
     business_type: string
-    division_id: number
+    division_id?: number
     archive_type: string
     batch_id?: number
     datasource?: string

@@ -4,6 +4,8 @@
  */
 
 import axios from "axios"
+import { useDistrictStore } from "@/hooks/useDistrictStore"
+import { getDivisionRequestHeaders } from "../../shared/division-headers"
 
 const VERIFICATION_API_BASE = "/api/v1/dg/verification"
 const ARCHIVE_API_URL = import.meta.env.VITE_ARCHIVE_API_URL ?? ""
@@ -16,11 +18,21 @@ const verificationApiClient = axios.create({
   },
 })
 
+function resolveDivisionId(explicit?: number): number | undefined {
+  if (explicit !== undefined) return explicit
+  const { selectedDivisionId } = useDistrictStore.getState()
+  return selectedDivisionId ?? undefined
+}
+
 // 请求拦截器 - 添加 auth token
 verificationApiClient.interceptors.request.use((config) => {
   const token = localStorage.getItem("access_token")
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
+  }
+  const divisionHeaders = getDivisionRequestHeaders()
+  if (divisionHeaders) {
+    Object.assign(config.headers ?? {}, divisionHeaders)
   }
   return config
 })
@@ -83,11 +95,16 @@ export const verificationApi = {
   async listTasks(params?: {
     page?: number
     page_size?: number
+    division_id?: number
     status?: string
   }): Promise<VerificationQueueResponse> {
+    const mergedParams = {
+      ...params,
+      division_id: resolveDivisionId(params?.division_id),
+    }
     const { data } = await verificationApiClient.get<VerificationQueueResponse>(
       `${VERIFICATION_API_BASE}/tasks`,
-      { params },
+      { params: mergedParams },
     )
     return data
   },

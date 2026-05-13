@@ -139,7 +139,7 @@ export function TaskDetailPage({ taskId }: TaskDetailPageProps) {
 
   useEffect(() => {
     const currentStatus = task?.status
-    if (currentStatus === "PROCESSING") {
+    if (currentStatus === "processing") {
       pollingRef.current = setInterval(() => {
         void ocrApi.getTask(taskId).then((response) => {
           setSubtasks(response.subtasks || [])

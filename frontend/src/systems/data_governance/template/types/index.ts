@@ -53,6 +53,7 @@ export interface Archive {
   id: string
   businessId: string
   archiveType: string
+  archiveTypeName?: string
   pages: number
   dataSourceId: string
 }

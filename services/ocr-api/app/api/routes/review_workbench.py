@@ -9,6 +9,7 @@ from app import crud
 from app.api.deps import CurrentUserInfo, DBSession
 from app.core.archive_client import archive_client
 from app.models import (
+    Archive,
     ArchiveType,
     OcrResult,
     OcrResultField,
@@ -31,10 +32,7 @@ router = APIRouter(prefix="/dg/ocr/review-workbench", tags=["OCR Review Workbenc
 
 
 def _build_preview_url(file_id: int) -> str:
-    base_url = archive_client.base_url.replace("archive-api:8000", "localhost:8002")
-    if base_url.endswith("/"):
-        base_url = base_url[:-1]
-    return f"{base_url}/api/v1/dg/archive/files/{file_id}/preview"
+    return f"/api/v1/dg/archive/files/{file_id}/preview"
 
 
 async def _get_batch_name_map() -> dict[int, str]:
@@ -53,12 +51,27 @@ async def _get_batch_name_map() -> dict[int, str]:
     return batch_name_map
 
 
-def _filter_query_by_division(query, division_ids: list[int] | None):
+def _apply_division_scope(
+    query,
+    *,
+    division_ids: list[int] | None,
+    division_expr,
+    requested_division_id: int | None = None,
+):
+    if requested_division_id is not None:
+        if division_ids is not None:
+            if not division_ids or requested_division_id not in division_ids:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="无权访问该区县数据",
+                )
+        return query.where(division_expr == requested_division_id)
+
     if division_ids is None:
         return query
     if not division_ids:
         return query.where(False)
-    return query.where(OcrTask.division_id.in_(division_ids))
+    return query.where(division_expr.in_(division_ids))
 
 
 def _base_review_query():
@@ -112,11 +125,13 @@ def _build_workbench_item(
 
     archive_code = None
     archive_title = None
+    archive_batch_id = task.batch_id
     owner = result.business_id
     page_count = len(files)
     if archive_info:
         archive_code = archive_info.get("archive_code")
         archive_title = archive_info.get("archive_title")
+        archive_batch_id = archive_info.get("batch_id") or archive_batch_id
         owner = archive_title or archive_code or owner
         page_count = int(archive_info.get("page_count") or page_count or 0)
 
@@ -157,7 +172,7 @@ def _build_workbench_item(
         result_id=result.id,
         task_id=task.id,
         subtask_id=subtask.id,
-        batch_id=task.batch_id,
+        batch_id=archive_batch_id,
         batch_name=batch_name,
         archive_type=result.archive_type,
         business_id=result.business_id,
@@ -186,6 +201,7 @@ async def _load_review_items(
     batch_id: int | None = None,
     archive_type: str | None = None,
     division_ids: list[int] | None = None,
+    division_id: int | None = None,
     skip: int = 0,
     limit: int = 20,
     include_fields: bool = False,
@@ -197,6 +213,7 @@ async def _load_review_items(
             OcrResult,
             OcrSubtask,
             OcrTask,
+            Archive.batch_id.label("archive_batch_id"),
             func.coalesce(field_stats_subq.c.total_fields, 0).label("total_fields"),
             func.coalesce(field_stats_subq.c.confirmed_fields, 0).label("confirmed_fields"),
             func.coalesce(field_stats_subq.c.rejected_fields, 0).label("rejected_fields"),
@@ -205,16 +222,21 @@ async def _load_review_items(
         )
         .join(OcrSubtask, OcrResult.subtask_id == OcrSubtask.id)
         .join(OcrTask, OcrSubtask.task_id == OcrTask.id)
+        .outerjoin(Archive, OcrResult.archive_id == Archive.id)
         .outerjoin(field_stats_subq, field_stats_subq.c.ocr_result_id == OcrResult.id)
         .where(OcrResult.archive_id.is_not(None))
     )
 
+    query = _apply_division_scope(
+        query,
+        division_ids=division_ids,
+        division_expr=func.coalesce(Archive.division_id, OcrTask.division_id),
+        requested_division_id=division_id,
+    )
     if batch_id is not None:
-        query = query.where(OcrTask.batch_id == batch_id)
+        query = query.where(Archive.batch_id == batch_id)
     if archive_type:
         query = query.where(OcrResult.archive_type == archive_type)
-
-    query = _filter_query_by_division(query, division_ids)
 
     count_query = select(func.count()).select_from(query.subquery())
     count_result = await session.execute(count_query)
@@ -238,12 +260,13 @@ async def _load_review_items(
         ocr_result: OcrResult = row[0]
         subtask: OcrSubtask = row[1]
         task: OcrTask = row[2]
+        archive_batch_id = row[3]
         field_stats = {
-            "total_fields": int(row[3] or 0),
-            "confirmed_fields": int(row[4] or 0),
-            "rejected_fields": int(row[5] or 0),
-            "uncertain_fields": int(row[6] or 0),
-            "pending_fields": int(row[7] or 0),
+            "total_fields": int(row[4] or 0),
+            "confirmed_fields": int(row[5] or 0),
+            "rejected_fields": int(row[6] or 0),
+            "uncertain_fields": int(row[7] or 0),
+            "pending_fields": int(row[8] or 0),
         }
         archive_payload = archive_map.get(ocr_result.archive_id or -1, {})
         archive_info = archive_payload.get("archive")
@@ -257,7 +280,10 @@ async def _load_review_items(
                 result=ocr_result,
                 task=task,
                 subtask=subtask,
-                batch_name=batch_name_map.get(task.batch_id or -1, f"批次 {task.batch_id or '-'}"),
+                batch_name=batch_name_map.get(
+                    int(archive_batch_id or task.batch_id or -1),
+                    f"批次 {archive_batch_id or task.batch_id or '-'}",
+                ),
                 archive_info=archive_info,
                 files=files,
                 field_stats=field_stats,
@@ -272,6 +298,8 @@ async def _load_review_items(
 async def get_review_workbench_options(
     session: DBSession,
     user_info: CurrentUserInfo,
+    batch_id: int | None = None,
+    division_id: int | None = None,
 ) -> ReviewWorkbenchOptionsResponse:
     """获取审阅工作台筛选项"""
     division_ids = user_info.get("division_ids")
@@ -279,7 +307,7 @@ async def get_review_workbench_options(
 
     base_query = (
         select(
-            OcrTask.batch_id,
+            Archive.batch_id.label("archive_batch_id"),
             OcrResult.archive_type,
             func.count(OcrResult.id).label("total_count"),
             func.sum(
@@ -301,11 +329,17 @@ async def get_review_workbench_options(
         .select_from(OcrResult)
         .join(OcrSubtask, OcrResult.subtask_id == OcrSubtask.id)
         .join(OcrTask, OcrSubtask.task_id == OcrTask.id)
+        .outerjoin(Archive, OcrResult.archive_id == Archive.id)
         .outerjoin(field_stats_subq, field_stats_subq.c.ocr_result_id == OcrResult.id)
         .where(OcrResult.archive_id.is_not(None))
     )
-    base_query = _filter_query_by_division(base_query, division_ids)
-    base_query = base_query.group_by(OcrTask.batch_id, OcrResult.archive_type)
+    base_query = _apply_division_scope(
+        base_query,
+        division_ids=division_ids,
+        division_expr=func.coalesce(Archive.division_id, OcrTask.division_id),
+        requested_division_id=division_id,
+    )
+    base_query = base_query.group_by(Archive.batch_id, OcrResult.archive_type)
 
     result = await session.execute(base_query)
     rows = result.all()
@@ -316,20 +350,20 @@ async def get_review_workbench_options(
     archive_type_stats_map: dict[str, tuple[int, int]] = {}
 
     for row in rows:
-        batch_id = row.batch_id
+        row_batch_id = row.archive_batch_id
         archive_type = row.archive_type or "UNKNOWN"
         total_count = int(row.total_count or 0)
         completed_count = int(row.completed_count or 0)
 
-        if batch_id is not None:
-            batch_label = batch_name_map.get(int(batch_id), f"批次 {batch_id}")
-            existing = batch_options_map.get(int(batch_id))
+        if row_batch_id is not None:
+            batch_label = batch_name_map.get(int(row_batch_id), f"批次 {row_batch_id}")
+            existing = batch_options_map.get(int(row_batch_id))
             if existing:
                 existing.total_count += total_count
                 existing.completed_count += completed_count
             else:
-                batch_options_map[int(batch_id)] = ReviewWorkbenchOptionResponse(
-                    value=int(batch_id),
+                batch_options_map[int(row_batch_id)] = ReviewWorkbenchOptionResponse(
+                    value=int(row_batch_id),
                     label=batch_label,
                     total_count=total_count,
                     completed_count=completed_count,
@@ -345,6 +379,27 @@ async def get_review_workbench_options(
             archive_type_stats_map[archive_type] = (total_count, completed_count)
 
     batch_options = sorted(batch_options_map.values(), key=lambda item: int(item.value))
+
+    filtered_archive_type_stats_map = archive_type_stats_map
+    if batch_id is not None:
+        filtered_archive_type_stats_map = {}
+        for row in rows:
+            if row.archive_batch_id != batch_id:
+                continue
+            archive_type = row.archive_type or "UNKNOWN"
+            total_count = int(row.total_count or 0)
+            completed_count = int(row.completed_count or 0)
+            existing_stats = filtered_archive_type_stats_map.get(archive_type)
+            if existing_stats:
+                filtered_archive_type_stats_map[archive_type] = (
+                    existing_stats[0] + total_count,
+                    existing_stats[1] + completed_count,
+                )
+            else:
+                filtered_archive_type_stats_map[archive_type] = (
+                    total_count,
+                    completed_count,
+                )
 
     archive_type_query = select(ArchiveType).where(ArchiveType.is_active == True)  # noqa: E712
     if division_ids is not None:
@@ -362,16 +417,33 @@ async def get_review_workbench_options(
         ReviewWorkbenchOptionResponse(
             value=item.type_code,
             label=item.type_name,
-            total_count=archive_type_stats_map.get(item.type_code, (0, 0))[0],
-            completed_count=archive_type_stats_map.get(item.type_code, (0, 0))[1],
+            total_count=filtered_archive_type_stats_map.get(item.type_code, (0, 0))[0],
+            completed_count=filtered_archive_type_stats_map.get(item.type_code, (0, 0))[1],
         )
         for item in archive_types
     ]
+
+    known_archive_type_codes = {item.type_code for item in archive_types}
+    for archive_type_code, stats in filtered_archive_type_stats_map.items():
+        if archive_type_code in known_archive_type_codes:
+            continue
+        archive_type_options.append(
+            ReviewWorkbenchOptionResponse(
+                value=archive_type_code,
+                label=archive_type_code,
+                total_count=stats[0],
+                completed_count=stats[1],
+            )
+        )
 
     archive_type_options = sorted(
         archive_type_options,
         key=lambda item: (item.total_count == 0, item.label),
     )
+    if batch_id is not None:
+        archive_type_options = [
+            item for item in archive_type_options if item.total_count > 0
+        ]
 
     return ReviewWorkbenchOptionsResponse(
         batch_options=batch_options,
@@ -385,6 +457,7 @@ async def list_review_workbench_businesses(
     user_info: CurrentUserInfo,
     batch_id: int | None = None,
     archive_type: str | None = None,
+    division_id: int | None = None,
     page: int = 1,
     page_size: int = 20,
 ) -> PaginatedResponse:
@@ -395,6 +468,7 @@ async def list_review_workbench_businesses(
         batch_id=batch_id,
         archive_type=archive_type,
         division_ids=user_info.get("division_ids"),
+        division_id=division_id,
         skip=skip,
         limit=page_size,
         include_fields=False,
@@ -415,15 +489,22 @@ async def get_review_workbench_business(
     session: DBSession,
     user_info: CurrentUserInfo,
     result_id: int,
+    division_id: int | None = None,
 ) -> ReviewWorkbenchBusinessResponse:
     """获取单笔业务审阅详情"""
     query = (
-        select(OcrResult, OcrSubtask, OcrTask)
+        select(OcrResult, OcrSubtask, OcrTask, Archive.division_id.label("archive_division_id"))
         .join(OcrSubtask, OcrResult.subtask_id == OcrSubtask.id)
         .join(OcrTask, OcrSubtask.task_id == OcrTask.id)
+        .outerjoin(Archive, OcrResult.archive_id == Archive.id)
         .where(OcrResult.id == result_id)
     )
-    query = _filter_query_by_division(query, user_info.get("division_ids"))
+    query = _apply_division_scope(
+        query,
+        division_ids=user_info.get("division_ids"),
+        division_expr=func.coalesce(Archive.division_id, OcrTask.division_id),
+        requested_division_id=division_id,
+    )
     result = await session.execute(query)
     row = result.first()
     if not row:
@@ -484,10 +565,36 @@ async def update_review_workbench_fields(
     request: ReviewWorkbenchBatchUpdateRequest,
 ) -> MessageResponse:
     """批量更新字段审阅结果"""
-    result = await session.execute(select(OcrResult).where(OcrResult.id == result_id))
-    ocr_result = result.scalar_one_or_none()
-    if not ocr_result:
+    result = await session.execute(
+        select(
+            OcrResult,
+            OcrSubtask,
+            OcrTask,
+            Archive.division_id.label("archive_division_id"),
+        )
+        .join(OcrSubtask, OcrResult.subtask_id == OcrSubtask.id)
+        .join(OcrTask, OcrSubtask.task_id == OcrTask.id)
+        .outerjoin(Archive, OcrResult.archive_id == Archive.id)
+        .where(OcrResult.id == result_id)
+    )
+    row = result.first()
+    if not row:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="OCR结果不存在")
+
+    ocr_result: OcrResult = row[0]
+    archive_division_id = row[3]
+    division_ids = user_info.get("division_ids")
+    if division_ids is not None:
+        effective_division_id = (
+            int(archive_division_id)
+            if archive_division_id is not None
+            else int(ocr_result.division_id)
+        )
+        if not division_ids or effective_division_id not in division_ids:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="无权访问该区县数据",
+            )
 
     fields = await crud.get_ocr_result_fields(session, ocr_result.id)
     field_map = {field.id: field for field in fields}

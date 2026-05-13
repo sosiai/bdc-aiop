@@ -1,11 +1,11 @@
 # BDC-AIOP
 
-新会话先读本文件；进入 `frontend/` 或 `services/*/` 时再读对应局部 `CLAUDE.md`。`docs/` 按需读取，不默认展开。
+工作区 CLAUDE.md 已自动加载；`docs/` 按需读取，不默认展开。
 
 ## 项目事实
 
 - 后端：FastAPI + SQLModel + Pydantic v2 + aio-pika + uv
-- 前端：React 18 + Vite + TypeScript + TanStack Router/Query/Table + Zustand + pnpm
+- 前端：React 19 + Vite 7 + TypeScript 5.9 + Tailwind CSS 4 + shadcn/ui（Radix UI）+ TanStack Router/Query/Table + Zustand + pnpm
 - 数据库：PostgreSQL 16+ + pgvector，迁移统一在 `services/main-api/migrations/`
 - 基础设施：Redis、RabbitMQ、MinIO / OSS、Docker Compose
 
@@ -19,6 +19,9 @@
 - 面积、金额等精度字段使用 `NUMERIC(12,4)`
 - 权限格式统一为 `{子系统}:{资源}:{操作}`，例如 `dg:ocr:submit`
 - 前端禁止硬编码菜单、导航、下拉和业务字典，必须来自 API 或配置源
+- 前端表单与交互控件统一复用 `frontend/src/components/ui/` 下的 shadcn/ui 封装，禁止将线上实现替换为原生 HTML 控件作为长期方案
+- 筛选条件、字典项与展示文案的 `label/value` 归一化在数据层或 store 层处理，页面组件只负责受控展示与交互
+- 显式点击查询的页面，筛选控件变更不得隐式触发查询或重置，避免选择态与查询态耦合
 - 后端 Schema 变更后，前端必须执行 `pnpm run generate-client`
 
 ## 数据库安全约束

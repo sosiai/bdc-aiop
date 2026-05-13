@@ -6,7 +6,10 @@ SSE 事件流路由
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query, status
+
+from app import crud
+from app.api.deps import DBSession, CurrentUserInfo
 
 from app.events import event_bus
 
@@ -15,9 +18,25 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/dg/events", tags=["Events"])
 
 
+def _ensure_division_access(
+    requested_division_id: int | None,
+    division_ids: list[int] | None,
+) -> None:
+    if requested_division_id is None or division_ids is None:
+        return
+    if requested_division_id not in division_ids:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="无权访问该区县数据",
+        )
+
+
 @router.get("/stream")
 async def event_stream(
+    session: DBSession,
+    current_user: CurrentUserInfo,
     task_id: Annotated[int | None, Query(description="任务ID，None 表示接收所有事件")] = None,
+    division_id: Annotated[int | None, Query(description="区县ID")] = None,
 ):
     """
     SSE 事件流端点
@@ -48,6 +67,27 @@ async def event_stream(
             "timestamp": "2024-01-01T12:00:00"
         }
     """
+    division_ids = current_user.get("division_ids")
+    _ensure_division_access(division_id, division_ids)
+
+    if task_id is not None:
+        task = await crud.get_ocr_task(session, task_id)
+        if not task:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="任务不存在",
+            )
+        effective_divisions = [division_id] if division_id is not None else division_ids
+        if (
+            effective_divisions is not None
+            and task.division_id is not None
+            and task.division_id not in effective_divisions
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="无权访问该区县数据",
+            )
+
     return await event_bus.get_event_stream(task_id)
 
 

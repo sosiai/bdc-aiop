@@ -280,12 +280,16 @@ export function TemplateValidationPage() {
       loadLatestValidation(templateId)
       return
     }
-
-    // 新建模板时：重置所有状态 + 清除草稿（不恢复旧草稿）
-    useTemplateStore.getState().resetAll()
-    // 清除草稿，避免恢复之前的数据
-    localStorage.removeItem("template_draft")
   }, [templateId, loadTemplate, loadLatestValidation, searchArchives])
+
+  useEffect(() => {
+    if (templateId) return
+
+    // 新建模板时仅在进入页面时初始化一次。
+    // 不能依赖会随筛选条件变化而重建的回调，否则会在选择批次/类型后被意外 reset。
+    useTemplateStore.getState().resetAll()
+    localStorage.removeItem("template_draft")
+  }, [templateId])
 
   useEffect(() => {
     startAutoSave()
@@ -430,7 +434,7 @@ export function TemplateValidationPage() {
           const result = await archiveApi.createArchiveWithFiles({
             business_id: `TMP_${Date.now()}`,
             business_type: "临时档案",
-            division_id: selectedDivisionId ?? 1,
+            division_id: selectedDivisionId ?? undefined,
             archive_type: archiveTypeCode,
             datasource: "1100",
             files: uploadedFiles,
@@ -514,10 +518,10 @@ export function TemplateValidationPage() {
         </div>
       ) : null}
 
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-x-hidden overflow-y-hidden p-2.5 min-[1200px]:grid min-[1200px]:grid-cols-[minmax(0,1.12fr)_minmax(0,1fr)] min-[1200px]:items-stretch min-[1200px]:gap-3 min-[1200px]:p-4">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1.5 overflow-x-hidden overflow-y-hidden p-2 min-[1200px]:grid min-[1200px]:grid-cols-[minmax(0,1.12fr)_minmax(0,1fr)] min-[1200px]:items-stretch min-[1200px]:gap-2.5 min-[1200px]:p-3">
         <div className="order-2 min-h-0 min-w-0 w-full overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-slate-200 min-[1200px]:order-1">
           <ScrollArea className="h-full">
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               {expandedModules.has("archive") ? (
                 <div id="section-archive">
                   <ArchiveSelector
@@ -603,7 +607,7 @@ export function TemplateValidationPage() {
           </ScrollArea>
         </div>
 
-        <div className="order-1 flex h-full min-h-0 min-w-0 w-full flex-col gap-2.5 overflow-hidden min-[1200px]:order-2 min-[1200px]:gap-3">
+        <div className="order-1 flex h-full min-h-0 min-w-0 w-full flex-col gap-2 overflow-hidden min-[1200px]:order-2 min-[1200px]:gap-2.5">
           {/* ResultViewer - 有结果数据或处理中时显示，带过渡动画 */}
           {hasResultViewer ? (
             <div className="shrink-0 overflow-hidden transition-all duration-300 ease-in-out">

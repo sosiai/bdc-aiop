@@ -334,7 +334,7 @@ const initialFieldState: FieldState = {
 }
 
 const initialModelState: ModelState = {
-  ocrModel: "本地多模态模型",
+  ocrModel: "qwen2.5vl:7b",
   workflowId: "",
   systemPrompt: `## Role 你是一位有多年经验的 OCR 识别专家\n## Goal 需要通过给定的内容按照 JSON SCHEMA 要求输出结果\n## Rule 生成时，请遵循 json schema 中的 description 和 pattern 的指引；严禁输出没有指明的内容，严禁编造不存在的值`,
   userPrompt: "",
@@ -569,7 +569,7 @@ export const useTemplateStore = create<TemplateStore>()((set, get) => ({
   setExpandedFieldIds: (ids) => set({ expandedFieldIds: ids }),
 
   // ===== 模型 Actions =====
-  setOcrModel: (model) => set({ ocrModel: model || "本地多模态模型" }),
+  setOcrModel: (model) => set({ ocrModel: model || "qwen2.5vl:7b" }),
   setWorkflowId: (workflowId) => set({ workflowId }),
   setSystemPrompt: (prompt) => set({ systemPrompt: prompt }),
   setUserPrompt: (prompt) => {

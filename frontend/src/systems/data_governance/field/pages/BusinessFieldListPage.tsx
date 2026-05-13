@@ -182,7 +182,6 @@ interface FieldFormData {
   enum_values: string
   enum_description: string
   is_public: boolean
-  sort_order: number
 }
 
 const initialFormData: FieldFormData = {
@@ -197,7 +196,6 @@ const initialFormData: FieldFormData = {
   enum_values: "",
   enum_description: "",
   is_public: true,
-  sort_order: 0,
 }
 
 /**
@@ -384,7 +382,6 @@ export function BusinessFieldListPage() {
         : "",
       enum_description: field.enum_description || "",
       is_public: field.is_public,
-      sort_order: field.sort_order,
     })
     setDialogOpen(true)
   }
@@ -432,7 +429,7 @@ export function BusinessFieldListPage() {
             : null,
         enum_description: formData.is_enum ? formData.enum_description : null,
         is_public: formData.is_public,
-        sort_order: formData.sort_order,
+        sort_order: editingField?.sort_order ?? 0,
       }
 
       if (editingField) {
@@ -589,7 +586,6 @@ export function BusinessFieldListPage() {
                 <TableHead className="p-3 text-xs font-bold">分类</TableHead>
                 <TableHead className="p-3 text-xs font-bold">枚举值</TableHead>
                 <TableHead className="p-3 text-xs font-bold">公开</TableHead>
-                <TableHead className="p-3 text-xs font-bold">排序</TableHead>
                 <TableHead className="p-3 text-xs font-bold text-right">
                   操作
                 </TableHead>
@@ -599,7 +595,7 @@ export function BusinessFieldListPage() {
               {loading ? (
                 <TableRow>
                   <TableCell
-                    colSpan={8}
+                    colSpan={7}
                     className="text-center p-8 text-muted-foreground"
                   >
                     加载中...
@@ -608,7 +604,7 @@ export function BusinessFieldListPage() {
               ) : filteredFields.length === 0 ? (
                 <TableRow>
                   <TableCell
-                    colSpan={8}
+                    colSpan={7}
                     className="text-center p-8 text-muted-foreground"
                   >
                     {keyword || typeFilter !== "all"
@@ -689,9 +685,6 @@ export function BusinessFieldListPage() {
                             私有
                           </Badge>
                         )}
-                      </TableCell>
-                      <TableCell className="p-3 text-xs text-muted-foreground">
-                        {field.sort_order}
                       </TableCell>
                       <TableCell className="p-3 text-right">
                         <div className="flex items-center justify-end gap-1">
@@ -910,25 +903,6 @@ export function BusinessFieldListPage() {
                   </p>
                 )}
               </div>
-            </div>
-
-            {/* 排序号 */}
-            <div className="grid grid-cols-4 items-center gap-2">
-              <Label htmlFor="sort_order" className="text-right text-xs">
-                排序号
-              </Label>
-              <Input
-                id="sort_order"
-                type="number"
-                value={formData.sort_order}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    sort_order: parseInt(e.target.value, 10) || 0,
-                  })
-                }
-                className="col-span-3 text-xs h-8"
-              />
             </div>
 
             {/* 是否公开 */}

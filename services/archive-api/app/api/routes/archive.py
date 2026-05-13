@@ -540,51 +540,81 @@ async def trigger_batch_preprocess(
     """
     触发批次档案的预处理
 
-    将批次下所有未预处理的档案文件标记为待预处理状态，
-    并发布预处理任务到消息队列。
+    将批次下所有未预处理的档案文件直接执行预处理操作。
     """
+    from app.core.preprocessor import PreprocessorService, PreprocessType
+
     batch = archive_crud.get_archive_batch(session=session, batch_id=batch_id)
     if not batch:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="批次不存在")
 
     # 获取批次下所有档案
-    archives = archive_crud.get_archives(
+    archives, _ = archive_crud.get_archives(
         session=session,
         batch_id=batch_id,
         has_file=True,
     )
 
     triggered_count = 0
-    archive_ids_to_process = []
+    failed_count = 0
+
+    # 初始化预处理器
+    preprocessor = PreprocessorService(
+        storage=storage_manager,
+        pdf_config={"dpi": 150, "quality": 95},
+    )
 
     for archive in archives:
         files, _ = archive_crud.get_archive_files(session=session, archive_id=archive.id)
         for file in files:
             if not file.is_preprocessed:
-                archive_ids_to_process.append(archive.id)
-                triggered_count += 1
+                try:
+                    # 1. 下载原始文件
+                    original_data = storage_manager.download_file(file.file_path)
 
-    # 批量发布预处理任务到 MQ
-    if archive_ids_to_process:
-        await mq_producer.publish_batch_task(
-            batch_id=batch_id,
-            division_id=batch.division_id,
-            archive_type=batch.archive_type or "",
-            source_type=batch.source_type,
-            archive_ids=archive_ids_to_process,
-            priority=2,
-        )
+                    # 2. 预处理
+                    result = preprocessor.preprocess_file(
+                        file_bytes=original_data,
+                        filename=file.file_name,
+                        preprocess_type=PreprocessType.AUTO,
+                    )
 
-    # 更新批次状态为处理中
+                    # 3. 更新文件记录
+                    update_data: dict = {
+                        "is_preprocessed": True,
+                        "file_path": result.stored_path,
+                        "preprocess_params": {
+                            "preprocess_type": result.metadata.preprocess_type,
+                            "page_count": result.metadata.page_count,
+                            "original_size": result.metadata.original_size,
+                            "processed_size": result.metadata.processed_size,
+                            "compression_strategy": result.metadata.compression_strategy,
+                        },
+                    }
+
+                    archive_crud.update_archive_file(
+                        session=session,
+                        file_record=file,
+                        file_in=update_data,
+                    )
+
+                    triggered_count += 1
+                except Exception as e:
+                    failed_count += 1
+                    # 记录错误但不中断流程
+                    print(f"预处理文件失败 archive_file_id={file.id}: {e}")
+
+    # 更新批次状态
+    new_status = "COMPLETED" if failed_count == 0 else "PROCESSING"
     archive_crud.update_archive_batch(
         session=session,
         batch=batch,
-        batch_in={"status": "PROCESSING"}
+        batch_in={"status": new_status}
     )
 
     return BatchTriggerResponse(
         success=True,
-        message=f"已触发 {triggered_count} 个文件的预处理任务",
+        message=f"已完成 {triggered_count} 个文件的预处理，失败 {failed_count} 个",
         triggered_count=triggered_count,
     )
 

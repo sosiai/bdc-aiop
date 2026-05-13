@@ -67,21 +67,26 @@ import { useSystemData } from "@/systems/data_governance/template/hooks/useSyste
 /** 文件状态配置 */
 const FILE_STATUS_CONFIG: Record<string, { label: string; className: string }> =
   {
-    ready: {
+    COMPLETED: {
       label: "已处理",
       className:
         "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
     },
-    pending: {
+    PROCESSING: {
+      label: "处理中",
+      className:
+        "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
+    },
+    PENDING: {
       label: "待处理",
       className:
         "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400",
     },
-    failed: {
+    FAILED: {
       label: "处理失败",
       className: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400",
     },
-    none: {
+    NONE: {
       label: "无文件",
       className: "bg-muted text-muted-foreground",
     },
@@ -585,7 +590,7 @@ export function ArchiveListPage() {
                   const batch = batches.find((b) => b.id === archive.batch_id)
                   const statusConfig =
                     FILE_STATUS_CONFIG[archive.file_status] ||
-                    FILE_STATUS_CONFIG.none
+                    FILE_STATUS_CONFIG.NONE
                   return (
                     <TableRow
                       key={archive.id}
@@ -606,7 +611,7 @@ export function ArchiveListPage() {
                         </span>
                       </TableCell>
                       <TableCell className="p-3 text-xs text-muted-foreground">
-                        {archive.archive_type || "-"}
+                        {archive.archive_type_name || archive.archive_type || "-"}
                       </TableCell>
                       <TableCell className="p-3 text-xs text-muted-foreground">
                         {batch?.batch_name ?? "-"}
@@ -697,7 +702,7 @@ export function ArchiveListPage() {
                   <label className="text-sm font-medium text-muted-foreground">
                     档案类型
                   </label>
-                  <p className="text-sm">{detailArchive.archive_type || "-"}</p>
+                  <p className="text-sm">{detailArchive.archive_type_name || detailArchive.archive_type || "-"}</p>
                 </div>
                 <div>
                   <label className="text-sm font-medium text-muted-foreground">

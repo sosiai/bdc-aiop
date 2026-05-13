@@ -2,6 +2,7 @@
  * SSE Hook for subscribing to statistics panel updates
  */
 import { useCallback, useEffect, useRef } from "react"
+import { useDistrictStore } from "@/hooks/useDistrictStore"
 
 export interface StatsUpdateEvent {
   event?: "stats_update"
@@ -41,7 +42,10 @@ export function useStatsEvents({ onMessage, onError }: UseStatsEventsOptions) {
     if (!isMountedRef.current) return
 
     const baseUrl = import.meta.env.VITE_API_BASE_URL || "/api"
-    const url = `${baseUrl}/v1/dg/events/stream`
+    const divisionId = useDistrictStore.getState().selectedDivisionId
+    const url = divisionId
+      ? `${baseUrl}/v1/dg/events/stream?division_id=${divisionId}`
+      : `${baseUrl}/v1/dg/events/stream`
 
     try {
       const eventSource = new EventSource(url)

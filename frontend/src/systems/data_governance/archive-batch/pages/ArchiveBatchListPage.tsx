@@ -3,7 +3,7 @@
  */
 
 import { Archive, Eye, Plus, RefreshCw } from "lucide-react"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useForm } from "react-hook-form"
 import { toast } from "sonner"
 
@@ -47,6 +47,7 @@ import { archiveApi } from "@/systems/data_governance/template/api"
 import type {
   ArchiveBatchResponse,
   ArchiveResponse,
+  BatchStatsResponse,
 } from "@/systems/data_governance/template/api/types"
 import {
   type DataSourceResponse,
@@ -210,6 +211,7 @@ export function ArchiveBatchListPage() {
     null,
   )
   const [batchArchives, setBatchArchives] = useState<ArchiveResponse[]>([])
+  const [batchStats, setBatchStats] = useState<BatchStatsResponse | null>(null)
   const [loadingArchives, setLoadingArchives] = useState(false)
   const [archivesPage, setArchivesPage] = useState(1)
   const [archivesPageSize] = useState(50)
@@ -243,26 +245,67 @@ export function ArchiveBatchListPage() {
     setDetailBatch(batch)
     setShowDetailDialog(true)
     setLoadingArchives(true)
+    setBatchStats(null)
     try {
-      // 获取该批次下的档案列表
-      const response = (await archiveApi.listArchives({
-        batch_id: batch.id,
-        page_size: 100,
-      })) as unknown as {
-        success: boolean
-        data?: { items: ArchiveResponse[] }
-      }
+      // 并行获取档案列表和批次统计
+      const [response, stats] = await Promise.all([
+        archiveApi.listArchives({
+          batch_id: batch.id,
+          page_size: 100,
+        }) as Promise<{ success: boolean; data?: { items: ArchiveResponse[] } }>,
+        archiveApi.getBatchStats(batch.id),
+      ])
       const data =
         response.success && response.data
           ? response.data
           : (response as unknown as { items: ArchiveResponse[] })
       setBatchArchives(data.items || [])
+      setBatchStats(stats)
     } catch (error) {
-      console.error("加载批次档案失败:", error)
+      console.error("加载批次详情失败:", error)
     } finally {
       setLoadingArchives(false)
     }
   }
+
+  // 轮询批次进度
+  const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null)
+
+  const pollBatchStats = useCallback(async (batchId: number) => {
+    try {
+      const stats = await archiveApi.getBatchStats(batchId)
+      setBatchStats(prev => {
+        if (prev?.version === stats.version && prev?.preprocessed_count === stats.preprocessed_count) {
+          return prev
+        }
+        return stats
+      })
+    } catch (error) {
+      console.error("轮询进度失败:", error)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!showDetailDialog || !detailBatch) {
+      if (pollingRef.current) {
+        clearInterval(pollingRef.current)
+        pollingRef.current = null
+      }
+      return
+    }
+
+    // 启动轮询
+    pollingRef.current = setInterval(() => {
+      pollBatchStats(detailBatch.id)
+    }, 3000)
+
+    return () => {
+      if (pollingRef.current) {
+        clearInterval(pollingRef.current)
+        pollingRef.current = null
+      }
+    }
+  }, [showDetailDialog, detailBatch, pollBatchStats])
 
   // 从数据源导入
   const [importing, setImporting] = useState(false)
@@ -673,13 +716,10 @@ WHERE ${whereClause}`
                 <TableBody>
                   {batches.map((batch) => {
                     const statusConfig = getStatusConfig(batch.status)
-                    // completed_count may not be in the type but might be returned by API
-                    const completedCount =
-                      (batch as unknown as { completed_count?: number })
-                        .completed_count || 0
+                    const processedCount = batch.processed_count || 0
                     const progress =
                       batch.total_count > 0
-                        ? Math.round((completedCount / batch.total_count) * 100)
+                        ? Math.round((processedCount / batch.total_count) * 100)
                         : 0
                     return (
                       <TableRow
@@ -703,7 +743,7 @@ WHERE ${whereClause}`
                               />
                             </div>
                             <span className="text-xs text-muted-foreground">
-                              {completedCount}/{batch.total_count}
+                              {processedCount}/{batch.total_count}
                             </span>
                           </div>
                         </TableCell>
@@ -1518,41 +1558,33 @@ WHERE ${whereClause}`
                 </label>
                 {loadingArchives ? (
                   <p className="text-sm text-muted-foreground">加载中...</p>
-                ) : (
+                ) : batchStats ? (
                   <div className="grid grid-cols-4 gap-4">
-                    {/* 总数统计 */}
+                    {/* 文件总数 */}
                     <div className="border rounded-lg p-4 bg-muted/30">
                       <div className="text-2xl font-bold text-primary">
-                        {detailBatch.total_count || 0}
+                        {batchStats.file_count || 0}
                       </div>
                       <div className="text-xs text-muted-foreground mt-1">
-                        档案总数
+                        文件总数
                       </div>
                       <div className="text-xs text-muted-foreground mt-2">
-                        已处理:{" "}
-                        {(
-                          detailBatch as unknown as { completed_count?: number }
-                        ).completed_count || 0}
+                        已预处理: {batchStats.preprocessed_count || 0}
                       </div>
                     </div>
 
-                    {/* 无档案业务数 */}
+                    {/* 待处理文件数 */}
                     <div className="border rounded-lg p-4 bg-muted/30">
                       <div className="text-2xl font-bold text-orange-600">
-                        {(
-                          detailBatch as unknown as {
-                            missing_file_count?: number
-                          }
-                        ).missing_file_count || 0}
+                        {batchStats.pending_count || 0}
                       </div>
                       <div className="text-xs text-muted-foreground mt-1">
-                        无档案业务
+                        待处理文件
                       </div>
                       <div className="text-xs text-muted-foreground mt-2">
-                        {detailBatch.total_count > 0
-                          ? `${Math.round((((detailBatch as unknown as { missing_file_count?: number }).missing_file_count || 0) / detailBatch.total_count) * 100)}%`
-                          : "0%"}{" "}
-                        无档案率
+                        {batchStats.file_count > 0
+                          ? `${Math.round((batchStats.pending_count / batchStats.file_count) * 100)}%`
+                          : "0%"} 待处理率
                       </div>
                     </div>
 
@@ -1561,14 +1593,9 @@ WHERE ${whereClause}`
                       <div className="flex items-center justify-between">
                         <span className="text-sm">预处理进度</span>
                         <span className="text-xs text-muted-foreground">
-                          {detailBatch.total_count > 0
+                          {batchStats.file_count > 0
                             ? Math.round(
-                                (((
-                                  detailBatch as unknown as {
-                                    completed_count?: number
-                                  }
-                                ).completed_count || 0) /
-                                  detailBatch.total_count) *
+                                (batchStats.preprocessed_count / batchStats.file_count) *
                                   100,
                               )
                             : 0}
@@ -1580,13 +1607,8 @@ WHERE ${whereClause}`
                           className="h-full bg-primary transition-all"
                           style={{
                             width: `${
-                              detailBatch.total_count > 0
-                                ? (((
-                                    detailBatch as unknown as {
-                                      completed_count?: number
-                                    }
-                                  ).completed_count || 0) /
-                                    detailBatch.total_count) *
+                              batchStats.file_count > 0
+                                ? (batchStats.preprocessed_count / batchStats.file_count) *
                                   100
                                 : 0
                             }%`,
@@ -1594,53 +1616,42 @@ WHERE ${whereClause}`
                         />
                       </div>
                       <div className="flex justify-between text-xs text-muted-foreground mt-2">
+                        <span>待处理: {batchStats.pending_count || 0}</span>
                         <span>
-                          待处理:{" "}
-                          {(
-                            detailBatch as unknown as { pending_count?: number }
-                          ).pending_count ||
-                            (detailBatch.total_count || 0) -
-                              ((
-                                detailBatch as unknown as {
-                                  completed_count?: number
-                                }
-                              ).completed_count || 0)}
-                        </span>
-                        <span>
-                          已完成:{" "}
-                          {(
-                            detailBatch as unknown as {
-                              completed_count?: number
-                            }
-                          ).completed_count || 0}
+                          已完成: {batchStats.preprocessed_count || 0}
                         </span>
                       </div>
                     </div>
 
-                    {/* 档案类型分布（需API支持） */}
+                    {/* 档案统计 */}
                     <div className="border rounded-lg p-4 bg-muted/30">
                       <div className="text-sm font-medium mb-2">
-                        档案类型分布
+                        档案统计
                       </div>
                       <div className="space-y-1 text-xs">
                         <div className="flex justify-between">
                           <span className="text-muted-foreground">
-                            登记类档案
+                            业务来源
                           </span>
-                          <span className="font-medium">-</span>
+                          <span className="font-medium">
+                            {batchStats.business_count || 0}
+                          </span>
                         </div>
                         <div className="flex justify-between">
                           <span className="text-muted-foreground">
-                            非登记类档案
+                            无档案文件
                           </span>
-                          <span className="font-medium">-</span>
+                          <span className="font-medium text-orange-600">
+                            {batchStats.no_file_count || 0}
+                          </span>
                         </div>
                       </div>
-                      <p className="text-xs text-muted-foreground mt-2">
-                        点击档案类型查看分布
-                      </p>
                     </div>
                   </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    统计信息加载失败
+                  </p>
                 )}
               </div>
             </div>

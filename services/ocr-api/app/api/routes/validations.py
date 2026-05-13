@@ -35,6 +35,19 @@ from app.schemas import (
 router = APIRouter(prefix="/dg/ocr/validations", tags=["Template Validations"])
 
 
+def _ensure_division_access(
+    requested_division_id: int | None,
+    division_ids: list[int] | None,
+) -> None:
+    if requested_division_id is None or division_ids is None:
+        return
+    if requested_division_id not in division_ids:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="无权访问该区县数据",
+        )
+
+
 @router.get("", response_model=PaginatedResponse)
 async def list_validations(
     session: DBSession,
@@ -43,6 +56,7 @@ async def list_validations(
     page_size: int = 20,
     template_id: int | None = None,
     status: str | None = None,
+    division_id: int | None = None,
 ) -> PaginatedResponse:
     """
     获取模板验证列表
@@ -51,10 +65,11 @@ async def list_validations(
     - **page_size**: 每页数量 (默认 20)
     - **template_id**: 按模板ID筛选
     - **status**: 按状态筛选 (pending/processing/success/failed)
-    - **x_division_ids**: 用户可访问的区县ID列表（通过请求头传递）
+    - **division_id**: 区县ID
     """
     skip = (page - 1) * page_size
     division_ids = user_info.get("division_ids")
+    _ensure_division_access(division_id, division_ids)
 
     validations, total = await crud.get_template_validations(
         session,
@@ -62,7 +77,7 @@ async def list_validations(
         limit=page_size,
         template_id=template_id,
         status=status,
-        division_ids=division_ids,
+        division_ids=[division_id] if division_id is not None else division_ids,
     )
 
     return PaginatedResponse(
@@ -96,6 +111,8 @@ async def list_validations(
 async def create_validation(
     session: DBSession,
     validation_data: TemplateValidationCreate,
+    user_info: CurrentUserInfo,
+    division_id: int | None = None,
 ) -> MessageResponse:
     """
     创建模板验证
@@ -103,7 +120,9 @@ async def create_validation(
     - **template_id**: 模板ID
     - **archive_id**: 档案ID (可选，如果不提供则使用上传的文件)
     - **uploaded_files**: 上传的文件内容 (可选)
+    - **division_id**: 区县ID
     """
+    division_ids = user_info.get("division_ids")
     # 验证模板存在
     template = await crud.get_template(session, validation_data.template_id)
     if not template:
@@ -111,6 +130,9 @@ async def create_validation(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="模板不存在",
         )
+
+    requested_division_id = division_id if division_id is not None else validation_data.division_id
+    _ensure_division_access(requested_division_id, division_ids)
 
     # 获取最新版本
     versions = await crud.get_template_versions(session, validation_data.template_id)
@@ -135,8 +157,43 @@ async def create_validation(
     else:
         current_version = versions[0]
 
+    archive_division_id: int | None = None
+    if validation_data.archive_id:
+        from app.core.archive_client import archive_client
+
+        archive = await archive_client.get_archive(validation_data.archive_id)
+        if archive:
+            archive_division_id = archive.get("division_id")
+
+    if (
+        requested_division_id is not None
+        and template.division_id is not None
+        and template.division_id != requested_division_id
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="无权访问该区县数据",
+        )
+    if (
+        requested_division_id is not None
+        and archive_division_id is not None
+        and archive_division_id != requested_division_id
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="无权访问该区县数据",
+        )
+
     # 确保 division_id 不为 None（数据库 bdc_ocr_task.division_id 有 NOT NULL 约束）
-    task_division_id = validation_data.division_id if validation_data.division_id is not None else 0
+    task_division_id = (
+        requested_division_id
+        if requested_division_id is not None
+        else archive_division_id
+        if archive_division_id is not None
+        else template.division_id
+        if template.division_id is not None
+        else 0
+    )
 
     # 创建验证记录
     validation_dict = {
@@ -165,8 +222,6 @@ async def create_validation(
 
     # 如果有档案ID，创建子任务并发送 MQ 消息
     if validation_data.archive_id:
-        from app.core.archive_client import archive_client
-
         queue_name = settings.OCR_QUEUE_NORMAL
 
         subtask_dict = {
@@ -179,8 +234,7 @@ async def create_validation(
         subtask = await crud.create_ocr_subtask(session, subtask_dict)
 
         # 获取档案信息
-        archive = await archive_client.get_archive(validation_data.archive_id)
-        division_id = archive.get("division_id", 0) if archive else validation_data.division_id or 0
+        archive_division_for_payload = archive_division_id if archive_division_id is not None else task_division_id
 
         # 获取文件路径
         files = await archive_client.get_archive_files(validation_data.archive_id)
@@ -201,7 +255,7 @@ async def create_validation(
         payload = {
             "task_id": str(task.id),
             "subtask_id": str(subtask.id),
-            "division_id": division_id,
+            "division_id": archive_division_for_payload,
             "archive_id": str(validation_data.archive_id),
             "archive_type": template.archive_type,
             "imgno": validation_data.archive_id,
@@ -261,6 +315,8 @@ async def create_validation(
 async def get_validation(
     session: DBSession,
     validation_id: int,
+    user_info: CurrentUserInfo,
+    division_id: int | None = None,
 ) -> TemplateValidationResponse:
     """
     获取验证状态和结果
@@ -272,6 +328,19 @@ async def get_validation(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="验证记录不存在",
+        )
+
+    division_ids = user_info.get("division_ids")
+    _ensure_division_access(division_id, division_ids)
+    effective_divisions = [division_id] if division_id is not None else division_ids
+    if (
+        effective_divisions is not None
+        and validation.division_id is not None
+        and validation.division_id not in effective_divisions
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="无权访问该区县数据",
         )
 
     return TemplateValidationResponse(
@@ -295,6 +364,8 @@ async def get_validation(
 async def get_validation_results(
     session: DBSession,
     validation_id: int,
+    user_info: CurrentUserInfo,
+    division_id: int | None = None,
 ) -> ValidationResultResponse:
     """
     获取验证结果详情
@@ -310,6 +381,19 @@ async def get_validation_results(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="验证记录不存在",
+        )
+
+    division_ids = user_info.get("division_ids")
+    _ensure_division_access(division_id, division_ids)
+    effective_divisions = [division_id] if division_id is not None else division_ids
+    if (
+        effective_divisions is not None
+        and validation.division_id is not None
+        and validation.division_id not in effective_divisions
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="无权访问该区县数据",
         )
 
     # 获取关联任务详情
@@ -357,6 +441,7 @@ async def get_validation_results(
                     business_id=s.business_id,
                     archive_id=s.archive_id,
                     archive_type=s.archive_type,
+                    division_id=s.division_id,
                     template_version_id=s.template_version_id,
                     status=s.status,
                     retry_count=s.retry_count,
@@ -398,6 +483,7 @@ async def get_validation_results(
                 business_id=s.business_id,
                 archive_id=s.archive_id,
                 archive_type=s.archive_type,
+                division_id=s.division_id,
                 template_version_id=s.template_version_id,
                 status=s.status,
                 retry_count=s.retry_count,
@@ -446,6 +532,8 @@ async def submit_feedback(
     session: DBSession,
     validation_id: int,
     feedback: SatisfactionFeedbackCreate,
+    user_info: CurrentUserInfo,
+    division_id: int | None = None,
 ) -> MessageResponse:
     """
     提交满意度反馈
@@ -468,6 +556,19 @@ async def submit_feedback(
             detail="验证记录不存在",
         )
 
+    division_ids = user_info.get("division_ids")
+    _ensure_division_access(division_id, division_ids)
+    effective_divisions = [division_id] if division_id is not None else division_ids
+    if (
+        effective_divisions is not None
+        and validation.division_id is not None
+        and validation.division_id not in effective_divisions
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="无权访问该区县数据",
+        )
+
     return MessageResponse(
         success=True,
         message="反馈已提交",
@@ -478,8 +579,10 @@ async def submit_feedback(
 async def list_validation_conflicts(
     session: DBSession,
     validation_id: int,
+    user_info: CurrentUserInfo,
     page: int = 1,
     page_size: int = 20,
+    division_id: int | None = None,
 ) -> PaginatedResponse:
     """
     获取验证记录的字段冲突列表
@@ -494,6 +597,19 @@ async def list_validation_conflicts(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="验证记录不存在",
+        )
+
+    division_ids = user_info.get("division_ids")
+    _ensure_division_access(division_id, division_ids)
+    effective_divisions = [division_id] if division_id is not None else division_ids
+    if (
+        effective_divisions is not None
+        and validation.division_id is not None
+        and validation.division_id not in effective_divisions
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="无权访问该区县数据",
         )
 
     # 获取关联的子任务

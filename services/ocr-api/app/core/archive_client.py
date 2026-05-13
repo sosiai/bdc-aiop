@@ -187,16 +187,32 @@ class ArchiveApiClient:
         """
         async with httpx.AsyncClient(timeout=30.0) as client:
             try:
-                resp = await client.get(
-                    f"{self.base_url}{self.api_prefix}/dg/archive/batches",
-                    params={"page": 1, "page_size": 200},
-                )
-                if resp.status_code == 200:
+                page = 1
+                page_size = 100
+                batches: list[dict] = []
+
+                while True:
+                    resp = await client.get(
+                        f"{self.base_url}{self.api_prefix}/dg/archive/batches",
+                        params={"page": page, "page_size": page_size},
+                    )
+                    resp.raise_for_status()
+
                     data = resp.json()
                     if isinstance(data, dict) and "items" in data:
-                        return data.get("items", [])
-                    return data.get("data", {}).get("items", [])
-                resp.raise_for_status()
+                        items = data.get("items", [])
+                        total_pages = int(data.get("total_pages", 1) or 1)
+                    else:
+                        payload = data.get("data", {}) if isinstance(data, dict) else {}
+                        items = payload.get("items", [])
+                        total_pages = int(payload.get("total_pages", 1) or 1)
+
+                    batches.extend(items)
+                    if page >= total_pages:
+                        break
+                    page += 1
+
+                return batches
             except httpx.HTTPError as e:
                 raise HTTPException(
                     status_code=503,

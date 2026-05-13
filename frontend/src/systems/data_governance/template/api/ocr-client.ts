@@ -4,9 +4,16 @@
  */
 
 import axios from "axios"
+import { useDistrictStore } from "@/hooks/useDistrictStore"
 
 const OCR_API_BASE = "/api/v1/dg/ocr"
 const OCR_API_URL = import.meta.env.VITE_OCR_API_URL ?? ""
+
+function resolveDivisionId(explicit?: number | string): number | string | undefined {
+  if (explicit !== undefined && explicit !== null && explicit !== "") return explicit
+  const { selectedDivisionId } = useDistrictStore.getState()
+  return selectedDivisionId ?? undefined
+}
 
 const ocrApiClient = axios.create({
   // 优先使用显式环境变量；未配置时走同源 + Vite proxy
@@ -22,6 +29,10 @@ ocrApiClient.interceptors.request.use((config) => {
   const token = localStorage.getItem("access_token")
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
+  }
+  const { userDivisionIds, loading } = useDistrictStore.getState()
+  if (!loading) {
+    config.headers["x-division-ids"] = userDivisionIds.join(",")
   }
   return config
 })
@@ -71,12 +82,17 @@ export const ocrApi = {
   async listTemplates(params?: {
     page?: number
     page_size?: number
+    division_id?: number
     archive_type?: string
     status?: string
   }): Promise<PaginatedResponse<OcrTemplateResponse>> {
+    const mergedParams = {
+      ...params,
+      division_id: resolveDivisionId(params?.division_id),
+    }
     const { data } = await ocrApiClient.get<
       PaginatedResponse<OcrTemplateResponse>
-    >(`${OCR_API_BASE}/templates`, { params })
+    >(`${OCR_API_BASE}/templates`, { params: mergedParams })
     return data
   },
 
@@ -177,29 +193,46 @@ export const ocrApi = {
   async listTasks(params?: {
     page?: number
     page_size?: number
+    division_id?: number
     status?: string
     priority?: string
   }): Promise<PaginatedResponse<OcrTaskResponse>> {
+    const mergedParams = {
+      ...params,
+      division_id: resolveDivisionId(params?.division_id),
+    }
     const { data } = await ocrApiClient.get<PaginatedResponse<OcrTaskResponse>>(
       `${OCR_API_BASE}/tasks`,
-      { params },
+      { params: mergedParams },
     )
     return data
   },
 
   /** 获取任务详情 */
-  async getTask(taskId: string): Promise<OcrTaskDetailResponse> {
+  async getTask(
+    taskId: string,
+    params?: { division_id?: number },
+  ): Promise<OcrTaskDetailResponse> {
+    const mergedParams = {
+      ...params,
+      division_id: resolveDivisionId(params?.division_id),
+    }
     const { data } = await ocrApiClient.get<OcrTaskDetailResponse>(
       `${OCR_API_BASE}/tasks/${taskId}`,
+      { params: mergedParams },
     )
     return data
   },
 
   /** 创建OCR任务 */
   async createTask(task: OcrTaskCreate): Promise<MessageResponse> {
+    const payload = {
+      ...task,
+      division_id: resolveDivisionId(task.division_id),
+    }
     const { data } = await ocrApiClient.post<MessageResponse>(
       `${OCR_API_BASE}/tasks`,
-      task,
+      payload,
     )
     return data
   },
@@ -254,18 +287,27 @@ export const ocrApi = {
     status?: string
     division_id?: string
   }): Promise<PaginatedResponse<TemplateValidationResponse>> {
+    const mergedParams = {
+      ...params,
+      division_id: resolveDivisionId(params?.division_id),
+    }
     const { data } = await ocrApiClient.get<
       PaginatedResponse<TemplateValidationResponse>
-    >(`${OCR_API_BASE}/validations`, { params })
+    >(`${OCR_API_BASE}/validations`, { params: mergedParams })
     return data
   },
 
   /** 获取验证详情 */
   async getValidation(
     validationId: string,
+    divisionId?: string,
   ): Promise<TemplateValidationResponse> {
+    const params = {
+      division_id: resolveDivisionId(divisionId),
+    }
     const { data } = await ocrApiClient.get<TemplateValidationResponse>(
       `${OCR_API_BASE}/validations/${validationId}`,
+      { params },
     )
     return data
   },
@@ -273,9 +315,14 @@ export const ocrApi = {
   /** 获取验证结果详情（包含任务、子任务、字段结果） */
   async getValidationResults(
     validationId: string,
+    divisionId?: string,
   ): Promise<ValidationResultResponse> {
+    const params = {
+      division_id: resolveDivisionId(divisionId),
+    }
     const { data } = await ocrApiClient.get<ValidationResultResponse>(
       `${OCR_API_BASE}/validations/${validationId}/results`,
+      { params },
     )
     return data
   },
@@ -286,7 +333,11 @@ export const ocrApi = {
     rating: SatisfactionRating,
     feedback?: string,
     validatedBy?: string,
+    divisionId?: string,
   ): Promise<MessageResponse> {
+    const params = {
+      division_id: resolveDivisionId(divisionId),
+    }
     const { data } = await ocrApiClient.post<MessageResponse>(
       `${OCR_API_BASE}/validations/${validationId}/feedback`,
       {
@@ -294,6 +345,7 @@ export const ocrApi = {
         satisfaction_feedback: feedback,
         validated_by: validatedBy,
       },
+      { params },
     )
     return data
   },
@@ -302,9 +354,13 @@ export const ocrApi = {
   async createValidation(
     validation: ValidationCreate,
   ): Promise<MessageResponse> {
+    const payload = {
+      ...validation,
+      division_id: resolveDivisionId(validation.division_id),
+    }
     const { data } = await ocrApiClient.post<MessageResponse>(
       `${OCR_API_BASE}/validations`,
-      validation,
+      payload,
     )
     return data
   },
@@ -312,9 +368,17 @@ export const ocrApi = {
   // ===== 审阅工作台 =====
 
   /** 获取审阅工作台筛选项 */
-  async getReviewWorkbenchOptions(): Promise<ReviewWorkbenchOptionsResponse> {
+  async getReviewWorkbenchOptions(params?: {
+    batch_id?: number
+    division_id?: number
+  }): Promise<ReviewWorkbenchOptionsResponse> {
+    const mergedParams = {
+      ...params,
+      division_id: resolveDivisionId(params?.division_id),
+    }
     const { data } = await ocrApiClient.get<ReviewWorkbenchOptionsResponse>(
       `${OCR_API_BASE}/review-workbench/options`,
+      { params: mergedParams },
     )
     return data
   },
@@ -323,21 +387,32 @@ export const ocrApi = {
   async listReviewWorkbenchBusinesses(params?: {
     batch_id?: number
     archive_type?: string
+    division_id?: number
     page?: number
     page_size?: number
   }): Promise<PaginatedResponse<ReviewWorkbenchBusinessResponse>> {
+    const mergedParams = {
+      ...params,
+      division_id: resolveDivisionId(params?.division_id),
+    }
     const { data } = await ocrApiClient.get<
       PaginatedResponse<ReviewWorkbenchBusinessResponse>
-    >(`${OCR_API_BASE}/review-workbench/businesses`, { params })
+    >(`${OCR_API_BASE}/review-workbench/businesses`, { params: mergedParams })
     return data
   },
 
   /** 获取单笔业务审阅详情 */
   async getReviewWorkbenchBusiness(
     resultId: number,
+    params?: { division_id?: number },
   ): Promise<ReviewWorkbenchBusinessResponse> {
+    const mergedParams = {
+      ...params,
+      division_id: resolveDivisionId(params?.division_id),
+    }
     const { data } = await ocrApiClient.get<ReviewWorkbenchBusinessResponse>(
       `${OCR_API_BASE}/review-workbench/businesses/${resultId}`,
+      { params: mergedParams },
     )
     return data
   },
@@ -400,10 +475,15 @@ export const ocrApi = {
     search?: string
     page?: number
     page_size?: number
+    division_id?: string
   }): Promise<PromptTemplateListResponse> {
+    const mergedParams = {
+      ...params,
+      division_id: resolveDivisionId(params?.division_id),
+    }
     const { data } = await ocrApiClient.get<PromptTemplateListResponse>(
       `${OCR_API_BASE}/prompt-templates`,
-      { params },
+      { params: mergedParams },
     )
     return data
   },
@@ -411,9 +491,14 @@ export const ocrApi = {
   /** 获取提示词模板详情 */
   async getPromptTemplate(
     promptTemplateId: number,
+    divisionId?: string,
   ): Promise<PromptTemplateResponse> {
+    const params = {
+      division_id: resolveDivisionId(divisionId),
+    }
     const { data } = await ocrApiClient.get<PromptTemplateResponse>(
       `${OCR_API_BASE}/prompt-templates/${promptTemplateId}`,
+      { params },
     )
     return data
   },
@@ -421,10 +506,15 @@ export const ocrApi = {
   /** 创建提示词模板 */
   async createPromptTemplate(
     template: PromptTemplateCreate,
+    divisionId?: string,
   ): Promise<MessageResponse> {
+    const payload = {
+      ...template,
+      division_id: resolveDivisionId(template.division_id ?? divisionId),
+    }
     const { data } = await ocrApiClient.post<MessageResponse>(
       `${OCR_API_BASE}/prompt-templates`,
-      template,
+      payload,
     )
     return data
   },
@@ -433,10 +523,15 @@ export const ocrApi = {
   async updatePromptTemplate(
     promptTemplateId: number,
     template: PromptTemplateUpdate,
+    divisionId?: string,
   ): Promise<MessageResponse> {
+    const params = {
+      division_id: resolveDivisionId(divisionId),
+    }
     const { data } = await ocrApiClient.put<MessageResponse>(
       `${OCR_API_BASE}/prompt-templates/${promptTemplateId}`,
       template,
+      { params },
     )
     return data
   },
@@ -444,9 +539,14 @@ export const ocrApi = {
   /** 删除提示词模板 */
   async deletePromptTemplate(
     promptTemplateId: number,
+    divisionId?: string,
   ): Promise<MessageResponse> {
+    const params = {
+      division_id: resolveDivisionId(divisionId),
+    }
     const { data } = await ocrApiClient.delete<MessageResponse>(
       `${OCR_API_BASE}/prompt-templates/${promptTemplateId}`,
+      { params },
     )
     return data
   },

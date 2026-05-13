@@ -123,18 +123,15 @@ class StatsDatabaseUpdater:
                 for batch_id, counts in stats.items():
                     batch = session.get(ArchiveBatch, batch_id)
                     if batch:
+                        increment_success = counts.get("success", 0)
+                        increment_failed = counts.get("failed", 0)
+
                         # 更新批次统计字段
-                        # 注意：这里假设 ArchiveBatch 有相应的统计字段
-                        # 如果没有，需要扩展模型
-                        if hasattr(batch, "processed_count"):
-                            batch.processed_count = batch.processed_count or 0
-                            batch.processed_count += counts.get("success", 0) + counts.get("failed", 0)
-                        if hasattr(batch, "success_count"):
-                            batch.success_count = batch.success_count or 0
-                            batch.success_count += counts.get("success", 0)
-                        if hasattr(batch, "failed_count"):
-                            batch.failed_count = batch.failed_count or 0
-                            batch.failed_count += counts.get("failed", 0)
+                        batch.processed_count = (batch.processed_count or 0) + increment_success + increment_failed
+                        batch.success_count = (batch.success_count or 0) + increment_success
+                        batch.failed_count = (batch.failed_count or 0) + increment_failed
+                        batch.last_progress_at = datetime.now(timezone.utc)
+
                         session.add(batch)
 
                 session.commit()

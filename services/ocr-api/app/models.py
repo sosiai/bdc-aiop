@@ -48,6 +48,7 @@ class Archive(SQLModel, table=True):
     business_type: str = Field(max_length=50)
     division_id: int = Field(default=0)
     archive_type: str = Field(max_length=50)
+    batch_id: int | None = Field(default=None)
 
 
 class ArchiveType(SQLModel, table=True):

@@ -32,6 +32,16 @@ from app.services.alert_notification import alert_notification_service
 router = APIRouter(prefix="/dg/alerts", tags=["预警管理"])
 
 
+def _ensure_division_access(
+    requested_division_id: int | None,
+    division_ids: list[int] | None,
+) -> None:
+    if requested_division_id is None or division_ids is None:
+        return
+    if requested_division_id not in division_ids:
+        raise HTTPException(status_code=403, detail="无权访问该区县数据")
+
+
 @router.get("/rules", response_model=AlertRuleListResponse)
 async def list_alert_rules(
     session: DBSession,
@@ -40,7 +50,13 @@ async def list_alert_rules(
     enabled: bool | None = Query(None, description="是否启用"),
 ) -> AlertRuleListResponse:
     """获取预警规则列表"""
-    rules = await get_alert_rules(session, division_id=division_id, enabled=enabled)
+    division_ids = current_user.get("division_ids")
+    _ensure_division_access(division_id, division_ids)
+    rules = await get_alert_rules(
+        session,
+        division_id=division_id,
+        enabled=enabled,
+    )
 
     return AlertRuleListResponse(
         success=True,
@@ -120,6 +136,8 @@ async def list_alert_records(
     page_size: int = Query(20, ge=1, le=100, description="每页数量"),
 ) -> AlertRecordListResponse:
     """获取预警记录列表"""
+    division_ids = current_user.get("division_ids")
+    _ensure_division_access(division_id, division_ids)
     records, total = await get_alert_records(
         session,
         division_id=division_id,

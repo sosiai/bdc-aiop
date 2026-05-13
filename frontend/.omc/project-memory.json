@@ -52,7 +52,7 @@
     "runtime": null
   },
   "build": {
-    "buildCommand": "npx tsc --noEmit 2>&1 | grep \"TaskDetailPage\" | head -10",
+    "buildCommand": "cd /Users/chris/claudecode/workspace/bdc_aiop/frontend && pnpm build 2>&1 | tail -5",
     "testCommand": "pnpm test",
     "lintCommand": "pnpm lint",
     "devCommand": "pnpm dev",
@@ -267,6 +267,12 @@
       "type": "file"
     },
     {
+      "path": "src/systems/data_governance/template/hooks/useTemplate.ts",
+      "accessCount": 8,
+      "lastAccessed": 1778388931310,
+      "type": "file"
+    },
+    {
       "path": "src/systems/data_governance/template/hooks/useModelConfig.ts",
       "accessCount": 7,
       "lastAccessed": 1776955320230,
@@ -315,15 +321,15 @@
       "type": "file"
     },
     {
-      "path": "src/systems/data_governance/template/hooks/useTemplate.ts",
-      "accessCount": 4,
-      "lastAccessed": 1778142217902,
-      "type": "file"
-    },
-    {
       "path": "src/routes/_layout.tsx",
       "accessCount": 4,
       "lastAccessed": 1778151091137,
+      "type": "file"
+    },
+    {
+      "path": "src/systems/data_governance/template/components/ArchiveSelector.tsx",
+      "accessCount": 4,
+      "lastAccessed": 1778388726289,
       "type": "file"
     },
     {
@@ -334,8 +340,8 @@
     },
     {
       "path": "src/systems/data_governance/template/types/index.ts",
-      "accessCount": 2,
-      "lastAccessed": 1778136570518,
+      "accessCount": 3,
+      "lastAccessed": 1778388586320,
       "type": "file"
     },
     {
@@ -360,6 +366,12 @@
       "path": "src/routes/_layout/data-governance/business-field.tsx",
       "accessCount": 2,
       "lastAccessed": 1778170719537,
+      "type": "file"
+    },
+    {
+      "path": "src/systems/data_governance/template/pages/TemplateValidationPage.tsx",
+      "accessCount": 2,
+      "lastAccessed": 1778388406727,
       "type": "file"
     },
     {
@@ -426,6 +438,12 @@
       "path": "src/systems/data_governance/template/utils/templatePayload.ts",
       "accessCount": 1,
       "lastAccessed": 1778221589860,
+      "type": "file"
+    },
+    {
+      "path": "src/components/ui/select.tsx",
+      "accessCount": 1,
+      "lastAccessed": 1778388107954,
       "type": "file"
     }
   ],

@@ -4,7 +4,7 @@
 
 | 项 | 内容 |
 |---|---|
-| **版本** | 1.0 |
+| **版本** | 1.1 |
 | **创建时间** | 2026-03-24 |
 
 ---
@@ -84,7 +84,64 @@
 
 ---
 
-## 3. 圆角与间距
+## 3. 表单与选择器规范
+
+### 3.1 基础原则
+
+- 表单控件统一使用 `src/components/ui/` 下的 shadcn/ui 封装组件。
+- 禁止为了修复单页问题，将线上表单控件替换为原生 HTML `select`、`dialog`、`checkbox` 作为长期方案。
+- 所有下拉、字典、业务枚举项必须来自 API 或配置源，禁止在页面组件中硬编码。
+
+### 3.2 Select 组件规范
+
+项目统一使用 `src/components/ui/select.tsx` 提供的 `Select`、`SelectTrigger`、`SelectValue`、`SelectContent`、`SelectItem` 组合。
+
+#### 使用要求
+
+- `Select` 必须是受控组件，`value` 和 `onValueChange` 必须绑定到同一状态源。
+- 占位文案通过 `SelectValue placeholder` 提供，不通过额外的假文本节点拼接。
+- 如果业务存在“全部/未选择”语义，使用显式占位值，例如 `__all__`，禁止把空字符串直接作为 `SelectItem value`。
+- 选项的 `label/value`、`code/name` 映射在 hook 或 store 层完成，页面只使用稳定值。
+- 显式查询页面中，选择下拉仅更新筛选状态，不自动发起查询。
+
+#### 推荐示例
+
+```tsx
+<Select value={batchValue} onValueChange={setBatchValue}>
+  <SelectTrigger>
+    <SelectValue placeholder="请选择档案批次" />
+  </SelectTrigger>
+  <SelectContent position="item-aligned">
+    <SelectItem value="__all__">请选择档案批次</SelectItem>
+    {options.map((item) => (
+      <SelectItem key={item.value} value={item.value}>
+        {item.label}
+      </SelectItem>
+    ))}
+  </SelectContent>
+</Select>
+```
+
+#### 禁止示例
+
+```tsx
+// ❌ 禁止：为了规避组件问题切回原生控件
+<select value={value} onChange={(e) => setValue(e.target.value)} />
+
+// ❌ 禁止：页面组件内直接处理 code/name 双向映射
+<SelectItem value={item.name}>{item.code}</SelectItem>
+```
+
+### 3.3 查询表单规范
+
+- 筛选区优先使用 `grid` 或 `flex` 保持同一行紧凑布局。
+- “查询”“执行”“保存”“提交”使用 `Button variant="default"`。
+- “重置”“取消”“返回”使用 `outline` 或 `secondary`。
+- 查询结果刷新只能由显式按钮、分页切换或明确的自动加载逻辑触发，不得由占位态回显副作用触发。
+
+---
+
+## 4. 圆角与间距
 
 | Token | 值 | 用途 |
 |-------|---|------|
@@ -98,13 +155,13 @@
 
 ---
 
-## 4. 暗色模式
+## 5. 暗色模式
 
 暗色模式通过 `.dark` 类切换。所有颜色 Token 在 `.dark` 下均有对应值，组件无需额外处理。
 
 ---
 
-## 5. 相关文档
+## 6. 相关文档
 
 | 文档 | 路径 |
 |------|------|

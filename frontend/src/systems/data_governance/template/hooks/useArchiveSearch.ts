@@ -25,6 +25,7 @@ function convertArchive(apiArchive: {
   id: number
   business_id: string
   archive_type: string
+  archive_type_name?: string
   page_count?: number
   division_id: number
   has_file?: boolean
@@ -33,6 +34,7 @@ function convertArchive(apiArchive: {
     id: String(apiArchive.id),
     businessId: apiArchive.business_id,
     archiveType: apiArchive.archive_type,
+    archiveTypeName: apiArchive.archive_type_name,
     // page_count 可能不存在，使用 has_file 估算
     pages: apiArchive.page_count ?? (apiArchive.has_file ? 1 : 0),
     dataSourceId: String(apiArchive.division_id),

@@ -24,12 +24,19 @@ class ArchiveBatchResponse(BaseModel):
     data_source_sql_id: Optional[int] = None
     source_type: str
     archive_type: Optional[str] = None
+    archive_type_name: Optional[str] = None
     query_conditions: Optional[dict[str, Any]] = None
     total_count: int
     status: str
     created_by: Optional[int] = None
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
+    # 统计字段
+    processed_count: int = 0
+    success_count: int = 0
+    failed_count: int = 0
+    no_file_count: int = 0
+    last_progress_at: Optional[datetime] = None
 
     model_config = {"from_attributes": True}
 
@@ -41,7 +48,8 @@ class ArchiveBatchCreateRequest(BaseModel):
     data_source_id: Optional[int] = Field(default=None, description="数据源ID")
     data_source_sql_id: Optional[int] = Field(default=None, description="SQL模板ID")
     source_type: str = Field(description="数据来源：1100/2020/1910")
-    archive_type: Optional[str] = Field(default=None, max_length=50, description="档案类型")
+    archive_type: Optional[str] = Field(default=None, max_length=50, description="档案类型编码")
+    archive_type_name: Optional[str] = Field(default=None, max_length=100, description="档案类型名称")
     query_conditions: Optional[dict[str, Any]] = Field(default=None, description="查询条件")
     total_count: int = Field(default=0, description="档案总数")
 
@@ -65,6 +73,7 @@ class ArchiveResponse(BaseModel):
     business_type: str
     division_id: int
     archive_type: str
+    archive_type_name: Optional[str] = None
     batch_id: Optional[int] = None
     archive_code: Optional[str] = None
     archive_title: Optional[str] = None
@@ -84,7 +93,8 @@ class ArchiveCreateRequest(BaseModel):
     business_id: str = Field(max_length=100, description="业务号")
     business_type: str = Field(max_length=50, description="业务类型")
     division_id: int = Field(description="所属区县")
-    archive_type: str = Field(max_length=50, description="档案类型")
+    archive_type: str = Field(max_length=50, description="档案类型编码")
+    archive_type_name: Optional[str] = Field(default=None, max_length=100, description="档案类型名称")
     batch_id: Optional[int] = Field(default=None, description="所属批次")
     archive_code: Optional[str] = Field(default=None, max_length=100, description="档案编号")
     archive_title: Optional[str] = Field(default=None, max_length=200, description="档案标题")
@@ -95,6 +105,7 @@ class ArchiveCreateRequest(BaseModel):
 class ArchiveUpdateRequest(BaseModel):
     """档案更新请求"""
     archive_type: Optional[str] = None
+    archive_type_name: Optional[str] = None
     archive_code: Optional[str] = None
     archive_title: Optional[str] = None
     page_count: Optional[int] = None
@@ -348,5 +359,7 @@ class BatchStatsResponse(BaseModel):
     file_count: int = Field(default=0, description="文件总数")
     preprocessed_count: int = Field(default=0, description="已预处理文件数")
     pending_count: int = Field(default=0, description="待处理文件数")
+    no_file_count: int = Field(default=0, description="无档案文件数")
+    version: str = Field(default="", description="版本号，用于前端判断是否更新")
 
     model_config = {"from_attributes": True}

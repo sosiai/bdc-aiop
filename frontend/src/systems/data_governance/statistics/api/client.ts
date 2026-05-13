@@ -2,6 +2,9 @@
  * 统计 API 客户端
  */
 
+import { useDistrictStore } from "@/hooks/useDistrictStore"
+import { getDivisionHeaderValue } from "../../shared/division-headers"
+
 export interface QueueBacklogItem {
   high: number
   normal: number
@@ -65,7 +68,16 @@ function normalizeOverviewResponse(
 
 export const statisticsApi = {
   async getOverview(): Promise<StatisticsOverviewResponse> {
-    const response = await fetch(`${API_BASE}/dg/statistics/overview`)
+    const divisionId = useDistrictStore.getState().selectedDivisionId
+    const divisionHeader = getDivisionHeaderValue()
+    const response = await fetch(
+      `${API_BASE}/dg/statistics/overview${divisionId ? `?division_id=${encodeURIComponent(String(divisionId))}` : ""}`,
+      {
+        headers: divisionHeader
+          ? { "x-division-ids": divisionHeader, Authorization: `Bearer ${localStorage.getItem("access_token") || ""}` }
+          : { Authorization: `Bearer ${localStorage.getItem("access_token") || ""}` },
+      },
+    )
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`)
     }
@@ -79,9 +91,19 @@ export const statisticsApi = {
     if (params.days) searchParams.set("days", String(params.days))
     if (params.start_date) searchParams.set("start_date", params.start_date)
     if (params.end_date) searchParams.set("end_date", params.end_date)
+    const divisionId = useDistrictStore.getState().selectedDivisionId
+    const divisionHeader = getDivisionHeaderValue()
+    if (divisionId !== null && divisionId !== undefined) {
+      searchParams.set("division_id", String(divisionId))
+    }
     const query = searchParams.toString()
     const response = await fetch(
       `${API_BASE}/dg/statistics/trend${query ? `?${query}` : ""}`,
+      {
+        headers: divisionHeader
+          ? { "x-division-ids": divisionHeader, Authorization: `Bearer ${localStorage.getItem("access_token") || ""}` }
+          : { Authorization: `Bearer ${localStorage.getItem("access_token") || ""}` },
+      },
     )
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`)
@@ -95,9 +117,19 @@ export const statisticsApi = {
     const searchParams = new URLSearchParams()
     if (params.start_date) searchParams.set("start_date", params.start_date)
     if (params.end_date) searchParams.set("end_date", params.end_date)
+    const divisionId = useDistrictStore.getState().selectedDivisionId
+    const divisionHeader = getDivisionHeaderValue()
+    if (divisionId !== null && divisionId !== undefined) {
+      searchParams.set("division_id", String(divisionId))
+    }
     const query = searchParams.toString()
     const response = await fetch(
       `${API_BASE}/dg/statistics/archive-types${query ? `?${query}` : ""}`,
+      {
+        headers: divisionHeader
+          ? { "x-division-ids": divisionHeader, Authorization: `Bearer ${localStorage.getItem("access_token") || ""}` }
+          : { Authorization: `Bearer ${localStorage.getItem("access_token") || ""}` },
+      },
     )
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`)

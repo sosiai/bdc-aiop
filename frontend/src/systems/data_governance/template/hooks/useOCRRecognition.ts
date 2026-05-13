@@ -381,7 +381,7 @@ export function useOCRRecognition() {
           console.log("[OCR] 创建档案请求:", {
             business_id: `TMP_${Date.now()}`,
             business_type: "临时档案",
-            division_id: selectedDivisionId ?? 1,
+            division_id: selectedDivisionId ?? undefined,
             archive_type: archiveTypeCode,
             datasource: "1100",
             files_count: filesForUpload.length,
@@ -390,7 +390,7 @@ export function useOCRRecognition() {
           const result = await archiveApi.createArchiveWithFiles({
             business_id: `TMP_${Date.now()}`,
             business_type: "临时档案",
-            division_id: selectedDivisionId ?? 1,
+            division_id: selectedDivisionId ?? undefined,
             archive_type: archiveTypeCode,
             datasource: "1100",
             files: filesForUpload,

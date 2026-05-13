@@ -221,7 +221,9 @@ export function ArchiveSelector({
             <div className="min-w-0">
               <Select
                 value={selectedBatchId || "all"}
-                onValueChange={(v) => onSetBatchId(v === "all" ? "" : v)}
+                onValueChange={(value) =>
+                  onSetBatchId(value === "all" ? "" : value)
+                }
               >
                 <SelectTrigger
                   className={`h-9 w-full text-xs ${
@@ -246,7 +248,9 @@ export function ArchiveSelector({
             <div className="min-w-0">
               <Select
                 value={selectedArchiveType || "all"}
-                onValueChange={(v) => onSetArchiveType(v === "all" ? "" : v)}
+                onValueChange={(value) =>
+                  onSetArchiveType(value === "all" ? "" : value)
+                }
               >
                 <SelectTrigger
                   className={`h-9 w-full text-xs ${
@@ -341,7 +345,7 @@ export function ArchiveSelector({
                     </TableCell>
                     <TableCell className="p-2 text-xs text-slate-500 dark:text-slate-300">
                       <div className="space-y-1">
-                        <div>{archive.archiveType}</div>
+                        <div>{archive.archiveTypeName || archive.archiveType}</div>
                         <Badge variant="outline" className="text-[10px]">
                           {archive.pages > 0 ? "可预览" : "待处理"}
                         </Badge>

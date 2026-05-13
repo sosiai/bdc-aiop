@@ -181,10 +181,10 @@ export function StatisticsDashboardPage() {
   ]
 
   return (
-    <div className="flex flex-col gap-6 bg-slate-50 p-6 dark:bg-slate-950">
-      <div className="rounded-2xl border bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-2">
+    <div className="flex flex-col gap-4 bg-slate-50 p-4 dark:bg-slate-950">
+      <div className="rounded-lg border bg-white px-3 py-2 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="space-y-0.5">
             <div className="flex items-center gap-2">
               {lastUpdated ? (
                 <span className="text-xs text-muted-foreground">
@@ -205,9 +205,10 @@ export function StatisticsDashboardPage() {
               size="sm"
               onClick={loadStatistics}
               disabled={loading}
+              className="h-8 px-2.5 text-xs"
             >
               <RefreshCw
-                className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`}
+                className={`mr-1.5 h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
               />
               {loading ? "刷新中..." : "刷新"}
             </Button>
@@ -215,15 +216,15 @@ export function StatisticsDashboardPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Card className="border-slate-200 shadow-sm dark:border-slate-800">
-          <CardHeader className="pb-2">
-            <CardDescription>今日处理量</CardDescription>
-            <CardTitle className="text-3xl">
+          <CardHeader className="space-y-1 px-4 py-3 pb-1">
+            <CardDescription className="text-xs">今日处理量</CardDescription>
+            <CardTitle className="text-2xl">
               {overview?.today_processed ?? 0}
             </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="px-4 pb-3 pt-1">
             <div className="text-xs text-muted-foreground">
               总任务: {overview?.today_total ?? 0}
             </div>
@@ -231,13 +232,13 @@ export function StatisticsDashboardPage() {
         </Card>
 
         <Card className="border-slate-200 shadow-sm dark:border-slate-800">
-          <CardHeader className="pb-2">
-            <CardDescription>识别成功率</CardDescription>
-            <CardTitle className="text-3xl">
+          <CardHeader className="space-y-1 px-4 py-3 pb-1">
+            <CardDescription className="text-xs">识别成功率</CardDescription>
+            <CardTitle className="text-2xl">
               {overview?.today_success_rate ?? 0}%
             </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="px-4 pb-3 pt-1">
             <div className="flex items-center gap-2">
               <div className="flex-1 bg-muted rounded-full h-2 overflow-hidden">
                 {(() => {
@@ -260,21 +261,21 @@ export function StatisticsDashboardPage() {
         </Card>
 
         <Card className="border-slate-200 shadow-sm dark:border-slate-800">
-          <CardHeader className="pb-2">
-            <CardDescription>平均处理时间</CardDescription>
-            <CardTitle className="text-3xl">
+          <CardHeader className="space-y-1 px-4 py-3 pb-1">
+            <CardDescription className="text-xs">平均处理时间</CardDescription>
+            <CardTitle className="text-2xl">
               {formatProcessingTime(overview?.avg_processing_time_ms ?? 0)}
             </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="px-4 pb-3 pt-1">
             <div className="text-xs text-muted-foreground">每任务耗时</div>
           </CardContent>
         </Card>
 
         <Card className="border-slate-200 shadow-sm dark:border-slate-800">
-          <CardHeader className="pb-2">
-            <CardDescription>任务状态</CardDescription>
-            <CardTitle className="text-2xl flex gap-2">
+          <CardHeader className="space-y-1 px-4 py-3 pb-1">
+            <CardDescription className="text-xs">任务状态</CardDescription>
+            <CardTitle className="text-xl flex gap-2">
               <span className="text-blue-500">
                 {overview?.processing_tasks ?? 0}
               </span>
@@ -284,7 +285,7 @@ export function StatisticsDashboardPage() {
               </span>
             </CardTitle>
           </CardHeader>
-          <CardContent className="flex gap-2">
+          <CardContent className="flex gap-2 px-4 pb-3 pt-1">
             <Badge variant="secondary">
               处理中 {overview?.processing_tasks ?? 0}
             </Badge>
@@ -295,25 +296,25 @@ export function StatisticsDashboardPage() {
         </Card>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.2fr_0.8fr]">
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-[1.2fr_0.8fr]">
         <Card className="border-slate-200 shadow-sm dark:border-slate-800">
-          <CardHeader>
+          <CardHeader className="px-4 py-3">
             <CardTitle>队列积压</CardTitle>
-            <CardDescription>
+            <CardDescription className="text-xs">
               按优先级查看当前待处理任务，帮助识别队列堵点。
             </CardDescription>
           </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <CardContent className="px-4 pb-4 pt-0">
+            <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
               {priorityQueueItems.map((item) => (
                 <div
                   key={item.label}
-                  className={`rounded-xl p-4 ${item.surface}`}
+                  className={`rounded-lg px-3 py-3 ${item.surface}`}
                 >
-                  <div className={`text-3xl font-bold ${item.tone}`}>
+                  <div className={`text-2xl font-bold ${item.tone}`}>
                     {item.value}
                   </div>
-                  <div className="mt-1 text-sm text-muted-foreground">
+                  <div className="mt-0.5 text-xs text-muted-foreground">
                     {item.label}
                   </div>
                 </div>
@@ -323,17 +324,17 @@ export function StatisticsDashboardPage() {
         </Card>
 
         <Card className="border-slate-200 shadow-sm dark:border-slate-800">
-          <CardHeader>
+          <CardHeader className="px-4 py-3">
             <CardTitle>待处理事项</CardTitle>
-            <CardDescription>
+            <CardDescription className="text-xs">
               把统计信号翻译成可执行的排查动作。
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent className="space-y-2 px-4 pb-4 pt-0">
             {actionItems.map((item) => (
               <div
                 key={item.label}
-                className="rounded-xl border bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950"
+                className="rounded-lg border bg-slate-50 p-2.5 dark:border-slate-800 dark:bg-slate-950"
               >
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-sm font-medium">{item.label}</span>
@@ -351,27 +352,27 @@ export function StatisticsDashboardPage() {
       </div>
 
       <Card className="border-slate-200 shadow-sm dark:border-slate-800">
-        <CardHeader>
+        <CardHeader className="px-4 py-3">
           <CardTitle>近 7 天任务趋势</CardTitle>
-          <CardDescription>
+          <CardDescription className="text-xs">
             每日任务创建、完成和成功率，帮助判断趋势是否异常。
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="px-4 pb-4 pt-0">
           {loading ? (
-            <div className="flex h-40 items-center justify-center text-muted-foreground">
+            <div className="flex h-32 items-center justify-center text-muted-foreground">
               加载中...
             </div>
           ) : trend.length === 0 ? (
-            <div className="flex flex-col h-40 items-center justify-center gap-3 text-muted-foreground">
-              <BarChart3 className="h-10 w-10 opacity-40" />
+            <div className="flex flex-col h-32 items-center justify-center gap-2 text-muted-foreground">
+              <BarChart3 className="h-8 w-8 opacity-40" />
               <div className="space-y-1 text-center">
                 <p className="text-sm font-medium">暂无趋势数据</p>
                 <p className="text-xs">选择日期范围后数据将自动展示</p>
               </div>
             </div>
           ) : (
-            <div className="h-[300px] w-full">
+            <div className="h-[240px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={trend} margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
                   <XAxis dataKey="date" tick={{ fontSize: 12 }} />
@@ -433,23 +434,23 @@ export function StatisticsDashboardPage() {
         </CardContent>
       </Card>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <Card className="border-slate-200 shadow-sm dark:border-slate-800">
-          <CardHeader>
+          <CardHeader className="px-4 py-3">
             <CardTitle>档案类型统计</CardTitle>
-            <CardDescription>各类型档案的处理量和成功率</CardDescription>
+            <CardDescription className="text-xs">各类型档案的处理量和成功率</CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="px-4 pb-4 pt-0">
             {loading ? (
-              <div className="flex items-center justify-center h-40 text-muted-foreground">
+              <div className="flex items-center justify-center h-32 text-muted-foreground">
                 加载中...
               </div>
             ) : archiveTypeStats.length === 0 ? (
-              <div className="flex items-center justify-center h-40 text-muted-foreground">
+              <div className="flex items-center justify-center h-32 text-muted-foreground">
                 暂无数据
               </div>
             ) : (
-              <div className="h-[300px] w-full">
+              <div className="h-[240px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={archiveTypeStats} margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
                     <XAxis dataKey="archive_type" tick={{ fontSize: 12 }} />
@@ -471,29 +472,29 @@ export function StatisticsDashboardPage() {
         </Card>
 
         <Card className="border-slate-200 shadow-sm dark:border-slate-800">
-          <CardHeader>
+          <CardHeader className="px-4 py-3">
             <CardTitle>运行概览</CardTitle>
-            <CardDescription>
+            <CardDescription className="text-xs">
               从完成量、失败量和平均耗时观察当前系统负载。
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-950">
+          <CardContent className="space-y-2.5 px-4 pb-4 pt-0">
+            <div className="rounded-lg bg-slate-50 px-3 py-3 dark:bg-slate-950">
               <div className="text-xs text-muted-foreground">已完成任务</div>
-              <div className="mt-1 text-3xl font-bold">
+              <div className="mt-1 text-2xl font-bold">
                 {overview?.completed_tasks ?? 0}
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-xl bg-red-50 p-4 dark:bg-red-950/20">
+            <div className="grid grid-cols-2 gap-2">
+              <div className="rounded-lg bg-red-50 px-3 py-3 dark:bg-red-950/20">
                 <div className="text-xs text-muted-foreground">失败任务</div>
-                <div className="mt-1 text-2xl font-semibold text-red-600">
+                <div className="mt-1 text-xl font-semibold text-red-600">
                   {overview?.failed_tasks ?? 0}
                 </div>
               </div>
-              <div className="rounded-xl bg-sky-50 p-4 dark:bg-sky-950/20">
+              <div className="rounded-lg bg-sky-50 px-3 py-3 dark:bg-sky-950/20">
                 <div className="text-xs text-muted-foreground">平均耗时</div>
-                <div className="mt-1 text-2xl font-semibold text-sky-600">
+                <div className="mt-1 text-xl font-semibold text-sky-600">
                   {formatProcessingTime(overview?.avg_processing_time_ms ?? 0)}
                 </div>
               </div>

@@ -4,6 +4,8 @@
  */
 
 import axios from "axios"
+import { useDistrictStore } from "@/hooks/useDistrictStore"
+import { getDivisionRequestHeaders } from "../../shared/division-headers"
 
 const SYSTEM_API_BASE = "/api/v1/dg"
 const systemApiClient = axios.create({
@@ -14,11 +16,21 @@ const systemApiClient = axios.create({
   },
 })
 
+function resolveDivisionId(explicit?: number | null): number | undefined {
+  if (explicit !== undefined && explicit !== null) return explicit
+  const { selectedDivisionId } = useDistrictStore.getState()
+  return selectedDivisionId ?? undefined
+}
+
 // 请求拦截器 - 添加 auth token
 systemApiClient.interceptors.request.use((config) => {
   const token = localStorage.getItem("access_token")
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
+  }
+  const divisionHeaders = getDivisionRequestHeaders()
+  if (divisionHeaders) {
+    Object.assign(config.headers ?? {}, divisionHeaders)
   }
   return config
 })
@@ -152,9 +164,13 @@ export const systemApi = {
     is_active?: boolean
     field_category?: string
   }): Promise<BusinessFieldResponse[]> {
+    const mergedParams = {
+      ...params,
+      division_id: resolveDivisionId(params?.division_id),
+    }
     const { data } = await systemApiClient.get<BusinessFieldResponse[]>(
       `/business-fields`,
-      { params },
+      { params: mergedParams },
     )
     return data
   },
@@ -233,9 +249,13 @@ export const systemApi = {
     is_active?: boolean
     category?: string
   }): Promise<ArchiveTypeResponse[]> {
+    const mergedParams = {
+      ...params,
+      division_id: resolveDivisionId(params?.division_id),
+    }
     const { data } = await systemApiClient.get<ArchiveTypeResponse[]>(
       `/archive-types`,
-      { params },
+      { params: mergedParams },
     )
     return data
   },
@@ -303,12 +323,17 @@ export const systemApi = {
 
   /** 获取 OCR 模型列表 */
   async listOcrModels(params?: {
+    division_id?: number
     provider?: string
     is_active?: boolean
   }): Promise<OcrModelResponse[]> {
+    const mergedParams = {
+      ...params,
+      division_id: resolveDivisionId(params?.division_id),
+    }
     const { data } = await systemApiClient.get<OcrModelResponse[]>(
       `/ocr-models`,
-      { params },
+      { params: mergedParams },
     )
     return data
   },
@@ -330,9 +355,13 @@ export const systemApi = {
     is_active?: boolean
     db_type?: string
   }): Promise<DataSourceResponse[]> {
+    const mergedParams = {
+      ...params,
+      division_id: resolveDivisionId(params?.division_id),
+    }
     const { data } = await systemApiClient.get<DataSourceResponse[]>(
       `/data-sources`,
-      { params },
+      { params: mergedParams },
     )
     return data
   },
@@ -408,14 +437,19 @@ export const systemApi = {
 
   /** 获取 SQL 模板列表 */
   async listDataSourceSqls(params?: {
+    division_id?: number
     data_source_id?: number
     source_type?: string
     archive_type?: string
     is_active?: boolean
   }): Promise<DataSourceSqlResponse[]> {
+    const mergedParams = {
+      ...params,
+      division_id: resolveDivisionId(params?.division_id),
+    }
     const { data } = await systemApiClient.get<DataSourceSqlResponse[]>(
       `/data-source-sqls`,
-      { params },
+      { params: mergedParams },
     )
     return data
   },
@@ -475,12 +509,17 @@ export const systemApi = {
 
   /** 获取接口配置列表 */
   async listInterfaceConfigs(params?: {
+    division_id?: number
     interface_type?: string
     is_active?: boolean
   }): Promise<InterfaceConfigResponse[]> {
+    const mergedParams = {
+      ...params,
+      division_id: resolveDivisionId(params?.division_id),
+    }
     const { data } = await systemApiClient.get<InterfaceConfigResponse[]>(
       `/interface-configs`,
-      { params },
+      { params: mergedParams },
     )
     return data
   },
@@ -561,9 +600,13 @@ export const systemApi = {
     division_id?: number
     is_active?: boolean
   }): Promise<PromptTemplateResponse[]> {
+    const mergedParams = {
+      ...params,
+      division_id: resolveDivisionId(params?.division_id),
+    }
     const { data } = await systemApiClient.get<PromptTemplateResponse[]>(
       `/prompt-templates`,
-      { params },
+      { params: mergedParams },
     )
     return data
   },

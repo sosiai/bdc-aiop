@@ -1,7 +1,7 @@
 """
 提示词模板管理 API 路由
 """
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Query, status
 from sqlmodel import select as model_select
 
 from app import crud
@@ -17,6 +17,19 @@ from app.schemas import (
 )
 
 router = APIRouter(prefix="/dg/ocr/prompt-templates", tags=["OCR Prompt Templates"])
+
+
+def _ensure_division_access(
+    requested_division_id: int | None,
+    division_ids: list[int] | None,
+) -> None:
+    if requested_division_id is None or division_ids is None:
+        return
+    if requested_division_id not in division_ids:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="无权访问该区县数据",
+        )
 
 
 def _prompt_template_to_response(pt: PromptTemplate) -> PromptTemplateResponse:
@@ -41,6 +54,7 @@ async def create_prompt_template(
     session: DBSession,
     prompt_template_data: PromptTemplateCreate,
     user_info: CurrentUserInfo,
+    division_id: int | None = Query(None, description="区县ID"),
 ) -> MessageResponse:
     """
     创建提示词模板
@@ -51,8 +65,14 @@ async def create_prompt_template(
     - **category**: 分类 (system/user)
     - **is_default**: 是否为默认模板
     """
+    division_ids = user_info.get("division_ids")
+    effective_division_id = division_id if division_id is not None else prompt_template_data.division_id
+    _ensure_division_access(effective_division_id, division_ids)
+
     pt_dict = prompt_template_data.model_dump()
     pt_dict["created_by"] = user_info.get("user_id")
+    if effective_division_id is not None:
+        pt_dict["division_id"] = effective_division_id
 
     prompt_template = await crud.create_prompt_template(session, pt_dict)
 
@@ -71,6 +91,7 @@ async def list_prompt_templates(
     search: str | None = None,
     page: int = 1,
     page_size: int = 20,
+    division_id: int | None = Query(None, description="区县ID"),
 ) -> PromptTemplateListResponse:
     """
     获取提示词模板列表
@@ -82,6 +103,7 @@ async def list_prompt_templates(
     """
     skip = (page - 1) * page_size
     division_ids = user_info.get("division_ids")
+    _ensure_division_access(division_id, division_ids)
 
     prompt_templates, total = await crud.get_prompt_templates(
         session,
@@ -89,7 +111,7 @@ async def list_prompt_templates(
         limit=page_size,
         category=category,
         search=search,
-        division_ids=division_ids,
+        division_ids=[division_id] if division_id is not None else division_ids,
     )
 
     return PromptTemplateListResponse(
@@ -103,6 +125,8 @@ async def list_prompt_templates(
 async def get_prompt_template(
     session: DBSession,
     prompt_template_id: int,
+    user_info: CurrentUserInfo,
+    division_id: int | None = Query(None, description="区县ID"),
 ) -> PromptTemplateResponse:
     """
     获取提示词模板详情
@@ -116,6 +140,19 @@ async def get_prompt_template(
             detail="提示词模板不存在",
         )
 
+    division_ids = user_info.get("division_ids")
+    _ensure_division_access(division_id, division_ids)
+    effective_division_ids = [division_id] if division_id is not None else division_ids
+    if (
+        effective_division_ids is not None
+        and prompt_template.division_id is not None
+        and prompt_template.division_id not in effective_division_ids
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="无权访问该区县数据",
+        )
+
     return _prompt_template_to_response(prompt_template)
 
 
@@ -124,20 +161,36 @@ async def update_prompt_template(
     session: DBSession,
     prompt_template_id: int,
     prompt_template_data: PromptTemplateUpdate,
+    user_info: CurrentUserInfo,
+    division_id: int | None = Query(None, description="区县ID"),
 ) -> MessageResponse:
     """
     更新提示词模板
 
     - **prompt_template_id**: 提示词模板ID
     """
-    pt_dict = prompt_template_data.model_dump(exclude_unset=True)
-    prompt_template = await crud.update_prompt_template(session, prompt_template_id, pt_dict)
-
+    prompt_template = await crud.get_prompt_template(session, prompt_template_id)
     if not prompt_template:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="提示词模板不存在",
         )
+
+    division_ids = user_info.get("division_ids")
+    _ensure_division_access(division_id, division_ids)
+    effective_division_ids = [division_id] if division_id is not None else division_ids
+    if (
+        effective_division_ids is not None
+        and prompt_template.division_id is not None
+        and prompt_template.division_id not in effective_division_ids
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="无权访问该区县数据",
+        )
+
+    pt_dict = prompt_template_data.model_dump(exclude_unset=True)
+    prompt_template = await crud.update_prompt_template(session, prompt_template_id, pt_dict)
 
     return MessageResponse(
         success=True,
@@ -149,18 +202,35 @@ async def update_prompt_template(
 async def delete_prompt_template(
     session: DBSession,
     prompt_template_id: int,
+    user_info: CurrentUserInfo,
+    division_id: int | None = Query(None, description="区县ID"),
 ) -> MessageResponse:
     """
     删除提示词模板 (软删除)
 
     - **prompt_template_id**: 提示词模板ID
     """
-    success = await crud.delete_prompt_template(session, prompt_template_id)
-    if not success:
+    prompt_template = await crud.get_prompt_template(session, prompt_template_id)
+    if not prompt_template:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="提示词模板不存在",
         )
+
+    division_ids = user_info.get("division_ids")
+    _ensure_division_access(division_id, division_ids)
+    effective_division_ids = [division_id] if division_id is not None else division_ids
+    if (
+        effective_division_ids is not None
+        and prompt_template.division_id is not None
+        and prompt_template.division_id not in effective_division_ids
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="无权访问该区县数据",
+        )
+
+    success = await crud.delete_prompt_template(session, prompt_template_id)
 
     return MessageResponse(
         success=True,

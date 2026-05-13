@@ -2,6 +2,7 @@
  * SSE Hook for subscribing to task progress updates
  */
 import { useCallback, useEffect, useRef } from "react"
+import { useDistrictStore } from "@/hooks/useDistrictStore"
 
 export interface TaskProgressEvent {
   event?: "task_progress"
@@ -48,7 +49,10 @@ export function useTaskEvents({
     if (!isMountedRef.current) return
 
     const baseUrl = import.meta.env.VITE_API_BASE_URL || "/api"
-    const url = `${baseUrl}/v1/dg/events/stream?task_id=${taskId}`
+    const divisionId = useDistrictStore.getState().selectedDivisionId
+    const url = divisionId
+      ? `${baseUrl}/v1/dg/events/stream?task_id=${taskId}&division_id=${divisionId}`
+      : `${baseUrl}/v1/dg/events/stream?task_id=${taskId}`
 
     try {
       const eventSource = new EventSource(url)

@@ -1,7 +1,7 @@
 """initial archive tables
 
 Revision ID: 001_initial_archive_tables
-Revises: aed209248636
+Revises:
 Create Date: 2026-03-24
 
 """
@@ -13,7 +13,7 @@ from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
 revision: str = '001_initial_archive_tables'
-down_revision: Union[str, None] = 'fe56fa70289e'
+down_revision: Union[str, None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

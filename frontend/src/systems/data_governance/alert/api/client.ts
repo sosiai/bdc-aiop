@@ -1,4 +1,6 @@
 import axios from "axios"
+import { useDistrictStore } from "@/hooks/useDistrictStore"
+import { getDivisionRequestHeaders } from "../../shared/division-headers"
 
 const BASE_PATH = "/api/v1/dg/alerts"
 
@@ -10,10 +12,20 @@ const alertApiClient = axios.create({
   },
 })
 
+function resolveDivisionId(explicit?: number): number | undefined {
+  if (explicit !== undefined) return explicit
+  const { selectedDivisionId } = useDistrictStore.getState()
+  return selectedDivisionId ?? undefined
+}
+
 alertApiClient.interceptors.request.use((config) => {
   const token = localStorage.getItem("access_token")
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
+  }
+  const divisionHeaders = getDivisionRequestHeaders()
+  if (divisionHeaders) {
+    Object.assign(config.headers ?? {}, divisionHeaders)
   }
   return config
 })
@@ -84,11 +96,15 @@ export const alertApi = {
     division_id?: number
     enabled?: boolean
   }): Promise<{ data: AlertRule[]; total: number }> {
+    const mergedParams = {
+      ...params,
+      division_id: resolveDivisionId(params?.division_id),
+    }
     const response = await alertApiClient.get<{
       success: boolean
       data: AlertRule[]
       total: number
-    }>(`${BASE_PATH}/rules`, { params })
+    }>(`${BASE_PATH}/rules`, { params: mergedParams })
     return response.data
   },
 
@@ -132,13 +148,17 @@ export const alertApi = {
     page: number
     page_size: number
   }> {
+    const mergedParams = {
+      ...params,
+      division_id: resolveDivisionId(params?.division_id),
+    }
     const response = await alertApiClient.get<{
       success: boolean
       data: AlertRecord[]
       total: number
       page: number
       page_size: number
-    }>(`${BASE_PATH}/records`, { params })
+    }>(`${BASE_PATH}/records`, { params: mergedParams })
     return response.data
   },
 

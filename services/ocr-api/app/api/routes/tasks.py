@@ -31,6 +31,19 @@ from app.schemas import (
 router = APIRouter(prefix="/dg/ocr/tasks", tags=["OCR Tasks"])
 
 
+def _ensure_division_access(
+    requested_division_id: int | None,
+    division_ids: list[int] | None,
+) -> None:
+    if requested_division_id is None or division_ids is None:
+        return
+    if requested_division_id not in division_ids:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="无权访问该区县数据",
+        )
+
+
 def _task_to_response(task: OcrTask) -> OcrTaskResponse:
     """转换任务模型到响应"""
     return OcrTaskResponse(
@@ -257,6 +270,7 @@ async def list_tasks(
     page_size: int = 20,
     status: TaskStatus | None = None,
     task_type: str | None = None,
+    division_id: int | None = None,
 ) -> PaginatedResponse:
     """
     获取 OCR 任务列表
@@ -269,6 +283,7 @@ async def list_tasks(
     """
     skip = (page - 1) * page_size
     division_ids = user_info.get("division_ids")
+    _ensure_division_access(division_id, division_ids)
 
     tasks, total = await crud.get_ocr_tasks(
         session,
@@ -276,7 +291,7 @@ async def list_tasks(
         limit=page_size,
         status=status,
         task_type=task_type,
-        division_ids=division_ids,
+        division_ids=[division_id] if division_id is not None else division_ids,
     )
 
     return PaginatedResponse(
@@ -294,6 +309,7 @@ async def get_task(
     session: DBSession,
     user_info: CurrentUserInfo,
     task_id: int,
+    division_id: int | None = None,
 ) -> OcrTaskDetailResponse:
     """
     获取任务详情
@@ -310,8 +326,10 @@ async def get_task(
 
     # 数据访问隔离检查
     division_ids = user_info.get("division_ids")
-    if division_ids is not None and len(division_ids) > 0:
-        if task.division_id not in division_ids:
+    _ensure_division_access(division_id, division_ids)
+    effective_divisions = [division_id] if division_id is not None else division_ids
+    if effective_divisions is not None and len(effective_divisions) > 0:
+        if task.division_id not in effective_divisions:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="任务不存在",
@@ -344,6 +362,7 @@ async def get_task(
                 business_id=s.business_id,
                 archive_id=s.archive_id,
                 archive_type=s.archive_type,
+                division_id=s.division_id,
                 template_version_id=s.template_version_id,
                 status=s.status,
                 retry_count=s.retry_count,

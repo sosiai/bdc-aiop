@@ -20,6 +20,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
+import { useDistrictStore } from "@/hooks/useDistrictStore"
 import { usePageTitle } from "@/routes/_layout"
 import { ocrApi } from "@/systems/data_governance/template/api/ocr-client"
 import type {
@@ -170,6 +171,7 @@ function nextSubcategory(category: IssueCategory, current: string) {
 function ReviewWorkbenchPage() {
   const { setTitle } = usePageTitle()
   const queryClient = useQueryClient()
+  const selectedDivisionId = useDistrictStore((s) => s.selectedDivisionId)
 
   const [selectedBatchId, setSelectedBatchId] = useState<number | null>(null)
   const [selectedArchiveType, setSelectedArchiveType] = useState("")
@@ -188,8 +190,17 @@ function ReviewWorkbenchPage() {
   }, [setTitle])
 
   const optionsQuery = useQuery({
-    queryKey: ["ocr-review-workbench-options"],
-    queryFn: () => ocrApi.getReviewWorkbenchOptions(),
+    queryKey: [
+      "ocr-review-workbench-options",
+      selectedDivisionId,
+      selectedBatchId,
+    ],
+    queryFn: () =>
+      ocrApi.getReviewWorkbenchOptions({
+        batch_id: selectedBatchId ?? undefined,
+        division_id: selectedDivisionId ?? undefined,
+      }),
+    enabled: selectedDivisionId !== null,
   })
 
   const businessFieldsQuery = useQuery({
@@ -207,14 +218,25 @@ function ReviewWorkbenchPage() {
   }, [batchOptions, selectedBatchId])
 
   useEffect(() => {
-    if (!selectedArchiveType && archiveTypeOptions.length > 0) {
-      setSelectedArchiveType(String(archiveTypeOptions[0]?.value))
+    if (!archiveTypeOptions.length) {
+      if (selectedArchiveType) {
+        setSelectedArchiveType("")
+      }
+      return
+    }
+
+    const hasSelectedType = archiveTypeOptions.some(
+      (option) => String(option.value) === selectedArchiveType,
+    )
+    if (!hasSelectedType) {
+      setSelectedArchiveType(String(archiveTypeOptions[0]?.value ?? ""))
     }
   }, [archiveTypeOptions, selectedArchiveType])
 
   const businessesQuery = useQuery({
     queryKey: [
       "ocr-review-workbench-businesses",
+      selectedDivisionId,
       selectedBatchId,
       selectedArchiveType,
     ],
@@ -222,10 +244,14 @@ function ReviewWorkbenchPage() {
       ocrApi.listReviewWorkbenchBusinesses({
         batch_id: selectedBatchId ?? undefined,
         archive_type: selectedArchiveType || undefined,
+        division_id: selectedDivisionId ?? undefined,
         page: 1,
         page_size: 200,
       }),
-    enabled: selectedBatchId !== null && selectedArchiveType !== "",
+    enabled:
+      selectedDivisionId !== null &&
+      selectedBatchId !== null &&
+      selectedArchiveType !== "",
   })
 
   const businessItems = useMemo(
@@ -249,10 +275,16 @@ function ReviewWorkbenchPage() {
   }, [businessItems, selectedResultId])
 
   const detailQuery = useQuery({
-    queryKey: ["ocr-review-workbench-business", selectedResultId],
+    queryKey: [
+      "ocr-review-workbench-business",
+      selectedDivisionId,
+      selectedResultId,
+    ],
     queryFn: () =>
-      ocrApi.getReviewWorkbenchBusiness(selectedResultId as number),
-    enabled: selectedResultId !== null,
+      ocrApi.getReviewWorkbenchBusiness(selectedResultId as number, {
+        division_id: selectedDivisionId ?? undefined,
+      }),
+    enabled: selectedDivisionId !== null && selectedResultId !== null,
   })
 
   useEffect(() => {
