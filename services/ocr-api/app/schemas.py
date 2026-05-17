@@ -135,6 +135,8 @@ class OcrTemplateResponse(BaseModel):
     name: str
     archive_type: str
     archive_id: int | None  # 关联的档案ID
+    batch_id: int | None  # 关联档案的批次ID
+    batch_name: str | None  # 关联档案的批次名称
     description: str | None
     model_name: str
     model_provider: ModelProvider

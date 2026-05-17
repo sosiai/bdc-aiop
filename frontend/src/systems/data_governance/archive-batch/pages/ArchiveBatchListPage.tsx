@@ -155,7 +155,17 @@ const BATCH_STATUS_CONFIG: Record<
     className:
       "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400",
   },
+  PENDING: {
+    label: "待处理",
+    className:
+      "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400",
+  },
   processing: {
+    label: "处理中",
+    className:
+      "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
+  },
+  PROCESSING: {
     label: "处理中",
     className:
       "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
@@ -165,7 +175,16 @@ const BATCH_STATUS_CONFIG: Record<
     className:
       "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
   },
+  COMPLETED: {
+    label: "已完成",
+    className:
+      "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
+  },
   failed: {
+    label: "失败",
+    className: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400",
+  },
+  FAILED: {
     label: "失败",
     className: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400",
   },
@@ -247,20 +266,22 @@ export function ArchiveBatchListPage() {
     setLoadingArchives(true)
     setBatchStats(null)
     try {
-      // 并行获取档案列表和批次统计
-      const [response, stats] = await Promise.all([
-        archiveApi.listArchives({
-          batch_id: batch.id,
-          page_size: 100,
-        }) as Promise<{ success: boolean; data?: { items: ArchiveResponse[] } }>,
-        archiveApi.getBatchStats(batch.id),
-      ])
+      // 获取档案列表
+      const response = (await archiveApi.listArchives({
+        batch_id: batch.id,
+        page_size: 100,
+      })) as unknown as { success: boolean; data?: { items: ArchiveResponse[] } }
       const data =
         response.success && response.data
           ? response.data
           : (response as unknown as { items: ArchiveResponse[] })
       setBatchArchives(data.items || [])
-      setBatchStats(stats)
+
+      // 获取批次统计
+      const stats = await archiveApi.getBatchStats(batch.id)
+      if (stats) {
+        setBatchStats(stats)
+      }
     } catch (error) {
       console.error("加载批次详情失败:", error)
     } finally {
@@ -274,6 +295,7 @@ export function ArchiveBatchListPage() {
   const pollBatchStats = useCallback(async (batchId: number) => {
     try {
       const stats = await archiveApi.getBatchStats(batchId)
+      if (!stats) return
       setBatchStats(prev => {
         if (prev?.version === stats.version && prev?.preprocessed_count === stats.preprocessed_count) {
           return prev
@@ -743,7 +765,7 @@ WHERE ${whereClause}`
                               />
                             </div>
                             <span className="text-xs text-muted-foreground">
-                              {processedCount}/{batch.total_count}
+                              {batch.processed_count != null ? `${processedCount}/${batch.total_count}` : '-'}
                             </span>
                           </div>
                         </TableCell>
@@ -1469,9 +1491,8 @@ WHERE ${whereClause}`
                     总数/已完成
                   </label>
                   <p className="text-sm">
-                    {detailBatch.total_count} /{" "}
-                    {(detailBatch as unknown as { completed_count?: number })
-                      .completed_count || 0}
+                    {batchStats?.file_count ?? detailBatch.total_count} /{" "}
+                    {batchStats?.preprocessed_count ?? 0}
                   </p>
                 </div>
                 <div>

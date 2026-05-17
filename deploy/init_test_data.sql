@@ -317,7 +317,7 @@ ON CONFLICT DO NOTHING;
 -- ============================================================================
 INSERT INTO bdc_prompt_template (template_name, template_type, content, archive_type, is_public, division_id, is_active, created_at, updated_at) VALUES
 ('OCR合同模板-系统提示词', 'system', '你是一个专业的OCR文档识别助手。请从给定的文档图像中提取以下字段信息...', 'MAINTENANCE_CONTRACT', true, NULL, true, NOW(), NOW()),
-('OCR合同模板-用户提示词', 'user', '请识别这张维修合同图片中的所有字段信息，以JSON格式返回...', 'MAINTENANCE_CONTRACT', true, NULL, true, NOW(), NOW()),
+('OCR合同模板-用户提示词', 'user', '请识别这张维修合同图片中的所有字段信息，以JSON格式返回。注意事项：每个字段是一个JSON object，必须包含name(字段在图片中的名称)、value(字段值)、bbox(字段坐标，Number[4]格式)、page(字段所在页码，Number格式)。...', 'MAINTENANCE_CONTRACT', true, NULL, true, NOW(), NOW()),
 ('OCR身份证模板-系统提示词', 'system', '你是一个专业的身份证OCR识别助手...', 'ID_CARD', true, NULL, true, NOW(), NOW()),
 ('OCR身份证模板-用户提示词', 'user', '请识别这张身份证图片...', 'ID_CARD', true, NULL, true, NOW(), NOW())
 ON CONFLICT DO NOTHING;
@@ -326,7 +326,7 @@ ON CONFLICT DO NOTHING;
 -- 13. OCR模板表 (bdc_ocr_template)
 -- ============================================================================
 INSERT INTO bdc_ocr_template (id, is_deleted, deleted_at, created_at, updated_at, name, archive_type, description, model_name, system_prompt, user_prompt, output_schema, status, current_version, created_by) VALUES
-('e1111111-1111-1111-1111-111111111111', false, NULL, NOW(), NOW(), '维修合同OCR模板', 'MAINTENANCE_CONTRACT', '用于识别维修合同的关键字段', 'glm-ocr-v1.0', '你是一个专业的OCR文档识别助手...', '请识别这张维修合同图片中的所有字段信息...', '{"type": "object", "properties": {"contract_no": {"type": "string"}, "contract_date": {"type": "string"}, "property_address": {"type": "string"}},"required": ["contract_no", "contract_date"]}', 'OFFICIAL', 1, '007d2705-794a-4bfb-9794-58339ae04498'),
+('e1111111-1111-1111-1111-111111111111', false, NULL, NOW(), NOW(), '维修合同OCR模板', 'MAINTENANCE_CONTRACT', '用于识别维修合同的关键字段', 'glm-ocr-v1.0', '你是一个专业的OCR文档识别助手...', '请识别这张维修合同图片中的所有字段信息，以JSON格式返回。注意事项：每个字段是一个JSON object，必须包含name(字段在图片中的名称)、value(字段值)、bbox(字段坐标，Number[4]格式)、page(字段所在页码，Number格式)。...', '{"type": "object", "properties": {"contract_no": {"type": "string"}, "contract_date": {"type": "string"}, "property_address": {"type": "string"}},"required": ["contract_no", "contract_date"]}', 'OFFICIAL', 1, '007d2705-794a-4bfb-9794-58339ae04498'),
 ('e2222222-2222-2222-2222-222222222222', false, NULL, NOW(), NOW(), '身份证OCR模板', 'ID_CARD', '用于识别二代身份证', 'glm-ocr-v1.0', '你是一个专业的身份证OCR识别助手...', '请识别这张身份证图片中的所有字段...', '{"type": "object", "properties": {"name": {"type": "string"}, "id_card_no": {"type": "string"}, "address": {"type": "string"}},"required": ["name", "id_card_no"]}', 'OFFICIAL', 1, '007d2705-794a-4bfb-9794-58339ae04498'),
 ('e3333333-3333-3333-3333-333333333333', false, NULL, NOW(), NOW(), '房产证OCR模板', 'PROPERTY_CERTIFICATE', '用于识别不动产权证', 'glm-ocr-v1.0', '你是一个专业的权证OCR识别助手...', '请识别这张房产证图片...', '{"type": "object", "properties": {"certificate_no": {"type": "string"}, "owner_name": {"type": "string"}, "property_address": {"type": "string"}},"required": ["certificate_no"]}', 'DRAFT', 1, 'a1111111-1111-1111-1111-111111111111')
 ON CONFLICT DO NOTHING;
@@ -335,7 +335,7 @@ ON CONFLICT DO NOTHING;
 -- 14. 模板版本表 (bdc_template_version)
 -- ============================================================================
 INSERT INTO bdc_template_version (id, created_at, updated_at, template_id, version, change_type, change_description, is_active, system_prompt, user_prompt, output_schema) VALUES
-('a1111111-1111-1111-1111-111111111111', NOW(), NOW(), 'e1111111-1111-1111-1111-111111111111', '1.0.0', 'MAJOR', '初始版本', true, '你是一个专业的OCR文档识别助手...', '请识别这张维修合同图片中的所有字段信息...', '{"type": "object", "properties": {"contract_no": {"type": "string"}, "contract_date": {"type": "string"}, "property_address": {"type": "string"}},"required": ["contract_no", "contract_date"]}'),
+('a1111111-1111-1111-1111-111111111111', NOW(), NOW(), 'e1111111-1111-1111-1111-111111111111', '1.0.0', 'MAJOR', '初始版本', true, '你是一个专业的OCR文档识别助手...', '请识别这张维修合同图片中的所有字段信息，以JSON格式返回。注意事项：每个字段是一个JSON object，必须包含name(字段在图片中的名称)、value(字段值)、bbox(字段坐标，Number[4]格式)、page(字段所在页码，Number格式)。...', '{"type": "object", "properties": {"contract_no": {"type": "string"}, "contract_date": {"type": "string"}, "property_address": {"type": "string"}},"required": ["contract_no", "contract_date"]}'),
 ('a2222222-2222-2222-2222-222222222222', NOW(), NOW(), 'e2222222-2222-2222-2222-222222222222', '1.0.0', 'MAJOR', '初始版本', true, '你是一个专业的身份证OCR识别助手...', '请识别这张身份证图片...', '{"type": "object", "properties": {"name": {"type": "string"}, "id_card_no": {"type": "string"}, "address": {"type": "string"}},"required": ["name", "id_card_no"]}')
 ON CONFLICT DO NOTHING;
 

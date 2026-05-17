@@ -5,13 +5,19 @@
  */
 
 import { useNavigate } from "@tanstack/react-router"
-import { History, Pencil, Plus, Search, Trash2 } from "lucide-react"
+import { Eye, History, Pencil, Plus, Search, Trash2 } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 import { DataListPage } from "@/components/DataListPage/DataListPage"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import {
   Select,
@@ -77,6 +83,11 @@ export function TemplateListPage() {
   const [statusFilter, setStatusFilter] = useState<string>("all")
   const [archiveTypeFilter, setArchiveTypeFilter] = useState<string>("all")
   const [keyword, setKeyword] = useState("")
+
+  // 查看提示词弹窗状态
+  const [viewPromptsOpen, setViewPromptsOpen] = useState(false)
+  const [viewPromptsTemplate, setViewPromptsTemplate] =
+    useState<OcrTemplateDetailResponse | null>(null)
 
   // 加载模板列表
   const loadTemplates = useCallback(
@@ -254,6 +265,9 @@ export function TemplateListPage() {
                 <TableHead className="p-3 text-xs font-bold">
                   档案类型
                 </TableHead>
+                <TableHead className="p-3 text-xs font-bold">
+                  档案批次
+                </TableHead>
                 <TableHead className="p-3 text-xs font-bold">模型</TableHead>
                 <TableHead className="p-3 text-xs font-bold">状态</TableHead>
                 <TableHead className="p-3 text-xs font-bold">版本</TableHead>
@@ -269,7 +283,7 @@ export function TemplateListPage() {
               {loading ? (
                 <TableRow>
                   <TableCell
-                    colSpan={7}
+                    colSpan={8}
                     className="text-center p-8 text-muted-foreground"
                   >
                     加载中...
@@ -277,7 +291,7 @@ export function TemplateListPage() {
                 </TableRow>
               ) : templates.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="p-0">
+                  <TableCell colSpan={8} className="p-0">
                     <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
                       <div className="space-y-1">
                         <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
@@ -337,9 +351,14 @@ export function TemplateListPage() {
                         )}
                       </TableCell>
                       <TableCell className="p-3 text-xs text-muted-foreground">
-                        {archiveTypeOptions.find(
-                          (item) => item.code === template.archive_type,
-                        )?.name ?? template.archive_type}
+                        {template.archive_type
+                          ? archiveTypeOptions.find(
+                              (item) => item.code === template.archive_type,
+                            )?.name ?? template.archive_type
+                          : ""}
+                      </TableCell>
+                      <TableCell className="p-3 text-xs text-muted-foreground">
+                        {template.batch_name ?? "-"}
                       </TableCell>
                       <TableCell className="p-3 text-xs text-muted-foreground">
                         {template.model_name}
@@ -375,6 +394,27 @@ export function TemplateListPage() {
                             title="版本历史"
                           >
                             <History className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7"
+                            onClick={async (e) => {
+                              e.stopPropagation()
+                              try {
+                                const detail = await ocrApi.getTemplate(
+                                  template.id.toString(),
+                                )
+                                setViewPromptsTemplate(detail)
+                                setViewPromptsOpen(true)
+                              } catch (err) {
+                                console.error("加载模板详情失败:", err)
+                                toast.error("加载模板详情失败")
+                              }
+                            }}
+                            title="查看提示词"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
                           </Button>
                           <Button
                             variant="ghost"
@@ -445,6 +485,40 @@ export function TemplateListPage() {
           onRollbackSuccess={() => loadTemplates(page)}
         />
       )}
+
+      {/* 查看提示词弹窗 */}
+      <Dialog open={viewPromptsOpen} onOpenChange={setViewPromptsOpen}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-sm">
+              {viewPromptsTemplate?.name} - 提示词内容
+            </DialogTitle>
+          </DialogHeader>
+          {viewPromptsTemplate && (
+            <div className="space-y-4">
+              {viewPromptsTemplate.system_prompt && (
+                <div>
+                  <h4 className="text-sm font-medium mb-1">系统提示词</h4>
+                  <pre className="rounded-lg border bg-slate-950 p-3 text-xs text-slate-100 whitespace-pre-wrap">
+                    {viewPromptsTemplate.system_prompt}
+                  </pre>
+                </div>
+              )}
+              {viewPromptsTemplate.user_prompt && (
+                <div>
+                  <h4 className="text-sm font-medium mb-1">用户提示词</h4>
+                  <pre className="rounded-lg border bg-slate-950 p-3 text-xs text-slate-100 whitespace-pre-wrap">
+                    {viewPromptsTemplate.user_prompt}
+                  </pre>
+                </div>
+              )}
+              {!viewPromptsTemplate.system_prompt && !viewPromptsTemplate.user_prompt && (
+                <p className="text-sm text-muted-foreground">暂无提示词内容</p>
+              )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </DataListPage>
   )
 }

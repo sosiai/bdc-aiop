@@ -115,6 +115,8 @@ async def get_batch_stats(
     if not batch:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="批次不存在")
     stats = archive_crud.get_batch_stats(session=session, batch_id=batch_id)
+    if stats is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="批次不存在")
     return BatchStatsResponse(**stats)
 
 

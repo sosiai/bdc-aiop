@@ -45,9 +45,24 @@ def parse_ocr_result_to_fields(ocr_json: dict) -> list[dict]:
     - 标量字段对象：{"name": "...", "value": "...", "bbox": [...], "page": 1}
     - 普通对象：{"房屋信息": {...}}
     - 对象数组：{"房屋信息": [{...}, {...}]}
+
+    特殊处理：当输入包含 raw_json 嵌套时（如 glm-ocr 新格式），
+    自动从 raw_json 中提取字段而不是从顶层提取。
     """
     fields: list[dict[str, Any]] = []
     field_order = 0
+
+    # 特殊处理：如果输入包含 raw_json 嵌套，先用 raw_json 提取
+    if isinstance(ocr_json, dict) and "raw_json" in ocr_json and isinstance(ocr_json["raw_json"], dict):
+        raw_json = ocr_json["raw_json"]
+        # 如果 raw_json 包含类似 {"字段名": {"name":..., "value":..., "bbox":..., "page":...}} 的结构
+        # 直接从 raw_json 提取，不再从顶层遍历
+        has_valid_field_objects = any(
+            isinstance(v, dict) and "value" in v and "name" in v
+            for v in raw_json.values()
+        )
+        if has_valid_field_objects:
+            ocr_json = raw_json
 
     def append_field(
         *,

@@ -101,10 +101,11 @@ export const archiveApi = {
 
   /** 获取批次统计 */
   async getBatchStats(batchId: number): Promise<BatchStatsResponse> {
-    const { data } = await archiveApiClient.get<{ success: boolean; data: BatchStatsResponse }>(
+    // API 直接返回 BatchStatsResponse，不包装在 {success, data} 中
+    const { data } = await archiveApiClient.get<BatchStatsResponse>(
       `${ARCHIVE_API_BASE}/batches/${batchId}/stats`,
     )
-    return data.data
+    return data
   },
 
   /** 创建档案批次 */

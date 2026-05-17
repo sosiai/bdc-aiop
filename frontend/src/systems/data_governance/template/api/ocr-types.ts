@@ -35,6 +35,8 @@ export interface OcrTemplateResponse {
   name: string
   archive_type: string
   archive_id?: number
+  batch_id?: number
+  batch_name?: string
   description?: string
   model_name: string
   model_provider: ModelProvider

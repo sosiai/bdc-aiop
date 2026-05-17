@@ -8,6 +8,7 @@ from sqlmodel import select as model_select
 
 from app import crud
 from app.api.deps import DBSession, CurrentUserInfo
+from app.core.archive_client import archive_client
 from app.models import OcrReturnField, OcrTemplate, TemplateField
 from app.schemas import (
     MessageResponse,
@@ -33,13 +34,15 @@ def _ensure_division_access(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无权访问该区县数据")
 
 
-def _template_to_response(template: OcrTemplate) -> OcrTemplateResponse:
+def _template_to_response(template: OcrTemplate, batch_id: int | None = None, batch_name: str | None = None) -> OcrTemplateResponse:
     """转换模板模型到响应"""
     return OcrTemplateResponse(
         id=template.id,
         name=template.name,
         archive_type=template.archive_type,
         archive_id=template.archive_id,
+        batch_id=batch_id,
+        batch_name=batch_name,
         description=template.description,
         model_name=template.model_name,
         model_provider=template.model_provider,
@@ -115,9 +118,35 @@ async def list_templates(
         division_ids=[division_id] if division_id is not None else division_ids,
     )
 
+    # 获取模板关联的档案批次信息
+    archive_ids = [t.archive_id for t in templates if t.archive_id is not None]
+    archive_batch_map: dict[int, dict] = {}
+    if archive_ids:
+        archive_batch_map = await archive_client.get_archives_with_files_batch(
+            [int(aid) for aid in archive_ids if aid is not None]
+        )
+
+    # 构建模板响应列表
+    template_responses = []
+    for t in templates:
+        batch_id = None
+        batch_name = None
+        if t.archive_id:
+            archive_info = archive_batch_map.get(t.archive_id, {})
+            archive_data = archive_info.get("archive", {})
+            batch_id = archive_data.get("batch_id")
+            # 获取批次名称
+            if batch_id:
+                batches = await archive_client.get_archive_batches()
+                for batch in batches:
+                    if int(batch.get("id")) == batch_id:
+                        batch_name = batch.get("name")
+                        break
+        template_responses.append(_template_to_response(t, batch_id=batch_id, batch_name=batch_name))
+
     return PaginatedResponse(
         success=True,
-        data=[_template_to_response(t).model_dump() for t in templates],
+        data=[tr.model_dump() for tr in template_responses],
         total=total,
         page=page,
         page_size=page_size,
