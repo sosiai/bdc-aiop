@@ -256,6 +256,10 @@ class OcrResultFieldResponse(BaseModel):
     source_name: str | None
     field_order: int
     field_type: str
+    # 字段类型分类（来自 bdc_ocr_v1.7）：1=房屋信息, 2=权利人信息, 3=权证及业务信息
+    field_type_class: int | None = None
+    # 选择状态：0=未选, 1=最优, 2=同档案类型重复项
+    is_select: int = 0
     division_id: int
     field_value: str | None
     field_confidence: float | None

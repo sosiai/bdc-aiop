@@ -7,6 +7,11 @@ from collections.abc import Iterable
 from typing import Any
 import json
 
+from app.services.field_classification import (
+    get_field_type_class,
+    normalize_field_name,
+)
+
 
 def _normalize_key(key: Any) -> str:
     return str(key).strip()
@@ -37,7 +42,11 @@ def _is_field_object(node: Any) -> bool:
     return isinstance(node, dict) and "value" in node
 
 
-def parse_ocr_result_to_fields(ocr_json: dict) -> list[dict]:
+def parse_ocr_result_to_fields(
+    ocr_json: dict,
+    apply_normalization: bool = True,
+    archive_type: str | None = None,
+) -> list[dict]:
     """
     将 OCR JSON 解析为结构化字段
 
@@ -48,6 +57,11 @@ def parse_ocr_result_to_fields(ocr_json: dict) -> list[dict]:
 
     特殊处理：当输入包含 raw_json 嵌套时（如 glm-ocr 新格式），
     自动从 raw_json 中提取字段而不是从顶层提取。
+
+    新增功能（来自 bdc_ocr_v1.7）：
+    - apply_normalization: 是否应用字段名标准化（初审时间→登记时间等）
+    - archive_type: 档案类型代码，用于 is_select 计算
+    - 返回字段增加 normalized_key（标准化后的字段名）和 field_type_class（1/2/3）
     """
     fields: list[dict[str, Any]] = []
     field_order = 0
@@ -79,6 +93,10 @@ def parse_ocr_result_to_fields(ocr_json: dict) -> list[dict]:
         field_type: str = "scalar",
     ) -> None:
         nonlocal field_order
+        # 字段名标准化（来自 bdc_ocr_v1.7）
+        normalized_key = normalize_field_name(field_key) if apply_normalization else field_key
+        # 字段类型分类：1=房屋信息, 2=权利人信息, 3=权证及业务信息
+        field_type_class = get_field_type_class(field_key) if apply_normalization else None
         fields.append({
             "field_key": field_key,
             "field_category": field_category,
@@ -92,6 +110,11 @@ def parse_ocr_result_to_fields(ocr_json: dict) -> list[dict]:
             "field_confidence": field_confidence,
             "field_bbox": field_bbox,
             "field_page": field_page,
+            # 新增字段（来自 bdc_ocr_v1.7）
+            "normalized_key": normalized_key,
+            "field_type_class": field_type_class,
+            "is_select": 0,  # Phase 1: 初始为 0
+            "archive_type": archive_type,
         })
         field_order += 1
 

@@ -414,6 +414,10 @@ class OcrResultField(SQLModel, table=True):
     source_name: str | None = Field(default=None, max_length=100)
     field_order: int = Field(default=0)
     field_type: str = Field(default="scalar", max_length=20)  # scalar/object/array_item
+    # 字段类型分类（来自 bdc_ocr_v1.7）：1=房屋信息, 2=权利人信息, 3=权证及业务信息
+    field_type_class: int | None = Field(default=None, nullable=True)
+    # 选择状态：0=未选, 1=最优, 2=同档案类型重复项
+    is_select: int = Field(default=0, nullable=False)
     division_id: int = Field(default=0, nullable=False, index=True)
 
     # 字段值

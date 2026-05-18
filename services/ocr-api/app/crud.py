@@ -1895,6 +1895,9 @@ async def create_ocr_result_fields(
             source_name=field_data.get("source_name"),
             field_order=field_data.get("field_order", 0),
             field_type=field_data.get("field_type", "scalar"),
+            # 新增字段（来自 bdc_ocr_v1.7）
+            field_type_class=field_data.get("field_type_class"),
+            is_select=field_data.get("is_select", 0),
             division_id=field_data.get("division_id", result_division_id),
             field_value=field_data.get("field_value"),
             field_confidence=field_data.get("field_confidence"),
@@ -2132,8 +2135,12 @@ async def parse_and_merge_ocr_result(
     if not ocr_result:
         return [], []
 
-    # 1. 解析 OCR JSON 为结构化字段
-    parsed_fields = parse_ocr_result_to_fields(ocr_json)
+    # 1. 解析 OCR JSON 为结构化字段（带字段名标准化和类型分类，来自 bdc_ocr_v1.7）
+    parsed_fields = parse_ocr_result_to_fields(
+        ocr_json,
+        apply_normalization=True,
+        archive_type=ocr_result.archive_type,
+    )
 
     # 2. 如果有模板 ID，获取字段映射配置
     template_mappings = []
