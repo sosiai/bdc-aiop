@@ -64,6 +64,17 @@ function normalizeMenuTitle(title?: string | null): string {
   return value
 }
 
+function normalizeMenuPath(path: string): string {
+  const normalized = path.replace(/\/+$/, "")
+  if (
+    normalized === "/data-governance/template/new" ||
+    /^\/data-governance\/template\/[^/]+\/edit$/.test(normalized)
+  ) {
+    return "/data-governance/template-validation"
+  }
+  return normalized
+}
+
 // Query options for fetching menu tree
 function getMenuTreeQueryOptions() {
   return {
@@ -103,13 +114,18 @@ function convertMenuToItems(menus: MenuTreeResponse[]): SidebarItem[] {
 // Check if path matches current route - uses exact match for menu items
 function isPathActive(currentPath: string, targetPath: string): boolean {
   if (!targetPath || targetPath === "#") return false
-  return currentPath === targetPath
+  return normalizeMenuPath(currentPath) === normalizeMenuPath(targetPath)
 }
 
 // Check if a group's child is active (for group highlighting)
 function isGroupActive(currentPath: string, groupPath: string): boolean {
   if (!groupPath || groupPath === "#" || groupPath === "/") return false
-  return currentPath === groupPath || currentPath.startsWith(`${groupPath}/`)
+  const normalizedCurrentPath = normalizeMenuPath(currentPath)
+  const normalizedGroupPath = normalizeMenuPath(groupPath)
+  return (
+    normalizedCurrentPath === normalizedGroupPath ||
+    normalizedCurrentPath.startsWith(`${normalizedGroupPath}/`)
+  )
 }
 
 // Single menu item button

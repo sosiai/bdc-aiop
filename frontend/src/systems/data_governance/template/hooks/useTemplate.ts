@@ -419,7 +419,11 @@ export function useTemplate() {
           if (template.archive_type) {
             // 等待 archiveTypeCodeToName 加载完成后再设置
             const setArchiveTypeWhenReady = async () => {
-              const { archiveTypeCodeToName, setUploadMode } =
+              const {
+                archiveTypeCodeToName,
+                archiveTypeNameToCode,
+                setUploadMode,
+              } =
                 useTemplateStore.getState()
               if (Object.keys(archiveTypeCodeToName).length === 0) {
                 // archiveTypeCodeToName 还没加载，等待后重试（最多等待 10 秒）
@@ -432,6 +436,8 @@ export function useTemplate() {
               const archiveTypeName =
                 archiveTypeCodeToName[template.archive_type] ??
                 template.archive_type
+              const archiveTypeCode =
+                archiveTypeNameToCode[archiveTypeName] ?? template.archive_type
 
               // 如果有绑定的档案 ID，恢复选择已有档案模式和档案 ID
               if (template.archive_id) {
@@ -462,7 +468,7 @@ export function useTemplate() {
                   const rawResponse = await archiveApi.listArchives({
                     page: 1,
                     page_size: 5,
-                    archive_type: archiveTypeName || undefined,
+                    archive_type: archiveTypeCode || undefined,
                     business_id: archiveDetail.business_id,
                   })
                   // 兼容包装格式 {success, data} 和直接数据格式
@@ -482,6 +488,8 @@ export function useTemplate() {
                         id: String(matchedArchive.id),
                         businessId: matchedArchive.business_id,
                         archiveType: matchedArchive.archive_type,
+                        archiveTypeName:
+                          matchedArchive.archive_type_name ?? archiveTypeName,
                         pages: matchedArchive.page_count ?? 0,
                         dataSourceId: String(matchedArchive.division_id),
                       },

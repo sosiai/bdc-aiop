@@ -90,6 +90,7 @@ export function TemplateValidationPage() {
     validationError,
     clearValidationError,
     result,
+    archiveTypeCodeToName,
   } = store
 
   const { loadArchives, searchArchives } = useArchiveSearch()
@@ -167,7 +168,14 @@ export function TemplateValidationPage() {
   const archiveTypeLabel =
     uploadMode === "upload"
       ? uploadArchiveType
-      : (selectedArchiveType ?? selectedArchive?.archiveType ?? "")
+      : (
+          selectedArchiveType ||
+          selectedArchive?.archiveTypeName ||
+          (selectedArchive?.archiveType
+            ? archiveTypeCodeToName[selectedArchive.archiveType] ??
+              selectedArchive.archiveType
+            : "")
+        )
 
   useEffect(() => {
     setTitle("OCR工作台")
@@ -281,6 +289,28 @@ export function TemplateValidationPage() {
       return
     }
   }, [templateId, loadTemplate, loadLatestValidation, searchArchives])
+
+  useEffect(() => {
+    if (!Object.keys(archiveTypeCodeToName).length) return
+
+    const normalizedSelectedArchiveType =
+      archiveTypeCodeToName[selectedArchiveType] ?? selectedArchiveType
+    if (normalizedSelectedArchiveType !== selectedArchiveType) {
+      setSelectedArchiveType(normalizedSelectedArchiveType)
+    }
+
+    const normalizedUploadArchiveType =
+      archiveTypeCodeToName[uploadArchiveType] ?? uploadArchiveType
+    if (normalizedUploadArchiveType !== uploadArchiveType) {
+      setUploadArchiveType(normalizedUploadArchiveType)
+    }
+  }, [
+    archiveTypeCodeToName,
+    selectedArchiveType,
+    setSelectedArchiveType,
+    setUploadArchiveType,
+    uploadArchiveType,
+  ])
 
   useEffect(() => {
     if (templateId) return

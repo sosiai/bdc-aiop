@@ -14,6 +14,31 @@ import {
   type UserDivisionResponse,
 } from "@/client"
 
+const SELECTED_DIVISION_STORAGE_KEY = "selected_division_id"
+
+function readStoredSelectedDivisionId(): number | null {
+  if (typeof window === "undefined") {
+    return null
+  }
+  const raw = window.localStorage.getItem(SELECTED_DIVISION_STORAGE_KEY)
+  if (raw === null || raw === "all") {
+    return null
+  }
+  const parsed = Number(raw)
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+function persistSelectedDivisionId(id: number | null) {
+  if (typeof window === "undefined") {
+    return
+  }
+  if (id === null) {
+    window.localStorage.setItem(SELECTED_DIVISION_STORAGE_KEY, "all")
+    return
+  }
+  window.localStorage.setItem(SELECTED_DIVISION_STORAGE_KEY, String(id))
+}
+
 interface Division {
   id: number
   name: string
@@ -46,7 +71,10 @@ export const useDistrictStore = create<DistrictStore>()(
 
       setDivisions: (divisions) => set({ divisions }),
       setUserDivisionIds: (ids) => set({ userDivisionIds: ids }),
-      setSelectedDivisionId: (id) => set({ selectedDivisionId: id }),
+      setSelectedDivisionId: (id) => {
+        persistSelectedDivisionId(id)
+        set({ selectedDivisionId: id })
+      },
       setLoading: (loading) => set({ loading }),
 
       loadDivisions: async (userId?: string) => {
@@ -65,8 +93,6 @@ export const useDistrictStore = create<DistrictStore>()(
           } else {
             flatDivisions = flattenDivisionTree(tree)
           }
-          set({ divisions: flatDivisions })
-
           // 3. 获取当前用户关联的区县
           if (userId) {
             try {
@@ -75,12 +101,48 @@ export const useDistrictStore = create<DistrictStore>()(
                   userId: Number(userId),
                 })
               const ids = userDivisions.map((d) => d.division_id)
-              set({ userDivisionIds: ids })
-              // 默认选中用户第一个关联区县；无关联则保持 null（全部）
-              set({ selectedDivisionId: ids.length > 0 ? ids[0] : null })
+              const visibleDivisions =
+                ids.length > 0
+                  ? flatDivisions.filter((division) => ids.includes(division.id))
+                  : flatDivisions
+              const storedDivisionId = readStoredSelectedDivisionId()
+              const nextSelectedDivisionId =
+                storedDivisionId !== null && visibleDivisions.some((d) => d.id === storedDivisionId)
+                  ? storedDivisionId
+                  : ids.length > 0
+                    ? ids[0]
+                    : null
+
+              persistSelectedDivisionId(nextSelectedDivisionId)
+              set({
+                divisions: visibleDivisions,
+                userDivisionIds: ids,
+                selectedDivisionId: nextSelectedDivisionId,
+              })
             } catch {
-              set({ userDivisionIds: [], selectedDivisionId: null })
+              const storedDivisionId = readStoredSelectedDivisionId()
+              const nextSelectedDivisionId =
+                storedDivisionId !== null && flatDivisions.some((d) => d.id === storedDivisionId)
+                  ? storedDivisionId
+                  : null
+              persistSelectedDivisionId(nextSelectedDivisionId)
+              set({
+                divisions: flatDivisions,
+                userDivisionIds: [],
+                selectedDivisionId: nextSelectedDivisionId,
+              })
             }
+          } else {
+            const storedDivisionId = readStoredSelectedDivisionId()
+            const nextSelectedDivisionId =
+              storedDivisionId !== null && flatDivisions.some((d) => d.id === storedDivisionId)
+                ? storedDivisionId
+                : null
+            persistSelectedDivisionId(nextSelectedDivisionId)
+            set({
+              divisions: flatDivisions,
+              selectedDivisionId: nextSelectedDivisionId,
+            })
           }
         } catch (error) {
           console.error("加载区县失败:", error)
