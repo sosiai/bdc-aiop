@@ -16,6 +16,7 @@ from app.models import (
     Item,
     Message,
     UpdatePassword,
+    User,
     UserCreate,
     UserPublic,
     UserRegister,
@@ -23,7 +24,6 @@ from app.models import (
     UserUpdate,
     UserUpdateMe,
 )
-from app.platform.auth.models import PlatformUser, PlatformUserPublic
 from app.utils import generate_new_account_email, send_email
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -39,11 +39,11 @@ def read_users(session: SessionDep, skip: int = 0, limit: int = 100) -> Any:
     Retrieve users.
     """
 
-    count_statement = select(func.count()).select_from(PlatformUser)
+    count_statement = select(func.count()).select_from(User)
     count = session.exec(count_statement).one()
 
     statement = (
-        select(PlatformUser).order_by(col(PlatformUser.created_at).desc()).offset(skip).limit(limit)
+        select(User).order_by(col(User.created_at).desc()).offset(skip).limit(limit)
     )
     users = session.exec(statement).all()
 
@@ -120,23 +120,12 @@ def update_password_me(
     return Message(message="Password updated successfully")
 
 
-@router.get("/me", response_model=PlatformUserPublic)
+@router.get("/me", response_model=UserPublic)
 def read_user_me(current_user: CurrentUser) -> Any:
     """
     Get current user.
     """
-    return PlatformUserPublic(
-        id=current_user.id,
-        username=current_user.username,
-        real_name=current_user.real_name,
-        email=current_user.email,
-        phone=current_user.phone,
-        avatar_url=current_user.avatar_url,
-        is_active=current_user.is_active,
-        is_superuser=current_user.is_superuser,
-        last_login_at=current_user.last_login_at,
-        created_at=current_user.created_at,
-    )
+    return current_user
 
 
 @router.delete("/me", response_model=Message)
@@ -189,20 +178,23 @@ def read_user_by_id(
     return user
 
 
-@router.patch(
-    "/{user_id}",
-    dependencies=[Depends(get_current_active_superuser)],
-    response_model=UserPublic,
-)
+@router.patch("/{user_id}", response_model=UserPublic)
 def update_user(
     *,
     session: SessionDep,
+    current_user: CurrentUser,
     user_id: uuid.UUID,
     user_in: UserUpdate,
 ) -> Any:
     """
     Update a user.
     """
+
+    if not current_user.is_superuser:
+        raise HTTPException(
+            status_code=403,
+            detail="The user doesn't have enough privileges",
+        )
 
     db_user = session.get(User, user_id)
     if not db_user:
@@ -221,13 +213,19 @@ def update_user(
     return db_user
 
 
-@router.delete("/{user_id}", dependencies=[Depends(get_current_active_superuser)])
+@router.delete("/{user_id}")
 def delete_user(
     session: SessionDep, current_user: CurrentUser, user_id: uuid.UUID
 ) -> Message:
     """
     Delete a user.
     """
+    if not current_user.is_superuser:
+        raise HTTPException(
+            status_code=403,
+            detail="The user doesn't have enough privileges",
+        )
+
     user = session.get(User, user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")

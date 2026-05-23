@@ -35,6 +35,11 @@ def login_access_token(
         session=session, email=form_data.username, password=form_data.password
     )
     if not user:
+        # 兼容老的 User 体系（main-api 传统测试与历史数据）
+        user = crud.authenticate(
+            session=session, email=form_data.username, password=form_data.password
+        )
+    if not user:
         raise HTTPException(status_code=400, detail="Incorrect email or password")
     elif not user.is_active:
         raise HTTPException(status_code=400, detail="Inactive user")
@@ -65,7 +70,7 @@ def recover_password(email: str, session: SessionDep) -> Message:
 
     # Always return the same response to prevent email enumeration attacks
     # Only send email if user actually exists
-    if user:
+    if user and settings.emails_enabled:
         password_reset_token = generate_password_reset_token(email=email)
         email_data = generate_reset_password_email(
             email_to=user.email, email=email, token=password_reset_token

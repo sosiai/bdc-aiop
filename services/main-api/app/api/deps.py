@@ -41,13 +41,14 @@ TokenDep = Annotated[str | None, Depends(reusable_oauth2)]
 def get_current_user(
     session: SessionDep,
     token: TokenDep,
-) -> "PlatformUser":
+) -> "PlatformUser | User":
     """
     获取当前登录用户
 
     从 JWT token 中解析用户ID，查询数据库获取用户信息
     """
     # 延迟导入避免循环依赖
+    from app.models import User
     from app.platform.auth.models import PlatformUser
     from app.platform.auth.schemas import TokenPayload
 
@@ -86,8 +87,15 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    # token_data.sub 是字符串形式的 UUID
-    user = session.get(PlatformUser, token_data.sub)
+    user = None
+    sub = token_data.sub
+    if sub.isdigit():
+        user = session.get(PlatformUser, int(sub))
+    if not user:
+        user = session.get(User, sub)
+    if not user and not sub.isdigit():
+        # 兼容历史 token 中的数字字符串
+        user = session.get(PlatformUser, sub)
     if not user:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -104,8 +112,8 @@ def get_current_user(
 
 
 def get_current_active_user(
-    current_user: Annotated["PlatformUser", Depends(get_current_user)],
-) -> "PlatformUser":
+    current_user: Annotated["PlatformUser | User", Depends(get_current_user)],
+) -> "PlatformUser | User":
     """获取当前活跃用户"""
     if not current_user.is_active:
         raise HTTPException(
@@ -116,22 +124,15 @@ def get_current_active_user(
 
 
 # 类型别名 - 使用字符串引用避免循环导入
-CurrentUser = Annotated["PlatformUser", Depends(get_current_user)]
-CurrentActiveUser = Annotated["PlatformUser", Depends(get_current_active_user)]
+CurrentUser = Annotated["PlatformUser | User", Depends(get_current_user)]
+CurrentActiveUser = Annotated["PlatformUser | User", Depends(get_current_active_user)]
 
 
 def get_current_active_superuser(
     current_user: CurrentUser,
-) -> "PlatformUser":
+) -> "PlatformUser | User":
     """获取当前活跃超级用户"""
-    from app.platform.auth.models import PlatformUser
-
-    if not isinstance(current_user, PlatformUser):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="不是超级用户",
-        )
-    if not current_user.is_superuser:
+    if not getattr(current_user, "is_superuser", False):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="权限不足",
@@ -141,7 +142,7 @@ def get_current_active_superuser(
 
 async def check_permission(
     session: "Session",
-    current_user: "PlatformUser",
+    current_user: "PlatformUser | User",
     required_permission: str,
 ) -> bool:
     """
@@ -150,9 +151,12 @@ async def check_permission(
     - 超级用户拥有所有权限
     - 普通用户通过其角色关联的权限进行校验
     """
+    from app.models import User
     from app.platform.auth.models import PlatformUser
     from app.platform.rbac import crud as rbac_crud
 
+    if isinstance(current_user, User):
+        return bool(current_user.is_superuser)
     if not isinstance(current_user, PlatformUser):
         return False
 

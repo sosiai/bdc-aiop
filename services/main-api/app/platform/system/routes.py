@@ -74,9 +74,10 @@ def _apply_division_scope(
 ):
     if requested_division_id is not None:
         _ensure_division_access(requested_division_id, allowed_division_ids)
-        query = query.where(division_column == requested_division_id)
         if public_column is not None:
             query = query.where((division_column == requested_division_id) | (public_column == True))  # noqa: E712
+        else:
+            query = query.where(division_column == requested_division_id)
         return query
     if allowed_division_ids is None:
         return query
