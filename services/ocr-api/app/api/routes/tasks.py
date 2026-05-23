@@ -18,7 +18,10 @@ from app.models import (
     TaskType,
 )
 from app.schemas import (
+    OcrBatchPipelineCreate,
+    OcrLookupBatchRetryRequest,
     MessageResponse,
+    OcrPipelineCreate,
     OcrTaskCreate,
     OcrTaskDetailResponse,
     OcrTaskResponse,
@@ -258,6 +261,249 @@ async def create_task(
             "task_id": str(task.id),
             "total_count": len(archive_ids),
             "queue": queue_name,
+        },
+    )
+
+
+@router.post("/pipeline", response_model=MessageResponse, status_code=status.HTTP_201_CREATED)
+async def create_pipeline_task(
+    session: DBSession,
+    request: OcrPipelineCreate,
+    user_info: CurrentUserInfo,
+) -> MessageResponse:
+    """单档案 OCR 全链路编排：预处理 -> 模板匹配 -> 任务创建 -> MQ 推送"""
+    division_ids = user_info.get("division_ids")
+    _ensure_division_access(request.division_id, division_ids)
+
+    archive = await archive_client.get_archive(request.archive_id)
+    if not archive:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="档案不存在")
+
+    archive_division_id = archive.get("division_id")
+    if request.division_id is not None and archive_division_id != request.division_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无权访问该区县数据")
+
+    task_division_id = (
+        request.division_id
+        if request.division_id is not None
+        else archive_division_id
+        if archive_division_id is not None
+        else 0
+    )
+
+    if request.preprocess_first:
+        preprocess_resp = await archive_client.preprocess_archive(
+            request.archive_id,
+            force=request.preprocess_force,
+            preprocess_type=request.preprocess_type,
+        )
+        if not preprocess_resp.get("success", False):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"预处理失败: {preprocess_resp.get('message', 'unknown error')}",
+            )
+
+    template = None
+    if request.template_id is not None:
+        template = await crud.get_template(session, request.template_id)
+    else:
+        template = await crud.find_template_for_archive_type(
+            session=session,
+            archive_type=archive.get("archive_type", ""),
+            division_id=task_division_id,
+        )
+    if not template:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="未匹配到可用模板")
+
+    current_version = await crud.get_active_template_version(session, template.id)
+    if not current_version:
+        current_version = await crud.get_latest_template_version(session, template.id)
+    if not current_version:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="模板没有可用版本")
+
+    if not request.allow_reentry:
+        existing_task = await crud.find_active_task_for_archive_template(
+            session=session,
+            archive_id=request.archive_id,
+            template_id=template.id,
+        )
+        if existing_task:
+            return MessageResponse(
+                success=True,
+                message="已存在进行中的任务，跳过重复创建",
+                data={"task_id": str(existing_task.id), "deduplicated": True},
+            )
+
+    files = await archive_client.get_archive_files(request.archive_id)
+    file_paths = [f["file_path"] for f in files if f.get("file_path")]
+    if not file_paths:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="档案没有可用文件路径")
+
+    task = await crud.create_ocr_task(
+        session=session,
+        task_data={
+            "task_type": TaskType.BATCH,
+            "priority": request.priority,
+            "template_id": template.id,
+            "description": request.description or f"全链路编排 archive_id={request.archive_id}",
+            "division_id": task_division_id,
+            "status": TaskStatus.PENDING,
+            "total_count": 1,
+            "concurrency": request.concurrency,
+        },
+    )
+    queue_name = {
+        "HIGH": settings.OCR_QUEUE_HIGH,
+        "NORMAL": settings.OCR_QUEUE_NORMAL,
+        "LOW": settings.OCR_QUEUE_LOW,
+    }.get(request.priority, settings.OCR_QUEUE_NORMAL)
+
+    subtask = await crud.create_ocr_subtask(
+        session=session,
+        subtask_data={
+            "task_id": task.id,
+            "archive_id": request.archive_id,
+            "template_version_id": current_version.id,
+            "status": SubtaskStatus.PENDING,
+            "queue_name": queue_name,
+            "subtask_no": f"SUB-{task.id}-{request.archive_id}",
+            "business_id": archive.get("business_id") or f"BIZ-{request.archive_id}",
+            "archive_type": template.archive_type,
+            "division_id": task_division_id,
+        },
+    )
+
+    ocr_flow_config = None
+    if template.model_provider.value == "internal":
+        ocr_flow_config = await get_ocr_flow_config(session)
+        if not ocr_flow_config:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="未找到 OCR Flow 接口配置")
+
+    payload = {
+        "task_id": str(task.id),
+        "subtask_id": str(subtask.id),
+        "division_id": task_division_id,
+        "archive_id": str(request.archive_id),
+        "archive_type": template.archive_type,
+        "imgno": request.archive_id,
+        "img_type": template.archive_type,
+        "file_paths": file_paths,
+        "model_provider": template.model_provider.value,
+        "concurrency": request.concurrency,
+        "ollama_config": {
+            "model_name": template.model_name,
+            "system_prompt": current_version.system_prompt or "",
+            "user_prompt": current_version.user_prompt or "",
+            "timeout": 120,
+        },
+        "ocr_flow_config": ocr_flow_config,
+        "output_schema": current_version.output_schema,
+    }
+
+    try:
+        message_id = await mq_producer.publish_task(
+            queue_name=queue_name,
+            payload=payload,
+            priority=request.priority,
+        )
+    except Exception as exc:
+        # 推送失败需要回写任务状态，避免“悬空 pending 任务”
+        subtask.status = SubtaskStatus.FAILED
+        subtask.error_message = f"MQ push failed: {exc}"
+        task.status = TaskStatus.FAILED
+        task.failed_count = 1
+        task.progress = 100.0
+        task.completed_at = datetime.utcnow()
+        if hasattr(session, "flush"):
+            await session.flush()
+        if hasattr(session, "commit"):
+            await session.commit()
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"OCR 任务推送失败: {exc}",
+        ) from exc
+    subtask.message_id = message_id
+    task.started_at = datetime.utcnow()
+
+    return MessageResponse(
+        success=True,
+        message="全链路任务创建成功",
+        data={
+            "task_id": str(task.id),
+            "subtask_id": str(subtask.id),
+            "template_id": template.id,
+            "archive_id": request.archive_id,
+            "queue": queue_name,
+            "deduplicated": False,
+        },
+    )
+
+
+@router.post("/pipeline/batch", response_model=MessageResponse, status_code=status.HTTP_201_CREATED)
+async def create_batch_pipeline_tasks(
+    session: DBSession,
+    request: OcrBatchPipelineCreate,
+    user_info: CurrentUserInfo,
+) -> MessageResponse:
+    """按批次触发 OCR 全链路编排任务"""
+    division_ids = user_info.get("division_ids")
+    _ensure_division_access(request.division_id, division_ids)
+
+    archives = await archive_client.get_archives_by_batch(
+        batch_id=request.batch_id,
+        division_id=request.division_id,
+    )
+    archive_ids = [a["id"] for a in archives if a.get("has_file")]
+    if not archive_ids:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="批次内无可处理档案")
+
+    success_items: list[dict] = []
+    failed_items: list[dict] = []
+
+    for archive_id in archive_ids:
+        try:
+            resp = await create_pipeline_task(
+                session=session,
+                request=OcrPipelineCreate(
+                    archive_id=archive_id,
+                    template_id=request.template_id,
+                    priority=request.priority,
+                    division_id=request.division_id,
+                    preprocess_first=request.preprocess_first,
+                    preprocess_force=request.preprocess_force,
+                    preprocess_type=request.preprocess_type,
+                    allow_reentry=request.allow_reentry,
+                    concurrency=request.concurrency,
+                    description=request.description or f"批次编排 batch_id={request.batch_id}",
+                ),
+                user_info=user_info,
+            )
+            success_items.append(
+                {
+                    "archive_id": archive_id,
+                    "task_id": resp.data.get("task_id") if resp.data else None,
+                    "deduplicated": bool(resp.data.get("deduplicated")) if resp.data else False,
+                }
+            )
+        except HTTPException as exc:
+            failed_items.append(
+                {
+                    "archive_id": archive_id,
+                    "status_code": exc.status_code,
+                    "detail": exc.detail,
+                }
+            )
+
+    return MessageResponse(
+        success=len(success_items) > 0,
+        message=f"批次编排完成: success={len(success_items)}, failed={len(failed_items)}",
+        data={
+            "batch_id": request.batch_id,
+            "total": len(archive_ids),
+            "success_count": len(success_items),
+            "failed_count": len(failed_items),
+            "success_items": success_items,
+            "failed_items": failed_items,
         },
     )
 
@@ -650,6 +896,101 @@ async def update_subtask_result(
         message="结果已更新",
         task_status=task.status.value if task else None,
         task_progress=float(task.progress) if task else None,
+    )
+
+
+@router.post("/results/{ocr_result_id}/retry-parse", response_model=MessageResponse)
+async def retry_parse_ocr_result(
+    session: DBSession,
+    ocr_result_id: int,
+) -> MessageResponse:
+    """
+    重试解析 OCR 结果（补偿接口）
+
+    - **ocr_result_id**: OCR 原始结果ID
+    """
+    ocr_result, fields_count, unions_count = await crud.retry_parse_ocr_result(
+        session=session,
+        ocr_result_id=ocr_result_id,
+    )
+    if not ocr_result:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="OCR 结果不存在",
+        )
+
+    if ocr_result.parse_status == "failed":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"解析失败: {ocr_result.parse_error or 'unknown error'}",
+        )
+
+    return MessageResponse(
+        success=True,
+        message="OCR 结果重解析成功",
+        data={
+            "ocr_result_id": str(ocr_result.id),
+            "parse_status": ocr_result.parse_status,
+            "fields_count": fields_count,
+            "unions_count": unions_count,
+        },
+    )
+
+
+@router.post("/results/{ocr_result_id}/retry-lookup", response_model=MessageResponse)
+async def retry_lookup_ocr_result(
+    session: DBSession,
+    ocr_result_id: int,
+) -> MessageResponse:
+    """
+    重试 OCR 标准值回查（补偿接口）
+
+    - **ocr_result_id**: OCR 原始结果ID
+    """
+    ocr_result, stats = await crud.retry_lookup_ocr_result(
+        session=session,
+        ocr_result_id=ocr_result_id,
+    )
+    if not ocr_result:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="OCR 结果不存在",
+        )
+
+    if ocr_result.lookup_status == "failed":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"标准值回查失败: {ocr_result.lookup_error or 'unknown error'}",
+        )
+
+    return MessageResponse(
+        success=True,
+        message="OCR 标准值回查成功",
+        data={
+            "ocr_result_id": str(ocr_result.id),
+            "lookup_status": ocr_result.lookup_status,
+            "field_updated": stats["field_updated"],
+            "union_updated": stats["union_updated"],
+        },
+    )
+
+
+@router.post("/results/batch-retry-lookup", response_model=MessageResponse)
+async def batch_retry_lookup_ocr_results(
+    session: DBSession,
+    request: OcrLookupBatchRetryRequest,
+) -> MessageResponse:
+    """批量重试 OCR 标准值回查"""
+    summary = await crud.batch_retry_lookup_ocr_results(
+        session=session,
+        result_ids=request.result_ids,
+        limit=request.limit,
+        include_failed=request.include_failed,
+    )
+    return MessageResponse(
+        success=True,
+        message="批量 OCR 标准值回查完成",
+        data=summary,
     )
 
 

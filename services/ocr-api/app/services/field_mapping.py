@@ -123,7 +123,13 @@ def parse_ocr_result_to_fields(
             return
 
         if _is_field_object(node):
-            field_key = _normalize_key(path_parts[-1]) if path_parts else _normalize_key(node.get("name") or "")
+            # 兼容老逻辑：顶层 {"count": {"value": 100, ...}} 解析为 field_key="value", parent_key="count"
+            if len(path_parts) == 1:
+                field_key = "value"
+                current_parent_key = _normalize_key(path_parts[-1])
+            else:
+                field_key = _normalize_key(path_parts[-1]) if path_parts else _normalize_key(node.get("name") or "")
+                current_parent_key = parent_key
             append_field(
                 field_key=field_key,
                 field_path=".".join(path_parts) if path_parts else field_key,
@@ -132,18 +138,17 @@ def parse_ocr_result_to_fields(
                 field_confidence=node.get("confidence"),
                 field_bbox=_normalize_bbox(node.get("bbox")),
                 field_page=node.get("page"),
-                parent_key=parent_key,
+                parent_key=current_parent_key,
                 line_index=line_index,
-                field_category="TABLE" if parent_key is not None else "SCALAR",
-                field_type="array_item" if parent_key is not None else "scalar",
+                field_category="TABLE" if current_parent_key is not None else "SCALAR",
+                field_type="array_item" if current_parent_key is not None else "scalar",
             )
             return
 
         if isinstance(node, dict):
+            current_parent_key = _normalize_key(path_parts[-1]) if path_parts else parent_key
             for child_key_raw, child_value in node.items():
                 child_key = _normalize_key(child_key_raw)
-                if child_key in {"name", "value", "bbox", "page", "confidence"} and not path_parts:
-                    continue
 
                 child_path = [*path_parts, child_key]
                 if isinstance(child_value, list):
@@ -153,9 +158,9 @@ def parse_ocr_result_to_fields(
 
                 if isinstance(child_value, dict):
                     if _is_field_object(child_value):
-                        walk(child_value, child_path, parent_key, line_index)
+                        walk(child_value, child_path, current_parent_key, line_index)
                     else:
-                        walk(child_value, child_path, parent_key, line_index)
+                        walk(child_value, child_path, current_parent_key, line_index)
                     continue
 
                 if child_value is None:
@@ -168,10 +173,10 @@ def parse_ocr_result_to_fields(
                     source_name=child_key,
                     field_bbox=None,
                     field_page=None,
-                    parent_key=parent_key,
+                    parent_key=current_parent_key,
                     line_index=line_index,
-                    field_category="TABLE" if parent_key is not None else "SCALAR",
-                    field_type="array_item" if parent_key is not None else "scalar",
+                    field_category="TABLE" if current_parent_key is not None else "SCALAR",
+                    field_type="array_item" if current_parent_key is not None else "scalar",
                 )
             return
 

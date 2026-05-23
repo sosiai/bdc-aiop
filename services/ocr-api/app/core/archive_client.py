@@ -220,6 +220,37 @@ class ArchiveApiClient:
                 )
         return []
 
+    async def preprocess_archive(
+        self,
+        archive_id: int,
+        *,
+        force: bool = False,
+        preprocess_type: str = "all",
+    ) -> dict:
+        """触发单档案预处理"""
+        payload = {
+            "force": force,
+            "preprocess_type": preprocess_type,
+        }
+        async with httpx.AsyncClient(timeout=120.0) as client:
+            try:
+                resp = await client.post(
+                    f"{self.base_url}{self.api_prefix}/dg/archive/archives/{archive_id}/preprocess",
+                    json=payload,
+                )
+                if resp.status_code == 200:
+                    data = resp.json()
+                    return data if isinstance(data, dict) else {}
+                if resp.status_code == 404:
+                    return {"success": False, "message": "档案不存在"}
+                resp.raise_for_status()
+            except httpx.HTTPError as e:
+                raise HTTPException(
+                    status_code=503,
+                    detail=f"Archive API 调用失败: {str(e)}",
+                )
+        return {"success": False, "message": "预处理调用失败"}
+
 
 class HTTPException(Exception):
     """HTTP 异常"""

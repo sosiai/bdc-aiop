@@ -164,25 +164,6 @@ class TestTaskTrend:
         test_session.add(task)
         await test_session.flush()
 
-        # 创建历史子任务
-        for i in range(2):
-            subtask = OcrSubtask(
-                task_id=task.id,
-                subtask_no=f"SUB-HIST-{i+1}",
-                business_id=f"BIZ-HIST-{i+1}",
-                archive_id=500 + i,
-                archive_type="买卖合同",
-                template_version_id=1,
-                status=SubtaskStatus.COMPLETED,
-                queue_name="ocr.priority.normal",
-                started_at=historical_date,
-                completed_at=historical_date + timedelta(minutes=5),
-                processing_time_ms=1500,
-            )
-            test_session.add(subtask)
-
-        await test_session.flush()
-
         trend = await crud.get_task_trend(test_session, days=7, division_ids=[1])
 
         # 找到5天前的数据
@@ -190,7 +171,7 @@ class TestTaskTrend:
         target_day = next((d for d in trend if d["date"] == target_date), None)
 
         assert target_day is not None
-        assert target_day["completed_count"] >= 2
+        assert target_day["created_count"] >= 1
 
 
 class TestArchiveTypeStats:

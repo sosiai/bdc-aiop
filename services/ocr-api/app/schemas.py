@@ -172,6 +172,36 @@ class OcrTaskCreate(BaseModel):
     concurrency: int = Field(default=5, ge=1, le=50, description="任务并发数，限制同时处理的子任务数")
 
 
+class OcrPipelineCreate(BaseModel):
+    """OCR 全链路编排任务创建"""
+
+    archive_id: int
+    template_id: int | None = None
+    priority: str = Field(default="NORMAL", pattern="^(HIGH|NORMAL|LOW)$")
+    division_id: int | None = None
+    preprocess_first: bool = True
+    preprocess_force: bool = False
+    preprocess_type: str = Field(default="all", pattern="^(all|pdf_to_image|image_compress)$")
+    allow_reentry: bool = False
+    description: str | None = None
+    concurrency: int = Field(default=5, ge=1, le=50)
+
+
+class OcrBatchPipelineCreate(BaseModel):
+    """按批次创建 OCR 全链路编排任务"""
+
+    batch_id: int
+    template_id: int | None = None
+    priority: str = Field(default="NORMAL", pattern="^(HIGH|NORMAL|LOW)$")
+    division_id: int | None = None
+    preprocess_first: bool = True
+    preprocess_force: bool = False
+    preprocess_type: str = Field(default="all", pattern="^(all|pdf_to_image|image_compress)$")
+    allow_reentry: bool = False
+    concurrency: int = Field(default=5, ge=1, le=50)
+    description: str | None = None
+
+
 class OcrTaskResponse(BaseModel):
     """OCR任务响应"""
 
@@ -212,6 +242,25 @@ class OcrSubtaskResponse(BaseModel):
     queue_name: str | None
     message_id: str | None
     processing_time_ms: int | None
+    legacy_task_status: int | None = None
+    file_id: int | None = None
+    file_pageno: int = 1
+    file_name: str | None = None
+    file_type: int | None = None
+    file_pagecount: int | None = None
+    ocr_image_type: str | None = None
+    cred_id: int | None = None
+    cred_name: str | None = None
+    datasource: str | None = None
+    main_type_name: str | None = None
+    subtype_id: int | None = None
+    subtype_name: str | None = None
+    is_valid: bool = True
+    dyid: str | None = None
+    imgno: str | None = None
+    img_uuids: str | None = None
+    batch_no: str | None = None
+    img_batch: int = 1
     created_at: datetime
     started_at: datetime | None
     completed_at: datetime | None
@@ -231,8 +280,24 @@ class OcrResultResponse(BaseModel):
     archive_code: str | None
     ocr_template_id: int | None
     ocr_result_json: dict[str, Any]
+    bizid: str | None = None
+    dyid: str | None = None
+    img_type: str | None = None
+    imgno: str | None = None
+    datasource: str | None = None
+    img_urls: str | None = None
+    img_urls_n: str | None = None
+    batch_no: str | None = None
+    is_processed: int = 0
+    img_ids: str | None = None
+    img_uuids: str | None = None
+    img_batch: int = 1
     parse_status: str
     parse_error: str | None
+    lookup_status: str = "pending"
+    lookup_error: str | None = None
+    lookup_started_at: datetime | None = None
+    lookup_completed_at: datetime | None = None
     audit_status: str
     audit_type: str
     audit_rule: str | None
@@ -265,6 +330,32 @@ class OcrResultFieldResponse(BaseModel):
     field_confidence: float | None
     field_bbox: list[float] | None
     field_page: int | None
+    business_id: str | None = None
+    bizid: str | None = None
+    img_type: str | None = None
+    img_type_name: str | None = None
+    imgno: str | None = None
+    dyid: str | None = None
+    img_batch: int = 1
+    img_order: int = 1
+    img_uuids: str | None = None
+    img_file_name: str | None = None
+    img_width: int = 0
+    img_height: int = 0
+    bbox_x1: int = 0
+    bbox_y1: int = 0
+    bbox_x2: int = 0
+    bbox_y2: int = 0
+    page: int = 1
+    field_type_name: str | None = None
+    ori_field_value: str | None = None
+    check_status: int = 0
+    check_remark: str | None = None
+    sync_status: int = 0
+    is_processed: int = 0
+    is_same: int = 0
+    datasource: str | None = None
+    batch_no: str | None = None
     parent_key: str | None
     line_index: int
     audit_status: str
@@ -302,6 +393,14 @@ class OcrResultUnionResponse(BaseModel):
     field_confidence: float | None
     source_field_key: str | None
     source_values: dict | None
+    ori_field_value: str | None = None
+    is_same: int = 0
+    sync_status: int = 0
+    sync_fail_reason: str | None = None
+    selected_field_id: int | None = None
+    img_type: str | None = None
+    imgno: str | None = None
+    dyid: str | None = None
     audit_status: str
     audited_by: int | None
     audited_at: datetime | None
@@ -317,6 +416,81 @@ class OcrResultUnionResponse(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class OcrLookupRuleCreate(BaseModel):
+    """OCR 标准值回查规则创建"""
+
+    name: str = Field(max_length=100)
+    field_scope: str = Field(pattern="^(field|union)$")
+    field_key: str | None = Field(default=None, max_length=100)
+    business_field_id: str | None = Field(default=None, max_length=100)
+    archive_type: str | None = Field(default=None, max_length=50)
+    division_id: int | None = Field(default=None, ge=0)
+    data_source_id: int = Field(gt=0)
+    lookup_table: str = Field(max_length=255)
+    lookup_field: str = Field(max_length=100)
+    lookup_key_column: str = Field(max_length=100)
+    lookup_key_source: str = Field(pattern="^(business_id|bizid|dyid|imgno|archive_id)$")
+    key_type: str = Field(default="string", pattern="^(string|number)$")
+    compare_type: str = Field(default="exact", pattern="^(exact|date|contains|enum)$")
+    compare_config: dict[str, Any] | None = None
+    priority: int = Field(default=1, ge=1)
+    is_active: bool = True
+
+
+class OcrLookupRuleUpdate(BaseModel):
+    """OCR 标准值回查规则更新"""
+
+    name: str | None = Field(default=None, max_length=100)
+    field_key: str | None = Field(default=None, max_length=100)
+    business_field_id: str | None = Field(default=None, max_length=100)
+    archive_type: str | None = Field(default=None, max_length=50)
+    division_id: int | None = Field(default=None, ge=0)
+    data_source_id: int | None = Field(default=None, gt=0)
+    lookup_table: str | None = Field(default=None, max_length=255)
+    lookup_field: str | None = Field(default=None, max_length=100)
+    lookup_key_column: str | None = Field(default=None, max_length=100)
+    lookup_key_source: str | None = Field(default=None, pattern="^(business_id|bizid|dyid|imgno|archive_id)$")
+    key_type: str | None = Field(default=None, pattern="^(string|number)$")
+    compare_type: str | None = Field(default=None, pattern="^(exact|date|contains|enum)$")
+    compare_config: dict[str, Any] | None = None
+    priority: int | None = Field(default=None, ge=1)
+    is_active: bool | None = None
+
+
+class OcrLookupRuleResponse(BaseModel):
+    """OCR 标准值回查规则响应"""
+
+    id: int
+    name: str
+    field_scope: str
+    field_key: str | None
+    business_field_id: str | None
+    archive_type: str | None
+    division_id: int | None
+    data_source_id: int
+    lookup_table: str
+    lookup_field: str
+    lookup_key_column: str
+    lookup_key_source: str
+    key_type: str
+    compare_type: str
+    compare_config: dict[str, Any] | None
+    priority: int
+    is_active: bool
+    created_at: datetime | None
+    updated_at: datetime | None
+
+    model_config = {"from_attributes": True}
+
+
+class OcrLookupBatchRetryRequest(BaseModel):
+    """批量重试标准值回查"""
+
+    result_ids: list[int] = Field(default_factory=list)
+    limit: int = Field(default=50, ge=1, le=500)
+    include_failed: bool = True
 
 
 class ReviewWorkbenchOptionResponse(BaseModel):

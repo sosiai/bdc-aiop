@@ -3,7 +3,17 @@ API 路由主文件
 """
 from fastapi import APIRouter
 
-from app.api.routes import alert_rules, events, prompt_templates, review_workbench, statistics, templates, tasks, validations
+from app.api.routes import (
+    alert_rules,
+    events,
+    lookup_rules,
+    prompt_templates,
+    review_workbench,
+    statistics,
+    tasks,
+    templates,
+    validations,
+)
 
 api_router = APIRouter()
 
@@ -30,3 +40,6 @@ api_router.include_router(alert_rules.router)
 
 # 提示词模板路由
 api_router.include_router(prompt_templates.router)
+
+# 标准值回查规则路由
+api_router.include_router(lookup_rules.router)

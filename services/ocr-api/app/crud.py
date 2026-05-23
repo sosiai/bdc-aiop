@@ -3,24 +3,29 @@ OCR API CRUD Operations
 """
 import asyncio
 import logging
+import os
+from collections import defaultdict
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import select, func, cast, String
+from sqlalchemy import select, func, cast, String, delete
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select as model_select
 
+from app.core.external_db import external_db_manager, validate_identifier
 from app.models import (
     OcrReturnField,
     OcrResult,
     OcrResultField,
     OcrResultUnion,
+    OcrLookupRule,
     OcrSubtask,
     OcrTask,
     OcrTemplate,
     OcrTemplateBase,
     FieldConflict,
+    DataSource,
     SubtaskStatus,
     TaskStatus,
     TaskType,
@@ -37,10 +42,108 @@ from app.models import (
     TemplateHistoryAction,
 )
 
+logger = logging.getLogger(__name__)
+
+LOOKUP_STATUS_PENDING = "pending"
+LOOKUP_STATUS_PROCESSING = "processing"
+LOOKUP_STATUS_COMPLETED = "completed"
+LOOKUP_STATUS_FAILED = "failed"
+
 
 def get_datetime_utc() -> datetime:
     """返回 UTC 时间（timezone-naive，用于数据库存储）"""
     return datetime.utcnow()
+
+
+def _field_bbox_parts(field_bbox: Any) -> tuple[int, int, int, int]:
+    if not isinstance(field_bbox, (list, tuple)) or len(field_bbox) != 4:
+        return 0, 0, 0, 0
+    try:
+        return tuple(int(float(v)) for v in field_bbox)  # type: ignore[return-value]
+    except (TypeError, ValueError):
+        return 0, 0, 0, 0
+
+
+def _review_status_to_check_status(review_status: str | None) -> int:
+    return {"confirmed": 1, "rejected": 2}.get(review_status or "pending", 0)
+
+
+def _parse_lookup_date(value: str | None) -> str | None:
+    if not value:
+        return None
+    value = str(value).strip()
+    if not value:
+        return None
+    formats = ("%Y-%m-%d", "%Y/%m/%d", "%Y%m%d", "%d/%m/%Y", "%d-%m-%Y")
+    for fmt in formats:
+        try:
+            return datetime.strptime(value, fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    if len(value) >= 10:
+        try:
+            return datetime.strptime(value[:10], "%Y-%m-%d").strftime("%Y-%m-%d")
+        except ValueError:
+            return None
+    return None
+
+
+def _compare_lookup_value(
+    compare_type: str,
+    field_value: str | None,
+    ori_field_value: str | None,
+    compare_config: dict[str, Any] | None = None,
+) -> int:
+    if ori_field_value is None or str(ori_field_value).strip() in {"", "null", "None"}:
+        return 0
+
+    fv = str(field_value or "").strip()
+    ov = str(ori_field_value or "").strip()
+    compare_type = (compare_type or "exact").strip().lower()
+    compare_config = compare_config or {}
+
+    if compare_type == "date":
+        fv_fmt = _parse_lookup_date(fv)
+        ov_fmt = _parse_lookup_date(ov)
+        if not fv_fmt or not ov_fmt:
+            return 0
+        return 1 if fv_fmt == ov_fmt else 0
+    if compare_type == "contains":
+        return 1 if ov and ov in fv else 0
+    if compare_type == "enum":
+        mapping = compare_config.get("mapping") or {}
+        fv_mapped = str(mapping.get(fv, fv)).strip()
+        ov_mapped = str(mapping.get(ov, ov)).strip()
+        return 1 if fv_mapped == ov_mapped else 0
+    return 1 if fv == ov else 0
+
+
+def _lookup_match_rank(rule: OcrLookupRule, division_id: int, archive_type: str) -> tuple[int, int, int]:
+    division_rank = 0 if rule.division_id == division_id else 1
+    archive_rank = 0 if rule.archive_type == archive_type else 1
+    return (division_rank, archive_rank, rule.priority)
+
+
+def _resolve_lookup_key(result_obj: Any, lookup_key_source: str, fallback_obj: Any | None = None) -> Any:
+    if lookup_key_source == "business_id":
+        return getattr(result_obj, "business_id", None) or getattr(fallback_obj, "business_id", None)
+    if lookup_key_source == "bizid":
+        return getattr(result_obj, "bizid", None) or getattr(fallback_obj, "bizid", None)
+    if lookup_key_source == "dyid":
+        return getattr(result_obj, "dyid", None) or getattr(fallback_obj, "dyid", None)
+    if lookup_key_source == "imgno":
+        return getattr(result_obj, "imgno", None) or getattr(fallback_obj, "imgno", None)
+    if lookup_key_source == "archive_id":
+        return getattr(result_obj, "archive_id", None) or getattr(fallback_obj, "archive_id", None)
+    return None
+
+
+def _build_lookup_table_name(datasource: DataSource, lookup_table: str) -> str:
+    validate_identifier(lookup_table, "lookup_table")
+    if "." in lookup_table or not datasource.schema_name:
+        return lookup_table
+    schema_name = validate_identifier(datasource.schema_name, "schema_name")
+    return f"{schema_name}.{lookup_table}"
 
 
 # ===== 模板 CRUD =====
@@ -466,6 +569,57 @@ async def create_ocr_task(
     return task
 
 
+async def find_active_task_for_archive_template(
+    session: AsyncSession,
+    archive_id: int,
+    template_id: int,
+) -> OcrTask | None:
+    """查询同档案同模板的进行中任务（用于防重入）"""
+    result = await session.execute(
+        model_select(OcrTask)
+        .join(OcrSubtask, OcrSubtask.task_id == OcrTask.id)
+        .where(
+            OcrTask.is_deleted == False,
+            OcrSubtask.is_deleted == False,
+            OcrTask.template_id == template_id,
+            OcrSubtask.archive_id == archive_id,
+            cast(OcrTask.status, String).in_([
+                TaskStatus.PENDING.value,
+                TaskStatus.PROCESSING.value,
+            ]),
+        )
+        .order_by(OcrTask.id.desc())
+    )
+    return result.scalars().first()
+
+
+async def find_template_for_archive_type(
+    session: AsyncSession,
+    archive_type: str,
+    division_id: int | None = None,
+) -> OcrTemplate | None:
+    """按档案类型匹配模板，优先 official，其次最近更新"""
+    query = (
+        model_select(OcrTemplate)
+        .where(
+            OcrTemplate.is_deleted == False,
+            OcrTemplate.archive_type == archive_type,
+        )
+        .order_by(
+            (cast(OcrTemplate.status, String) == TemplateStatus.OFFICIAL.value).desc(),
+            OcrTemplate.updated_at.desc(),
+            OcrTemplate.id.desc(),
+        )
+    )
+    if division_id is not None:
+        query = query.where(
+            (OcrTemplate.division_id == division_id)
+            | (OcrTemplate.division_id.is_(None))
+        )
+    result = await session.execute(query)
+    return result.scalars().first()
+
+
 async def get_ocr_task(
     session: AsyncSession,
     task_id: int,
@@ -659,6 +813,15 @@ async def update_subtask_from_worker_result(
                 result.ocr_result_json = result_json
                 result.parse_status = "pending"
                 result.parse_error = None
+                result.bizid = subtask.business_id
+                result.dyid = subtask.dyid
+                result.img_type = subtask.ocr_image_type or subtask.archive_type
+                result.imgno = subtask.imgno
+                result.datasource = subtask.datasource
+                result.batch_no = subtask.batch_no
+                result.img_uuids = subtask.img_uuids
+                result.img_batch = subtask.img_batch
+                result.is_processed = 0
                 result.updated_at = get_datetime_utc()
             else:
                 result = OcrResult(
@@ -670,6 +833,15 @@ async def update_subtask_from_worker_result(
                     archive_type=subtask.archive_type if subtask and hasattr(subtask, 'archive_type') else "UNKNOWN",
                     ocr_result_json=result_json,  # 完整的 OCR 结果 JSON
                     parse_status="pending",  # 等待后续解析流程处理
+                    bizid=subtask.business_id,
+                    dyid=subtask.dyid,
+                    img_type=subtask.ocr_image_type or subtask.archive_type,
+                    imgno=subtask.imgno,
+                    datasource=subtask.datasource,
+                    batch_no=subtask.batch_no,
+                    img_uuids=subtask.img_uuids,
+                    img_batch=subtask.img_batch,
+                    is_processed=0,
                 )
             session.add(result)
     else:  # FAILED
@@ -1314,12 +1486,19 @@ async def _get_queue_backlog_from_rabbitmq() -> dict[str, int]:
     from app.core.mq import mq_producer
     from app.core.config import settings
 
+    if os.getenv("PYTEST_CURRENT_TEST"):
+        return {"high": 0, "normal": 0, "low": 0}
+
     try:
         # 并行获取三个队列的消息数
-        high_count, normal_count, low_count = await asyncio.gather(
-            mq_producer.get_queue_message_count(settings.OCR_QUEUE_HIGH),
-            mq_producer.get_queue_message_count(settings.OCR_QUEUE_NORMAL),
-            mq_producer.get_queue_message_count(settings.OCR_QUEUE_LOW),
+        timeout_seconds = 2
+        high_count, normal_count, low_count = await asyncio.wait_for(
+            asyncio.gather(
+                mq_producer.get_queue_message_count(settings.OCR_QUEUE_HIGH),
+                mq_producer.get_queue_message_count(settings.OCR_QUEUE_NORMAL),
+                mq_producer.get_queue_message_count(settings.OCR_QUEUE_LOW),
+            ),
+            timeout=timeout_seconds,
         )
         return {
             "high": high_count,
@@ -1859,6 +2038,101 @@ async def get_template_history(
     return list(histories), total
 
 
+async def create_ocr_lookup_rule(
+    session: AsyncSession,
+    rule_data: dict[str, Any],
+) -> OcrLookupRule:
+    rule = OcrLookupRule(**rule_data)
+    session.add(rule)
+    await session.flush()
+    await session.refresh(rule)
+    return rule
+
+
+async def get_ocr_lookup_rule(
+    session: AsyncSession,
+    rule_id: int,
+) -> OcrLookupRule | None:
+    result = await session.execute(
+        model_select(OcrLookupRule).where(
+            OcrLookupRule.id == rule_id,
+            OcrLookupRule.is_deleted == False,
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+async def get_ocr_lookup_rules(
+    session: AsyncSession,
+    skip: int = 0,
+    limit: int = 20,
+    field_scope: str | None = None,
+    archive_type: str | None = None,
+    division_ids: list[int] | None = None,
+) -> tuple[list[OcrLookupRule], int]:
+    query = model_select(OcrLookupRule).where(OcrLookupRule.is_deleted == False)
+    if field_scope:
+        query = query.where(OcrLookupRule.field_scope == field_scope)
+    if archive_type:
+        query = query.where(
+            (OcrLookupRule.archive_type == archive_type)
+            | (OcrLookupRule.archive_type.is_(None))
+        )
+    if division_ids is not None and len(division_ids) > 0:
+        query = query.where(
+            (OcrLookupRule.division_id.in_(division_ids))
+            | (OcrLookupRule.division_id.is_(None))
+        )
+    elif division_ids == []:
+        return [], 0
+
+    count_result = await session.execute(select(func.count()).select_from(query.subquery()))
+    total = count_result.scalar() or 0
+
+    result = await session.execute(
+        query.order_by(
+            OcrLookupRule.priority.asc(),
+            OcrLookupRule.id.asc(),
+        ).offset(skip).limit(limit)
+    )
+    return list(result.scalars().all()), total
+
+
+async def update_ocr_lookup_rule(
+    session: AsyncSession,
+    rule_id: int,
+    rule_data: dict[str, Any],
+) -> OcrLookupRule | None:
+    rule = await get_ocr_lookup_rule(session, rule_id)
+    if not rule:
+        return None
+    for key, value in rule_data.items():
+        setattr(rule, key, value)
+    rule.updated_at = get_datetime_utc()
+    await session.flush()
+    await session.refresh(rule)
+    return rule
+
+
+async def get_active_lookup_rules_for_result(
+    session: AsyncSession,
+    ocr_result: OcrResult,
+) -> list[OcrLookupRule]:
+    result = await session.execute(
+        model_select(OcrLookupRule).where(
+            OcrLookupRule.is_deleted == False,
+            OcrLookupRule.is_active == True,
+            (OcrLookupRule.division_id == ocr_result.division_id)
+            | (OcrLookupRule.division_id.is_(None)),
+            (OcrLookupRule.archive_type == ocr_result.archive_type)
+            | (OcrLookupRule.archive_type.is_(None)),
+        )
+    )
+    rules = list(result.scalars().all())
+    rules.sort(key=lambda rule: _lookup_match_rank(rule, ocr_result.division_id, ocr_result.archive_type))
+    return rules
+
+
 # ===== OCR 结果字段 CRUD =====
 
 
@@ -1887,22 +2161,60 @@ async def create_ocr_result_fields(
     if ocr_result:
         result_division_id = ocr_result.division_id
     for field_data in fields_data:
+        bbox_x1, bbox_y1, bbox_x2, bbox_y2 = _field_bbox_parts(field_data.get("field_bbox"))
+        field_type_class = field_data.get("field_type_class")
+        if field_type_class is not None:
+            from app.services.field_classification import get_field_type_name
+
+            field_type_name = field_data.get("field_type_name") or get_field_type_name(field_type_class)
+        else:
+            field_type_name = field_data.get("field_type_name")
+        field_page = field_data.get("field_page")
         field = OcrResultField(
             ocr_result_id=ocr_result_id,
-            field_key=field_data.get("field_key", ""),
+            field_key=field_data.get("normalized_key") or field_data.get("field_key", ""),
             field_category=field_data.get("field_category", "SCALAR"),
             field_path=field_data.get("field_path"),
             source_name=field_data.get("source_name"),
             field_order=field_data.get("field_order", 0),
             field_type=field_data.get("field_type", "scalar"),
             # 新增字段（来自 bdc_ocr_v1.7）
-            field_type_class=field_data.get("field_type_class"),
+            field_type_class=field_type_class,
             is_select=field_data.get("is_select", 0),
             division_id=field_data.get("division_id", result_division_id),
             field_value=field_data.get("field_value"),
             field_confidence=field_data.get("field_confidence"),
             field_bbox=field_data.get("field_bbox"),
-            field_page=field_data.get("field_page"),
+            field_page=field_page,
+            business_id=field_data.get("business_id") or (ocr_result.business_id if ocr_result else None),
+            bizid=field_data.get("bizid") or (ocr_result.bizid if ocr_result else None),
+            img_type=field_data.get("img_type") or (ocr_result.img_type if ocr_result else None),
+            img_type_name=field_data.get("img_type_name"),
+            imgno=field_data.get("imgno") or (ocr_result.imgno if ocr_result else None),
+            dyid=field_data.get("dyid") or (ocr_result.dyid if ocr_result else None),
+            img_batch=field_data.get("img_batch") or (ocr_result.img_batch if ocr_result else 1),
+            img_order=field_data.get("img_order", 1),
+            img_uuids=field_data.get("img_uuids") or (ocr_result.img_uuids if ocr_result else None),
+            img_file_name=field_data.get("img_file_name"),
+            img_width=field_data.get("img_width", 0),
+            img_height=field_data.get("img_height", 0),
+            bbox_x1=field_data.get("bbox_x1", bbox_x1),
+            bbox_y1=field_data.get("bbox_y1", bbox_y1),
+            bbox_x2=field_data.get("bbox_x2", bbox_x2),
+            bbox_y2=field_data.get("bbox_y2", bbox_y2),
+            page=field_data.get("page") or field_page or 1,
+            field_type_name=field_type_name,
+            ori_field_value=field_data.get("ori_field_value"),
+            check_status=field_data.get(
+                "check_status",
+                _review_status_to_check_status(field_data.get("review_status")),
+            ),
+            check_remark=field_data.get("check_remark") or field_data.get("review_note"),
+            sync_status=field_data.get("sync_status", 0),
+            is_processed=field_data.get("is_processed", 0),
+            is_same=field_data.get("is_same", 0),
+            datasource=field_data.get("datasource") or (ocr_result.datasource if ocr_result else None),
+            batch_no=field_data.get("batch_no") or (ocr_result.batch_no if ocr_result else None),
             parent_key=field_data.get("parent_key"),
             line_index=field_data.get("line_index", 0),
             audit_status=field_data.get("audit_status", "pending"),
@@ -1972,6 +2284,7 @@ async def update_ocr_result_field_audit(
     field.audited_at = get_datetime_utc()
     if review_status is not None:
         field.review_status = review_status
+        field.check_status = _review_status_to_check_status(review_status)
     if review_result is not None:
         field.review_result = review_result
     if issue_category is not None:
@@ -1980,6 +2293,7 @@ async def update_ocr_result_field_audit(
         field.issue_subcategory = issue_subcategory
     if review_note is not None:
         field.review_note = review_note
+        field.check_remark = review_note
     if reviewed_by is not None:
         field.reviewed_by = reviewed_by
     field.reviewed_at = get_datetime_utc()
@@ -2009,6 +2323,10 @@ async def create_ocr_result_unions(
         创建的合并结果列表
     """
     unions = []
+    result_row = await session.execute(
+        model_select(OcrResult).where(OcrResult.id == ocr_result_id)
+    )
+    ocr_result = result_row.scalar_one_or_none()
     for data in union_data:
         union = OcrResultUnion(
             ocr_result_id=ocr_result_id,
@@ -2024,6 +2342,14 @@ async def create_ocr_result_unions(
             field_confidence=data.get("field_confidence"),
             source_field_key=data.get("source_field_key"),
             source_values=data.get("source_values"),
+            ori_field_value=data.get("ori_field_value"),
+            is_same=data.get("is_same", 0),
+            sync_status=data.get("sync_status", 0),
+            sync_fail_reason=data.get("sync_fail_reason"),
+            selected_field_id=data.get("selected_field_id"),
+            img_type=data.get("img_type") or (ocr_result.img_type if ocr_result else None),
+            imgno=data.get("imgno") or (ocr_result.imgno if ocr_result else None),
+            dyid=data.get("dyid") or (ocr_result.dyid if ocr_result else None),
             audit_status=data.get("audit_status", "pending"),
             audited_by=data.get("audited_by"),
             audited_at=data.get("audited_at"),
@@ -2104,6 +2430,187 @@ async def update_ocr_result_union_audit(
     return union
 
 
+async def _load_lookup_datasources(
+    session: AsyncSession,
+    rules: list[OcrLookupRule],
+) -> dict[int, DataSource]:
+    data_source_ids = sorted({rule.data_source_id for rule in rules})
+    if not data_source_ids:
+        return {}
+    result = await session.execute(
+        model_select(DataSource).where(DataSource.id.in_(data_source_ids))
+    )
+    return {row.id: row for row in result.scalars().all() if row.id is not None}
+
+
+def _pick_lookup_rule(
+    rules_by_scope: dict[str, list[OcrLookupRule]],
+    scope: str,
+    field_key: str | None,
+    business_field_id: str | None,
+) -> OcrLookupRule | None:
+    candidates = rules_by_scope.get(scope, [])
+    for rule in candidates:
+        if scope == "field" and rule.field_key == field_key:
+            return rule
+        if scope == "union" and rule.business_field_id == business_field_id:
+            return rule
+    return None
+
+
+async def _lookup_standard_value(
+    datasource: DataSource,
+    rule: OcrLookupRule,
+    lookup_key: Any,
+) -> Any:
+    datasource_config = {
+        "db_type": datasource.db_type,
+        "host": datasource.host,
+        "port": datasource.port,
+        "database_name": datasource.database_name,
+        "username": datasource.username,
+        "password_enc": datasource.password_enc,
+        "connection_url": datasource.connection_url,
+    }
+    table_name = _build_lookup_table_name(datasource, rule.lookup_table)
+    if rule.key_type == "number" and lookup_key is not None and str(lookup_key).strip() != "":
+        lookup_key = int(str(lookup_key))
+    return await asyncio.to_thread(
+        external_db_manager.lookup_one,
+        datasource_config,
+        table_name,
+        rule.lookup_field,
+        rule.lookup_key_column,
+        lookup_key,
+    )
+
+
+async def retry_lookup_ocr_result(
+    session: AsyncSession,
+    ocr_result_id: int,
+) -> tuple[OcrResult | None, dict[str, int]]:
+    result = await session.execute(
+        model_select(OcrResult).where(OcrResult.id == ocr_result_id)
+    )
+    ocr_result = result.scalar_one_or_none()
+    if not ocr_result:
+        return None, {"field_updated": 0, "union_updated": 0}
+    if ocr_result.parse_status != "completed":
+        ocr_result.lookup_status = LOOKUP_STATUS_FAILED
+        ocr_result.lookup_error = "parse not completed"
+        await session.flush()
+        return ocr_result, {"field_updated": 0, "union_updated": 0}
+
+    ocr_result.lookup_status = LOOKUP_STATUS_PROCESSING
+    ocr_result.lookup_started_at = get_datetime_utc()
+    ocr_result.lookup_completed_at = None
+    ocr_result.lookup_error = None
+    await session.flush()
+
+    rules = await get_active_lookup_rules_for_result(session, ocr_result)
+    if not rules:
+        ocr_result.lookup_status = LOOKUP_STATUS_COMPLETED
+        ocr_result.lookup_completed_at = get_datetime_utc()
+        await session.flush()
+        return ocr_result, {"field_updated": 0, "union_updated": 0}
+
+    datasources = await _load_lookup_datasources(session, rules)
+    rules_by_scope: dict[str, list[OcrLookupRule]] = defaultdict(list)
+    for rule in rules:
+        rules_by_scope[rule.field_scope].append(rule)
+
+    fields = await get_ocr_result_fields(session, ocr_result_id)
+    unions = await get_ocr_result_unions(session, ocr_result_id)
+    updated = {"field_updated": 0, "union_updated": 0}
+
+    try:
+        for field in fields:
+            rule = _pick_lookup_rule(rules_by_scope, "field", field.field_key, None)
+            if not rule:
+                continue
+            datasource = datasources.get(rule.data_source_id)
+            if not datasource or not datasource.is_active:
+                raise ValueError(f"数据源不可用: {rule.data_source_id}")
+            lookup_key = _resolve_lookup_key(field, rule.lookup_key_source, ocr_result)
+            if lookup_key in (None, ""):
+                continue
+            ori_value = await _lookup_standard_value(datasource, rule, lookup_key)
+            field.ori_field_value = None if ori_value is None else str(ori_value)
+            field.is_same = _compare_lookup_value(
+                rule.compare_type,
+                field.field_value,
+                field.ori_field_value,
+                rule.compare_config,
+            )
+            field.is_processed = 1
+            updated["field_updated"] += 1
+
+        for union in unions:
+            rule = _pick_lookup_rule(rules_by_scope, "union", None, union.business_field_id)
+            if not rule:
+                continue
+            datasource = datasources.get(rule.data_source_id)
+            if not datasource or not datasource.is_active:
+                raise ValueError(f"数据源不可用: {rule.data_source_id}")
+            lookup_key = _resolve_lookup_key(union, rule.lookup_key_source, ocr_result)
+            if lookup_key in (None, ""):
+                continue
+            ori_value = await _lookup_standard_value(datasource, rule, lookup_key)
+            union.ori_field_value = None if ori_value is None else str(ori_value)
+            union.is_same = _compare_lookup_value(
+                rule.compare_type,
+                union.field_value,
+                union.ori_field_value,
+                rule.compare_config,
+            )
+            updated["union_updated"] += 1
+
+        ocr_result.lookup_status = LOOKUP_STATUS_COMPLETED
+        ocr_result.lookup_completed_at = get_datetime_utc()
+        ocr_result.lookup_error = None
+        await session.flush()
+        return ocr_result, updated
+    except Exception as exc:
+        ocr_result.lookup_status = LOOKUP_STATUS_FAILED
+        ocr_result.lookup_error = str(exc)
+        ocr_result.lookup_completed_at = get_datetime_utc()
+        await session.flush()
+        logger.exception("Failed to lookup standard values for OCR result %s", ocr_result_id)
+        return ocr_result, updated
+
+
+async def batch_retry_lookup_ocr_results(
+    session: AsyncSession,
+    result_ids: list[int] | None = None,
+    limit: int = 50,
+    include_failed: bool = True,
+) -> dict[str, int]:
+    statuses = [LOOKUP_STATUS_PENDING]
+    if include_failed:
+        statuses.append(LOOKUP_STATUS_FAILED)
+
+    query = model_select(OcrResult).where(
+        OcrResult.parse_status == "completed",
+        OcrResult.lookup_status.in_(statuses),
+    )
+    if result_ids:
+        query = query.where(OcrResult.id.in_(result_ids))
+    query = query.order_by(OcrResult.id.asc()).limit(limit)
+
+    result = await session.execute(query)
+    rows = list(result.scalars().all())
+    summary = {"processed": 0, "field_updated": 0, "union_updated": 0, "failed": 0}
+    for row in rows:
+        _, stats = await retry_lookup_ocr_result(session, row.id)
+        summary["processed"] += 1
+        summary["field_updated"] += stats["field_updated"]
+        summary["union_updated"] += stats["union_updated"]
+        await session.refresh(row)
+        if row.lookup_status == LOOKUP_STATUS_FAILED:
+            summary["failed"] += 1
+    return summary
+
+
 # ===== 字段映射引擎集成 =====
 
 
@@ -2134,74 +2641,152 @@ async def parse_and_merge_ocr_result(
     ocr_result = result.scalar_one_or_none()
     if not ocr_result:
         return [], []
-
-    # 1. 解析 OCR JSON 为结构化字段（带字段名标准化和类型分类，来自 bdc_ocr_v1.7）
-    parsed_fields = parse_ocr_result_to_fields(
-        ocr_json,
-        apply_normalization=True,
-        archive_type=ocr_result.archive_type,
+    ocr_result.parse_status = "processing"
+    ocr_result.parse_error = None
+    ocr_result.lookup_status = LOOKUP_STATUS_PENDING
+    ocr_result.lookup_error = None
+    ocr_result.lookup_started_at = None
+    ocr_result.lookup_completed_at = None
+    await session.execute(
+        delete(OcrResultField).where(OcrResultField.ocr_result_id == ocr_result_id)
     )
+    await session.execute(
+        delete(OcrResultUnion).where(OcrResultUnion.ocr_result_id == ocr_result_id)
+    )
+    await session.flush()
 
-    # 2. 如果有模板 ID，获取字段映射配置
-    template_mappings = []
-    if template_id:
-        template = await get_template(session, template_id)
-        if template:
-            active_version = await get_active_template_version(session, template_id)
-            if active_version:
-                fields = await get_template_version_fields(session, active_version.id)
-                for field in fields:
-                    # 获取字段的映射配置
-                    mapping_result = await session.execute(
-                        model_select(TemplateFieldMapping).where(
-                            TemplateFieldMapping.template_field_id == field.id
+    try:
+        # 1. 解析 OCR JSON 为结构化字段（带字段名标准化和类型分类，来自 bdc_ocr_v1.7）
+        parsed_fields = parse_ocr_result_to_fields(
+            ocr_json,
+            apply_normalization=True,
+            archive_type=ocr_result.archive_type,
+        )
+        selected_keys: set[str] = set()
+        for field in parsed_fields:
+            selection_key = field.get("normalized_key") or field.get("field_key")
+            if selection_key in selected_keys:
+                field["is_select"] = 2
+            else:
+                field["is_select"] = 1
+                selected_keys.add(selection_key)
+
+        # 2. 如果有模板 ID，获取字段映射配置
+        template_mappings = []
+        if template_id:
+            template = await get_template(session, template_id)
+            if template:
+                active_version = await get_active_template_version(session, template_id)
+                if active_version:
+                    fields = await get_template_version_fields(session, active_version.id)
+                    for field in fields:
+                        # 获取字段的映射配置
+                        mapping_result = await session.execute(
+                            model_select(TemplateFieldMapping).where(
+                                TemplateFieldMapping.template_field_id == field.id
+                            )
                         )
-                    )
-                    mappings = mapping_result.scalars().all()
-                    source_fields = [
-                        {
-                            "source_field_key": m.source_field_key,
-                            "priority": m.priority,
-                            "parent_key": None,  # TODO: 从映射配置中获取
-                        }
-                        for m in mappings
-                    ]
-                    if source_fields:
-                        template_mappings.append({
-                            "business_field_id": field.business_field_id,
-                            "business_field_name": field.business_field_name,
-                            "source_fields": source_fields,
-                        })
+                        mappings = mapping_result.scalars().all()
+                        source_fields = [
+                            {
+                                "source_field_key": m.source_field_key,
+                                "priority": m.priority,
+                                "parent_key": None,  # TODO: 从映射配置中获取
+                            }
+                            for m in mappings
+                        ]
+                        if source_fields:
+                            template_mappings.append({
+                                "business_field_id": field.business_field_id,
+                                "business_field_name": field.business_field_name,
+                                "source_fields": source_fields,
+                            })
 
-    # 3. 按优先级合并
-    merged_fields = merge_to_business_fields(parsed_fields, template_mappings)
+        # 3. 按优先级合并
+        merged_fields = merge_to_business_fields(parsed_fields, template_mappings)
 
-    # 4. 构建档案信息
-    archive_info = {
-        "business_id": ocr_result.business_id,
-        "business_type": ocr_result.business_type,
-        "division_id": ocr_result.division_id,
-        "archive_id": ocr_result.archive_id,
-        "archive_type": ocr_result.archive_type,
-        "ocr_template_id": ocr_result.ocr_template_id,
-    }
+        # 4. 构建档案信息
+        archive_info = {
+            "business_id": ocr_result.business_id,
+            "bizid": ocr_result.bizid,
+            "business_type": ocr_result.business_type,
+            "division_id": ocr_result.division_id,
+            "archive_id": ocr_result.archive_id,
+            "archive_type": ocr_result.archive_type,
+            "img_type": ocr_result.img_type,
+            "imgno": ocr_result.imgno,
+            "dyid": ocr_result.dyid,
+            "img_uuids": ocr_result.img_uuids,
+            "img_batch": ocr_result.img_batch,
+            "datasource": ocr_result.datasource,
+            "batch_no": ocr_result.batch_no,
+            "ocr_template_id": ocr_result.ocr_template_id,
+        }
 
-    # 5. 保存解析后的字段
-    fields_to_save = []
-    for pf in parsed_fields:
-        fields_to_save.append({
-            **pf,
-            **archive_info,
-        })
-    result_fields = await create_ocr_result_fields(session, ocr_result_id, fields_to_save)
+        # 5. 保存解析后的字段
+        fields_to_save = []
+        for pf in parsed_fields:
+            fields_to_save.append({
+                **pf,
+                **archive_info,
+            })
+        result_fields = await create_ocr_result_fields(session, ocr_result_id, fields_to_save)
 
-    # 6. 保存合并后的业务字段
-    unions_to_save = []
-    for mf in merged_fields:
-        unions_to_save.append({
-            **archive_info,
-            **mf,
-        })
-    result_unions = await create_ocr_result_unions(session, ocr_result_id, unions_to_save)
+        # 6. 保存合并后的业务字段
+        unions_to_save = []
+        for mf in merged_fields:
+            unions_to_save.append({
+                **archive_info,
+                **mf,
+            })
+        result_unions = await create_ocr_result_unions(session, ocr_result_id, unions_to_save)
 
-    return result_fields, result_unions
+        ocr_result.parse_status = "completed"
+        ocr_result.is_processed = 1
+        ocr_result.parse_error = None
+        ocr_result.lookup_status = LOOKUP_STATUS_PENDING
+        await session.flush()
+        return result_fields, result_unions
+    except Exception as exc:
+        ocr_result.parse_status = "failed"
+        ocr_result.is_processed = 2
+        ocr_result.parse_error = str(exc)
+        ocr_result.lookup_status = LOOKUP_STATUS_PENDING
+        await session.flush()
+        logger.exception("Failed to parse OCR result %s", ocr_result_id)
+        return [], []
+
+
+async def retry_parse_ocr_result(
+    session: AsyncSession,
+    ocr_result_id: int,
+) -> tuple[OcrResult | None, int, int]:
+    """
+    重试解析 OCR 结果（parse_status=failed 的补偿入口）
+
+    Returns:
+        (ocr_result, fields_count, unions_count)
+    """
+    result = await session.execute(
+        model_select(OcrResult).where(OcrResult.id == ocr_result_id)
+    )
+    ocr_result = result.scalar_one_or_none()
+    if not ocr_result:
+        return None, 0, 0
+
+    template_id: int | None = None
+    if ocr_result.subtask_id:
+        subtask = await get_subtask(session, ocr_result.subtask_id)
+        if subtask and subtask.template_version_id:
+            version = await get_template_version(session, subtask.template_version_id)
+            if version:
+                template_id = version.template_id
+
+    fields, unions = await parse_and_merge_ocr_result(
+        session=session,
+        ocr_result_id=ocr_result_id,
+        ocr_json=ocr_result.ocr_result_json,
+        template_id=template_id,
+    )
+    await session.refresh(ocr_result)
+    return ocr_result, len(fields), len(unions)

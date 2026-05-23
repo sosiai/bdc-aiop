@@ -64,6 +64,42 @@ class ArchiveType(SQLModel, table=True):
     is_active: bool = Field(default=True)
 
 
+class DataSourceBase(SQLModel):
+    """共享数据源模型，用于 OCR 标准值回查"""
+
+    name: str = Field(max_length=100)
+    division_id: int | None = Field(default=None)
+    is_public: bool = Field(default=False)
+    db_type: str = Field(max_length=20)
+    host: str = Field(max_length=255)
+    port: int = Field(default=0)
+    database_name: str = Field(max_length=100)
+    username: str = Field(max_length=100)
+    password_enc: str = Field(max_length=500)
+    connection_url: str | None = Field(default=None, max_length=500)
+    schema_name: str | None = Field(default=None, max_length=100)
+    is_active: bool = Field(default=True)
+    last_test_at: datetime | None = Field(default=None)
+    last_test_status: str | None = Field(default=None, max_length=20)
+    created_by: int | None = Field(default=None)
+    fetch_url: str | None = Field(default=None, max_length=500)
+    fetch_headers: dict[str, Any] | None = Field(default=None, sa_type=JSONType)
+    fetch_cookies: str | None = Field(default=None, max_length=1000)
+    fetch_timeout: int = Field(default=30)
+    fetch_retry_count: int = Field(default=3)
+    fetch_retry_delay: int = Field(default=2)
+
+
+class DataSource(DataSourceBase, table=True):
+    """共享数据源表，仅供 OCR 读配置"""
+
+    __tablename__ = "bdc_data_source"
+
+    id: int | None = Field(default=None, primary_key=True)
+    created_at: datetime | None = Field(default_factory=get_datetime_utc)
+    updated_at: datetime | None = Field(default_factory=get_datetime_utc)
+
+
 # ===== 枚举定义 =====
 
 
@@ -338,6 +374,25 @@ class OcrSubtask(TimestampMixin, SoftDeleteMixin, table=True):
     processing_time_ms: int | None = Field(default=None)
     started_at: datetime | None = Field(default=None)
     completed_at: datetime | None = Field(default=None)
+    legacy_task_status: int | None = Field(default=None)
+    file_id: int | None = Field(default=None)
+    file_pageno: int = Field(default=1)
+    file_name: str | None = Field(default=None, max_length=500)
+    file_type: int | None = Field(default=None)
+    file_pagecount: int | None = Field(default=None)
+    ocr_image_type: str | None = Field(default=None, max_length=100)
+    cred_id: int | None = Field(default=None)
+    cred_name: str | None = Field(default=None, max_length=200)
+    datasource: str | None = Field(default=None, max_length=50)
+    main_type_name: str | None = Field(default=None, max_length=500)
+    subtype_id: int | None = Field(default=None)
+    subtype_name: str | None = Field(default=None, max_length=200)
+    is_valid: bool = Field(default=True)
+    dyid: str | None = Field(default=None, max_length=100)
+    imgno: str | None = Field(default=None, max_length=200)
+    img_uuids: str | None = Field(default=None)
+    batch_no: str | None = Field(default=None, max_length=100)
+    img_batch: int = Field(default=1)
 
     task: OcrTask | None = Relationship(back_populates="subtasks")
     results: list["OcrResult"] = Relationship(
@@ -368,10 +423,26 @@ class OcrResult(TimestampMixin, table=True):
 
     # OCR 原始结果
     ocr_result_json: dict[str, Any] = Field(sa_type=JSONType, nullable=False)
+    bizid: str | None = Field(default=None, max_length=100)
+    dyid: str | None = Field(default=None, max_length=100)
+    img_type: str | None = Field(default=None, max_length=50)
+    imgno: str | None = Field(default=None, max_length=100)
+    datasource: str | None = Field(default=None, max_length=50)
+    img_urls: str | None = Field(default=None)
+    img_urls_n: str | None = Field(default=None)
+    batch_no: str | None = Field(default=None, max_length=100)
+    is_processed: int = Field(default=0)
+    img_ids: str | None = Field(default=None)
+    img_uuids: str | None = Field(default=None)
+    img_batch: int = Field(default=1)
 
     # 解析状态
     parse_status: str = Field(default="pending", max_length=20)  # pending/processing/completed/failed
     parse_error: str | None = Field(default=None)
+    lookup_status: str = Field(default="pending", max_length=20)
+    lookup_error: str | None = Field(default=None)
+    lookup_started_at: datetime | None = Field(default=None)
+    lookup_completed_at: datetime | None = Field(default=None)
 
     # 整体审核状态
     audit_status: str = Field(default="pending", max_length=20)  # pending/auto_approved/approved/rejected
@@ -425,6 +496,32 @@ class OcrResultField(SQLModel, table=True):
     field_confidence: float | None = Field(default=None)
     field_bbox: list[float] | None = Field(default=None, sa_type=JSONType)
     field_page: int | None = Field(default=None)
+    business_id: str | None = Field(default=None, max_length=100)
+    bizid: str | None = Field(default=None, max_length=100)
+    img_type: str | None = Field(default=None, max_length=50)
+    img_type_name: str | None = Field(default=None, max_length=100)
+    imgno: str | None = Field(default=None, max_length=100)
+    dyid: str | None = Field(default=None, max_length=100)
+    img_batch: int = Field(default=1)
+    img_order: int = Field(default=1)
+    img_uuids: str | None = Field(default=None)
+    img_file_name: str | None = Field(default=None, max_length=1000)
+    img_width: int = Field(default=0)
+    img_height: int = Field(default=0)
+    bbox_x1: int = Field(default=0)
+    bbox_y1: int = Field(default=0)
+    bbox_x2: int = Field(default=0)
+    bbox_y2: int = Field(default=0)
+    page: int = Field(default=1)
+    field_type_name: str | None = Field(default=None, max_length=50)
+    ori_field_value: str | None = Field(default=None)
+    check_status: int = Field(default=0)
+    check_remark: str | None = Field(default=None)
+    sync_status: int = Field(default=0)
+    is_processed: int = Field(default=0)
+    is_same: int = Field(default=0)
+    datasource: str | None = Field(default=None, max_length=50)
+    batch_no: str | None = Field(default=None, max_length=100)
 
     # 层级定位（OBJECT/TABLE 类型）
     parent_key: str | None = Field(max_length=100)
@@ -477,6 +574,14 @@ class OcrResultUnion(SQLModel, table=True):
     field_confidence: float | None = Field(default=None)
     source_field_key: str | None = Field(max_length=100)
     source_values: dict | None = Field(default=None, sa_type=JSONType)  # 所有候选值
+    ori_field_value: str | None = Field(default=None)
+    is_same: int = Field(default=0)
+    sync_status: int = Field(default=0)
+    sync_fail_reason: str | None = Field(default=None)
+    selected_field_id: int | None = Field(default=None)
+    img_type: str | None = Field(default=None, max_length=50)
+    imgno: str | None = Field(default=None, max_length=100)
+    dyid: str | None = Field(default=None, max_length=100)
 
     # 审核状态
     audit_status: str = Field(default="pending", max_length=20)
@@ -495,6 +600,30 @@ class OcrResultUnion(SQLModel, table=True):
     created_at: datetime | None = Field(default_factory=get_datetime_utc)
 
     ocr_result: OcrResult | None = Relationship(back_populates="unions")
+
+
+class OcrLookupRule(TimestampMixin, SoftDeleteMixin, table=True):
+    """OCR 标准值回查规则表"""
+
+    __tablename__ = "bdc_ocr_lookup_rule"
+
+    id: int = Field(default=None, primary_key=True)
+    name: str = Field(max_length=100, nullable=False)
+    field_scope: str = Field(max_length=20, nullable=False)  # field/union
+    field_key: str | None = Field(default=None, max_length=100)
+    business_field_id: str | None = Field(default=None, max_length=100)
+    archive_type: str | None = Field(default=None, max_length=50)
+    division_id: int | None = Field(default=None, index=True)
+    data_source_id: int = Field(default=None, foreign_key="bdc_data_source.id", nullable=False)
+    lookup_table: str = Field(max_length=255, nullable=False)
+    lookup_field: str = Field(max_length=100, nullable=False)
+    lookup_key_column: str = Field(max_length=100, nullable=False)
+    lookup_key_source: str = Field(max_length=50, nullable=False)
+    key_type: str = Field(default="string", max_length=20)
+    compare_type: str = Field(default="exact", max_length=20)
+    compare_config: dict[str, Any] | None = Field(default=None, sa_type=JSONType)
+    priority: int = Field(default=1, nullable=False)
+    is_active: bool = Field(default=True, nullable=False)
 
 
 class TemplateValidation(TimestampMixin, SoftDeleteMixin, table=True):

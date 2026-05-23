@@ -622,6 +622,14 @@ async def update_review_workbench_fields(
         field.issue_category = field_update.issue_category
         field.issue_subcategory = field_update.issue_subcategory
         field.review_note = field_update.review_note
+        field.check_status = (
+            1
+            if field_update.review_status == "confirmed"
+            else 2
+            if field_update.review_status == "rejected"
+            else 0
+        )
+        field.check_remark = field_update.review_note
         field.field_corrected_value = field_update.field_corrected_value
         field.reviewed_by = reviewed_by
         field.reviewed_at = reviewed_at

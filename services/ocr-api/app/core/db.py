@@ -33,7 +33,7 @@ async def init_db() -> None:
     # For development, uncomment the following to auto-create tables:
     # async with engine.begin() as conn:
     #     await conn.run_sync(SQLModel.metadata.create_all)
-    await ensure_prompt_template_compatibility()
+    pass
 
 
 async def ensure_prompt_template_compatibility() -> None:

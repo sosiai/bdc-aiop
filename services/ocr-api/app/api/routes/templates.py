@@ -176,7 +176,8 @@ async def get_template(
     _ensure_division_access(division_id, division_ids)
     effective_divisions = [division_id] if division_id is not None else division_ids
     if effective_divisions is not None and len(effective_divisions) > 0:
-        if template.division_id not in effective_divisions:
+        # division_id 为 NULL 的模板视为全局模板，可被所有区县访问
+        if template.division_id is not None and template.division_id not in effective_divisions:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="模板不存在",
@@ -184,12 +185,30 @@ async def get_template(
 
     # 获取版本信息
     versions = await crud.get_template_versions(session, template_id)
+    version_responses = [
+        TemplateVersionResponse(
+            id=v.id,
+            version=v.version,
+            change_type=v.change_type,
+            change_description=v.change_description,
+            is_active=v.is_active,
+            system_prompt=v.system_prompt,
+            user_prompt=v.user_prompt,
+            output_schema=v.output_schema,
+            created_at=v.created_at,
+            division_id=v.division_id,
+        )
+        for v in versions
+    ]
 
+    # 构建详情响应（直接用 dict 避免 OcrTemplate 缺少 batch_id/batch_name 字段）
     return OcrTemplateDetailResponse(
         id=template.id,
         name=template.name,
         archive_type=template.archive_type,
         archive_id=template.archive_id,
+        batch_id=None,
+        batch_name=None,
         description=template.description,
         model_name=template.model_name,
         model_provider=template.model_provider,
@@ -201,20 +220,7 @@ async def get_template(
         system_prompt=template.system_prompt,
         user_prompt=template.user_prompt,
         output_schema=template.output_schema,
-        versions=[
-            TemplateVersionResponse(
-                id=v.id,
-                version=v.version,
-                change_type=v.change_type,
-                change_description=v.change_description,
-                is_active=v.is_active,
-                system_prompt=v.system_prompt,
-                user_prompt=v.user_prompt,
-                output_schema=v.output_schema,
-                created_at=v.created_at,
-            )
-            for v in versions
-        ],
+        versions=version_responses,
     )
 
 
