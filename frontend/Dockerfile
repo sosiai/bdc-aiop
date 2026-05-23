@@ -22,7 +22,7 @@ RUN pnpm run build
 # Stage 1, based on Nginx, to serve the app
 FROM nginx:alpine
 
-COPY --from=build-stage /app/dist/ /usr/share/nginx/html/
+COPY --from=build-stage /app/frontend/dist/ /usr/share/nginx/html/
 
 # Copy nginx config from the frontend directory in the build context
 COPY nginx.conf /etc/nginx/conf.d/default.conf
