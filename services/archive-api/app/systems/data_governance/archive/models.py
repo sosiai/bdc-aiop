@@ -177,6 +177,22 @@ class ArchiveFileBase(SQLModel):
     is_preprocessed: bool = Field(default=False, description="是否已预处理")
     preprocess_params: Optional[dict[str, Any]] = Field(default=None, sa_type=JSON, description="预处理参数")
     storage_location: Optional[str] = Field(default=None, max_length=50, description="存储位置")
+    instid: Optional[int] = Field(default=None, description="老系统实例ID")
+    itemid: Optional[int] = Field(default=None, description="材料项ID")
+    itemname: Optional[str] = Field(default=None, max_length=200, description="材料项名称")
+    showname: Optional[str] = Field(default=None, max_length=500, description="图片/材料展示名")
+    pageno: int = Field(default=1, description="老系统页码")
+    imgno: Optional[str] = Field(default=None, max_length=100, description="档案识别编号")
+    cred_id: Optional[int] = Field(default=None, description="证件类型编号")
+    cred_name: Optional[str] = Field(default=None, max_length=200, description="证件名称")
+    ocr_img_type: Optional[str] = Field(default=None, max_length=50, description="OCR档案类型")
+    dyid: Optional[str] = Field(default=None, max_length=100, description="单元ID")
+    img_urls: Optional[str] = Field(default=None, description="原始图片URL")
+    ocr_type: Optional[int] = Field(default=None, description="OCR类型")
+    has_task: bool = Field(default=False, description="是否已生成OCR任务")
+    img_width: Optional[int] = Field(default=None, description="图片宽度")
+    img_height: Optional[int] = Field(default=None, description="图片高度")
+    batch_no: Optional[str] = Field(default=None, max_length=100, description="老系统批次号")
 
 
 class ArchiveFileCreate(ArchiveFileBase):
@@ -194,6 +210,22 @@ class ArchiveFileUpdate(SQLModel):
     is_preprocessed: Optional[bool] = None
     preprocess_params: Optional[dict[str, Any]] = None
     storage_location: Optional[str] = None
+    instid: Optional[int] = None
+    itemid: Optional[int] = None
+    itemname: Optional[str] = None
+    showname: Optional[str] = None
+    pageno: Optional[int] = None
+    imgno: Optional[str] = None
+    cred_id: Optional[int] = None
+    cred_name: Optional[str] = None
+    ocr_img_type: Optional[str] = None
+    dyid: Optional[str] = None
+    img_urls: Optional[str] = None
+    ocr_type: Optional[int] = None
+    has_task: Optional[bool] = None
+    img_width: Optional[int] = None
+    img_height: Optional[int] = None
+    batch_no: Optional[str] = None
 
 
 class ArchiveFile(ArchiveFileBase, table=True):
@@ -315,6 +347,11 @@ class BusinessSourceBase(SQLModel):
     is_archive_gen: bool = Field(default=False, description="是否已生成档案")
     division_id: int = Field(description="所属区县")
     source_data: Optional[dict[str, Any]] = Field(default=None, sa_type=JSON, description="原始数据")
+    batch_no: Optional[str] = Field(default=None, max_length=100, description="老系统批次号")
+    bizno: Optional[str] = Field(default=None, max_length=100, description="业务编号展示值")
+    main_type_name: Optional[str] = Field(default=None, max_length=200, description="业务大类名称")
+    is_finish: bool = Field(default=False, description="是否完成图片初始化")
+    legacy_source_id: Optional[str] = Field(default=None, max_length=100, description="老系统来源主键或导入标识")
 
 
 class BusinessSourceCreate(BusinessSourceBase):
@@ -329,6 +366,11 @@ class BusinessSourceUpdate(SQLModel):
     subtype_id: Optional[str] = None
     subtype_name: Optional[str] = None
     is_archive_gen: Optional[bool] = None
+    batch_no: Optional[str] = None
+    bizno: Optional[str] = None
+    main_type_name: Optional[str] = None
+    is_finish: Optional[bool] = None
+    legacy_source_id: Optional[str] = None
 
 
 class BusinessSource(BusinessSourceBase, table=True):

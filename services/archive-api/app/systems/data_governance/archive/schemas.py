@@ -134,6 +134,22 @@ class ArchiveFileResponse(BaseModel):
     dpi: Optional[int] = None
     is_preprocessed: bool
     storage_location: Optional[str] = None
+    instid: Optional[int] = None
+    itemid: Optional[int] = None
+    itemname: Optional[str] = None
+    showname: Optional[str] = None
+    pageno: int = 1
+    imgno: Optional[str] = None
+    cred_id: Optional[int] = None
+    cred_name: Optional[str] = None
+    ocr_img_type: Optional[str] = None
+    dyid: Optional[str] = None
+    img_urls: Optional[str] = None
+    ocr_type: Optional[int] = None
+    has_task: bool = False
+    img_width: Optional[int] = None
+    img_height: Optional[int] = None
+    batch_no: Optional[str] = None
     created_at: Optional[datetime] = None
 
     model_config = {"from_attributes": True}
@@ -166,6 +182,11 @@ class BusinessSourceResponse(BaseModel):
     subtype_name: Optional[str] = None
     is_archive_gen: bool
     division_id: int
+    batch_no: Optional[str] = None
+    bizno: Optional[str] = None
+    main_type_name: Optional[str] = None
+    is_finish: bool = False
+    legacy_source_id: Optional[str] = None
     created_at: Optional[datetime] = None
 
     model_config = {"from_attributes": True}
@@ -182,6 +203,11 @@ class BusinessSourceCreateRequest(BaseModel):
     subtype_id: Optional[str] = Field(default=None, max_length=50, description="子类型ID")
     subtype_name: Optional[str] = Field(default=None, max_length=100, description="子类型名称")
     source_data: Optional[dict[str, Any]] = Field(default=None, description="原始数据")
+    batch_no: Optional[str] = Field(default=None, max_length=100, description="老系统批次号")
+    bizno: Optional[str] = Field(default=None, max_length=100, description="业务编号展示值")
+    main_type_name: Optional[str] = Field(default=None, max_length=200, description="业务大类名称")
+    is_finish: bool = Field(default=False, description="是否完成图片初始化")
+    legacy_source_id: Optional[str] = Field(default=None, max_length=100, description="老系统来源主键或导入标识")
 
 
 # ============================================================================
