@@ -615,7 +615,18 @@ class SubtaskResultResponse(BaseModel):
 class OcrTaskDetailResponse(OcrTaskResponse):
     """OCR任务详情响应"""
 
+    template_name: str | None = None
+    batch_name: str | None = None
+    archive_type: str | None = None
+    archive_type_name: str | None = None
     subtasks: list[OcrSubtaskResponse] = []
+
+
+class OcrSubtaskResultResponse(BaseModel):
+    """子任务OCR解析结果响应"""
+
+    subtask_id: int
+    ocr_result_json: dict[str, Any] | None = None
 
 
 # ===== 验证相关 Schemas =====

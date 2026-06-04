@@ -38,6 +38,7 @@ import {
 } from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
 import { systemApi } from "../../template/api/system-client"
+import { toPinyinAbbreviation } from "../../template/utils/pinyin"
 
 /** 字段类型选项 */
 const FIELD_TYPE_OPTIONS = [
@@ -219,6 +220,7 @@ export function BusinessFieldListPage() {
   )
   const [formData, setFormData] = useState<FieldFormData>(initialFormData)
   const [saving, setSaving] = useState(false)
+  const [codeManuallyEdited, setCodeManuallyEdited] = useState(false)
 
   // 删除确认对话框
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
@@ -362,6 +364,7 @@ export function BusinessFieldListPage() {
   const openCreateDialog = () => {
     setEditingField(null)
     setFormData(initialFormData)
+    setCodeManuallyEdited(false)
     setDialogOpen(true)
   }
 
@@ -391,6 +394,7 @@ export function BusinessFieldListPage() {
     setDialogOpen(false)
     setEditingField(null)
     setFormData(initialFormData)
+    setCodeManuallyEdited(false)
   }
 
   // 保存字段
@@ -620,7 +624,8 @@ export function BusinessFieldListPage() {
                   return (
                     <TableRow
                       key={field.id}
-                      className="hover:bg-teal-50/70 dark:hover:bg-teal-900/20"
+                      className="cursor-pointer hover:bg-teal-50/70 dark:hover:bg-teal-900/20"
+                      onClick={() => openEditDialog(field)}
                     >
                       <TableCell className="p-3">
                         <span className="text-sm font-mono">
@@ -686,7 +691,7 @@ export function BusinessFieldListPage() {
                           </Badge>
                         )}
                       </TableCell>
-                      <TableCell className="p-3 text-right">
+                      <TableCell className="p-3 text-right" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-1">
                           <Button
                             variant="ghost"
@@ -731,10 +736,11 @@ export function BusinessFieldListPage() {
               <Input
                 id="field_code"
                 value={formData.field_code}
-                onChange={(e) =>
+                onChange={(e) => {
+                  setCodeManuallyEdited(true)
                   setFormData({ ...formData, field_code: e.target.value })
-                }
-                placeholder="如: registration_date"
+                }}
+                placeholder="根据字段名称自动生成，如 jzmj"
                 className="col-span-3 text-xs h-8"
                 disabled={!!editingField}
               />
@@ -748,9 +754,18 @@ export function BusinessFieldListPage() {
               <Input
                 id="field_name"
                 value={formData.field_name}
-                onChange={(e) =>
-                  setFormData({ ...formData, field_name: e.target.value })
-                }
+                onChange={(e) => {
+                  const name = e.target.value
+                  const next: FieldFormData = { ...formData, field_name: name }
+                  // 新建时，若编码未被手动修改过，则自动生成拼音简写
+                  if (!editingField && !codeManuallyEdited) {
+                    const abbr = toPinyinAbbreviation(name)
+                    if (abbr) {
+                      next.field_code = abbr
+                    }
+                  }
+                  setFormData(next)
+                }}
                 placeholder="如: 登记时间"
                 className="col-span-3 text-xs h-8"
               />

@@ -746,7 +746,8 @@ WHERE ${whereClause}`
                     return (
                       <TableRow
                         key={batch.id}
-                        className="hover:bg-teal-50/70 dark:hover:bg-teal-900/20"
+                        className="cursor-pointer hover:bg-teal-50/70 dark:hover:bg-teal-900/20"
+                        onClick={() => handleViewDetail(batch)}
                       >
                         <TableCell className="p-3">
                           <span className="text-sm font-medium">
@@ -780,7 +781,7 @@ WHERE ${whereClause}`
                         <TableCell className="p-3 text-xs text-muted-foreground">
                           {formatDate(batch.created_at)}
                         </TableCell>
-                        <TableCell className="p-3">
+                        <TableCell className="p-3" onClick={(e) => e.stopPropagation()}>
                           <Button
                             variant="ghost"
                             size="sm"

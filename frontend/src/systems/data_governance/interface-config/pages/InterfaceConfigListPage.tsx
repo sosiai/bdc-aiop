@@ -412,7 +412,8 @@ export function InterfaceConfigListPage() {
                   return (
                     <TableRow
                       key={config.id}
-                      className="hover:bg-teal-50/70 dark:hover:bg-teal-900/20"
+                      className="cursor-pointer hover:bg-teal-50/70 dark:hover:bg-teal-900/20"
+                      onClick={() => openEditDialog(config)}
                     >
                       <TableCell className="p-3">
                         <span className="text-sm font-mono">
@@ -448,7 +449,7 @@ export function InterfaceConfigListPage() {
                           {config.timeout_seconds}s / {config.retry_count}次
                         </span>
                       </TableCell>
-                      <TableCell className="p-3 text-right">
+                      <TableCell className="p-3 text-right" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-1">
                           <Button
                             variant="ghost"

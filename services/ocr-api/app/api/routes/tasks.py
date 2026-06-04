@@ -4,6 +4,7 @@ OCR 任务管理 API 路由
 from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, status
+from sqlmodel import select
 
 from app import crud
 from app.api.deps import DBSession, CurrentUserInfo
@@ -12,7 +13,9 @@ from app.core.config import settings
 from app.core.mq import mq_producer
 from app.core.interface_config_client import get_ocr_flow_config
 from app.models import (
+    OcrResult,
     OcrTask,
+    OcrTemplate,
     SubtaskStatus,
     TaskStatus,
     TaskType,
@@ -22,6 +25,7 @@ from app.schemas import (
     OcrLookupBatchRetryRequest,
     MessageResponse,
     OcrPipelineCreate,
+    OcrSubtaskResultResponse,
     OcrTaskCreate,
     OcrTaskDetailResponse,
     OcrTaskResponse,
@@ -581,6 +585,29 @@ async def get_task(
                 detail="任务不存在",
             )
 
+    # 查询模板名称和档案类型
+    template_name: str | None = None
+    archive_type: str | None = None
+    if task.template_id:
+        tpl_result = await session.execute(
+            select(OcrTemplate.name, OcrTemplate.archive_type).where(
+                OcrTemplate.id == task.template_id
+            )
+        )
+        tpl_row = tpl_result.one_or_none()
+        if tpl_row:
+            template_name = tpl_row[0]
+            archive_type = tpl_row[1]
+
+    # 查询批次名称和档案类型名称
+    batch_name: str | None = None
+    archive_type_name: str | None = None
+    if task.batch_id:
+        batch_info = await archive_client.get_archive_batch(task.batch_id)
+        if batch_info:
+            batch_name = batch_info.get("batch_name")
+            archive_type_name = batch_info.get("archive_type_name")
+
     return OcrTaskDetailResponse(
         id=task.id,
         task_no=task.task_no,
@@ -600,6 +627,10 @@ async def get_task(
         created_at=task.created_at,
         started_at=task.started_at,
         completed_at=task.completed_at,
+        template_name=template_name,
+        batch_name=batch_name,
+        archive_type=archive_type,
+        archive_type_name=archive_type_name,
         subtasks=[
             OcrSubtaskResponse(
                 id=s.id,
@@ -1023,6 +1054,46 @@ async def retry_subtask(
             "subtask_id": str(subtask.id),
             "retry_count": subtask.retry_count,
         },
+    )
+
+
+@router.get("/subtasks/{subtask_id}/result", response_model=OcrSubtaskResultResponse)
+async def get_subtask_result(
+    session: DBSession,
+    user_info: CurrentUserInfo,
+    subtask_id: int,
+) -> OcrSubtaskResultResponse:
+    """
+    获取子任务的OCR解析结果
+
+    - **subtask_id**: 子任务ID
+    """
+    # 查询子任务获取 division_id 进行数据隔离检查
+    subtask = await crud.get_subtask(session, subtask_id)
+    if not subtask:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="子任务不存在",
+        )
+
+    division_ids = user_info.get("division_ids")
+    if division_ids is not None and len(division_ids) > 0:
+        if subtask.division_id not in division_ids:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="子任务不存在",
+            )
+
+    result = await session.execute(
+        select(OcrResult.ocr_result_json).where(
+            OcrResult.subtask_id == subtask_id
+        ).order_by(OcrResult.id.desc()).limit(1)
+    )
+    row = result.one_or_none()
+
+    return OcrSubtaskResultResponse(
+        subtask_id=subtask_id,
+        ocr_result_json=row[0] if row else None,
     )
 
 

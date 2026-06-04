@@ -178,7 +178,16 @@ export interface OcrResultResponse {
 }
 
 export interface OcrTaskDetailResponse extends OcrTaskResponse {
+  template_name?: string
+  batch_name?: string
+  archive_type?: string
+  archive_type_name?: string
   subtasks: OcrSubtaskResponse[]
+}
+
+export interface OcrSubtaskResultResponse {
+  subtask_id: number
+  ocr_result_json?: Record<string, unknown> | null
 }
 
 export interface TemplateValidationResponse {

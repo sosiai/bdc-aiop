@@ -235,7 +235,11 @@ export function AlertRuleListPage() {
               </TableHeader>
               <TableBody>
                 {rules.map((rule) => (
-                  <TableRow key={rule.id}>
+                  <TableRow
+                    key={rule.id}
+                    className="cursor-pointer hover:bg-teal-50/70 dark:hover:bg-teal-900/20"
+                    onClick={() => openEditDialog(rule)}
+                  >
                     <TableCell className="font-medium">
                       {rule.rule_name}
                     </TableCell>
@@ -257,7 +261,7 @@ export function AlertRuleListPage() {
                         {rule.enabled ? "已启用" : "已禁用"}
                       </span>
                     </TableCell>
-                    <TableCell>
+                    <TableCell onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center gap-2">
                         <Button
                           variant="ghost"

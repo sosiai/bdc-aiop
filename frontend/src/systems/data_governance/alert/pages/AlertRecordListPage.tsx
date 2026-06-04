@@ -8,6 +8,12 @@ import { useCallback, useEffect, useState } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import {
   Card,
   CardContent,
   CardDescription,
@@ -42,6 +48,7 @@ export function AlertRecordListPage() {
     is_resolved?: boolean
     alert_type?: string
   }>({})
+  const [detailRecord, setDetailRecord] = useState<AlertRecord | null>(null)
 
   // 加载预警记录
   const loadRecords = useCallback(async () => {
@@ -206,7 +213,11 @@ export function AlertRecordListPage() {
                 </TableHeader>
                 <TableBody>
                   {records.map((record) => (
-                    <TableRow key={record.id}>
+                    <TableRow
+                      key={record.id}
+                      className="cursor-pointer hover:bg-teal-50/70 dark:hover:bg-teal-900/20"
+                      onClick={() => setDetailRecord(record)}
+                    >
                       <TableCell>
                         <Badge variant="outline">
                           {getAlertTypeLabel(record.alert_type)}
@@ -239,7 +250,7 @@ export function AlertRecordListPage() {
                       <TableCell className="text-sm text-muted-foreground">
                         {formatDate(record.created_at)}
                       </TableCell>
-                      <TableCell>
+                      <TableCell onClick={(e) => e.stopPropagation()}>
                         {!record.is_resolved && (
                           <Button
                             variant="ghost"
@@ -287,6 +298,73 @@ export function AlertRecordListPage() {
           )}
         </CardContent>
       </Card>
+
+      {/* 预警记录详情 Dialog */}
+      <Dialog open={!!detailRecord} onOpenChange={(open) => !open && setDetailRecord(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>预警详情</DialogTitle>
+          </DialogHeader>
+          {detailRecord && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-4 text-sm">
+                <div>
+                  <span className="text-muted-foreground">预警类型</span>
+                  <div className="mt-1">
+                    <Badge variant="outline">{getAlertTypeLabel(detailRecord.alert_type)}</Badge>
+                  </div>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">状态</span>
+                  <div className="mt-1">
+                    <span
+                      className={`px-2 py-1 rounded text-xs ${
+                        detailRecord.is_resolved
+                          ? "bg-green-100 text-green-800"
+                          : "bg-red-100 text-red-800"
+                      }`}
+                    >
+                      {detailRecord.is_resolved ? "已解决" : "待处理"}
+                    </span>
+                  </div>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">触发值</span>
+                  <div className="mt-1 font-mono">
+                    {detailRecord.alert_type === "SUCCESS_RATE"
+                      ? `${(detailRecord.trigger_value * 100).toFixed(1)}%`
+                      : detailRecord.trigger_value}
+                  </div>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">阈值</span>
+                  <div className="mt-1 font-mono">
+                    {detailRecord.alert_type === "SUCCESS_RATE"
+                      ? `${(detailRecord.threshold_value * 100).toFixed(1)}%`
+                      : detailRecord.threshold_value}
+                  </div>
+                </div>
+                <div className="col-span-2">
+                  <span className="text-muted-foreground">触发时间</span>
+                  <div className="mt-1">{formatDate(detailRecord.created_at)}</div>
+                </div>
+                {detailRecord.resolved_at && (
+                  <div className="col-span-2">
+                    <span className="text-muted-foreground">解决时间</span>
+                    <div className="mt-1">{formatDate(detailRecord.resolved_at)}</div>
+                  </div>
+                )}
+              </div>
+              <div>
+                <span className="text-muted-foreground text-sm">预警消息</span>
+                <div className="mt-1 p-3 bg-muted rounded text-sm whitespace-pre-wrap">
+                  {detailRecord.message}
+                </div>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

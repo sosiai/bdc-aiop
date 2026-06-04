@@ -62,6 +62,51 @@ export function toPinyin(chinese: string): string {
 }
 
 /**
+ * 将中文字符串转换为拼音首字母简写。
+ * 英文/数字保留原样，中文取每个字拼音的首字母。
+ *
+ * @param chinese - 中文字符串
+ * @returns 拼音首字母简写
+ *
+ * @example
+ * ```ts
+ * toPinyinAbbreviation("建筑面积") // "jzmj"
+ * toPinyinAbbreviation("登记时间") // "djsj"
+ * toPinyinAbbreviation("土地使用期限开始时间") // "tdsyqxkssj"
+ * ```
+ */
+export function toPinyinAbbreviation(chinese: string): string {
+  if (!chinese || typeof chinese !== "string") {
+    return ""
+  }
+
+  // 提取纯中文字符，忽略英文、数字、括号等
+  const chineseChars = chinese.replace(/[^一-鿿]/g, "")
+
+  if (!chineseChars) {
+    // 没有中文，返回英文/数字的小写
+    return chinese.replace(/[^a-zA-Z0-9]/g, "").toLowerCase()
+  }
+
+  const pinyinArray = pinyin(chineseChars, {
+    style: "normal",
+    heteronym: false,
+    segment: false,
+  })
+
+  const result = pinyinArray
+    .flat()
+    .map((py) => {
+      const s = typeof py === "string" ? py : py[0]
+      return s ? s[0] : ""
+    })
+    .join("")
+    .toLowerCase()
+
+  return result || ""
+}
+
+/**
  * 生成唯一的 JSON Key
  *
  * @param baseKey - 基础 key

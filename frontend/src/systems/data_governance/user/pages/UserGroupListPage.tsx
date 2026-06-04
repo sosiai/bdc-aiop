@@ -246,7 +246,11 @@ export function UserGroupListPage() {
                 </TableRow>
               ) : (
                 filteredGroups.map((group) => (
-                  <TableRow key={group.id}>
+                  <TableRow
+                    key={group.id}
+                    className="cursor-pointer hover:bg-teal-50/70 dark:hover:bg-teal-900/20"
+                    onClick={() => openEditDialog(group)}
+                  >
                     <TableCell className="font-mono text-xs">{group.id}</TableCell>
                     <TableCell className="font-medium">{group.group_name}</TableCell>
                     <TableCell>
@@ -269,7 +273,7 @@ export function UserGroupListPage() {
                         ? new Date(group.created_at).toLocaleDateString()
                         : "-"}
                     </TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-2">
                         <Button
                           variant="ghost"

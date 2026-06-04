@@ -433,7 +433,13 @@ export function TaskListPage() {
                   return (
                     <TableRow
                       key={task.id}
-                      className={`hover:bg-teal-50/70 dark:hover:bg-teal-900/20 ${task.status === "processing" ? "animate-pulse bg-blue-50/30" : ""}`}
+                      className={`cursor-pointer hover:bg-teal-50/70 dark:hover:bg-teal-900/20 ${task.status === "processing" ? "animate-pulse bg-blue-50/30" : ""}`}
+                      onClick={() =>
+                        navigate({
+                          to: "/data-governance/ocr/tasks/$taskId",
+                          params: { taskId: task.id.toString() },
+                        })
+                      }
                     >
                       <TableCell
                         className="p-3"
@@ -446,15 +452,7 @@ export function TaskListPage() {
                           }
                         />
                       </TableCell>
-                      <TableCell
-                        className="p-3 font-mono text-xs cursor-pointer"
-                        onClick={() =>
-                          navigate({
-                            to: "/data-governance/ocr/tasks/$taskId",
-                            params: { taskId: task.id.toString() },
-                          })
-                        }
-                      >
+                      <TableCell className="p-3 font-mono text-xs">
                         {task.id}
                       </TableCell>
                       <TableCell className="p-3 text-xs text-muted-foreground">
@@ -468,15 +466,7 @@ export function TaskListPage() {
                           {statusConfig.label}
                         </Badge>
                       </TableCell>
-                      <TableCell
-                        className="p-3 cursor-pointer"
-                        onClick={() =>
-                          navigate({
-                            to: "/data-governance/ocr/tasks/$taskId",
-                            params: { taskId: task.id.toString() },
-                          })
-                        }
-                      >
+                      <TableCell className="p-3">
                         <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
                           <div
                             className={`h-2 transition-all ${task.status === "failed" ? "bg-red-500" : task.status === "completed" ? "bg-green-500" : "bg-blue-500"}`}

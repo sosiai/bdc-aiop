@@ -57,6 +57,7 @@ import type {
   ArchiveResponse,
   PaginatedArchiveBatchResponse,
   PaginatedArchiveFileResponse,
+  PaginatedBusinessSourceResponse,
   WrappedPaginatedResponse,
   BatchStatsResponse,
 } from "./types"
@@ -471,6 +472,28 @@ export const archiveApi = {
       processed_count: number
       failed_count: number
     }
+  },
+
+  /** 分页获取业务来源列表 */
+  async listBusinessSources(params?: {
+    page?: number
+    page_size?: number
+    division_id?: number
+    batch_id?: number
+    business_id?: string
+    business_type?: string
+    datasource?: string
+  }): Promise<PaginatedBusinessSourceResponse> {
+    const mergedParams = {
+      ...params,
+      division_id: resolveDivisionId(params?.division_id),
+    }
+    const { data } =
+      await archiveApiClient.get<PaginatedBusinessSourceResponse>(
+        `${ARCHIVE_API_BASE}/business-sources`,
+        { params: mergedParams },
+      )
+    return data
   },
 }
 

@@ -114,3 +114,35 @@ export interface BatchStatsResponse {
   no_file_count: number
   version: string
 }
+
+/** 业务来源响应 */
+export interface BusinessSourceResponse {
+  id: number
+  batch_id: number
+  business_id: string
+  business_type: string
+  datasource: string
+  dyid: string | null
+  batch_no: string | null
+  division_id: number
+  is_archive_gen: boolean
+  maintype_id: string | null
+  maintype_name: string | null
+  subtype_id: string | null
+  subtype_name: string | null
+  bizno: string | null
+  main_type_name: string | null
+  is_finish: boolean
+  legacy_source_id: string | null
+  created_at: string | null
+  updated_at: string | null
+}
+
+/** 业务来源分页响应 */
+export interface PaginatedBusinessSourceResponse {
+  total: number
+  page: number
+  page_size: number
+  total_pages: number
+  items: BusinessSourceResponse[]
+}

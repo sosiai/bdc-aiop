@@ -436,7 +436,8 @@ export function DataSourceListPage() {
                   return (
                     <TableRow
                       key={source.id}
-                      className="hover:bg-teal-50/70 dark:hover:bg-teal-900/20"
+                      className="cursor-pointer hover:bg-teal-50/70 dark:hover:bg-teal-900/20"
+                      onClick={() => openEditDialog(source)}
                     >
                       <TableCell className="p-3">
                         <span className="text-sm font-medium">
@@ -487,7 +488,7 @@ export function DataSourceListPage() {
                           </span>
                         )}
                       </TableCell>
-                      <TableCell className="p-3 text-right">
+                      <TableCell className="p-3 text-right" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-1">
                           <Button
                             variant="ghost"

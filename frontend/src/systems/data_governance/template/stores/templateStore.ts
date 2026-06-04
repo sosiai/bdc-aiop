@@ -336,7 +336,7 @@ const initialFieldState: FieldState = {
 const initialModelState: ModelState = {
   ocrModel: "qwen2.5vl:7b",
   workflowId: "",
-  systemPrompt: `## Role 你是一位有多年经验的 OCR 识别专家\n## Goal 需要通过给定的内容按照 JSON SCHEMA 要求输出结果\n## Rule 生成时，请遵循 json schema 中的 description 和 pattern 的指引；严禁输出没有指明的内容，严禁编造不存在的值`,
+  systemPrompt: `## Role\n你是一位有多年经验的OCR识别专家。\n## Goal\n按照JSON SCHEMA要求输出结果。`,
   userPrompt: "",
   promptHistory: [],
 }

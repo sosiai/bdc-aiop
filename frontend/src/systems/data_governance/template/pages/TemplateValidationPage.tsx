@@ -94,6 +94,9 @@ export function TemplateValidationPage() {
   } = store
 
   const { loadArchives, searchArchives } = useArchiveSearch()
+  // 用 ref 保持 searchArchives 最新引用，避免其变化触发 loadTemplate effect 重入
+  const searchArchivesRef = useRef(searchArchives)
+  searchArchivesRef.current = searchArchives
   const { businessFields, archiveTypes, ocrModels } = useSystemData()
   const { promptTemplates, loadPromptTemplates } = usePromptTemplates()
   const {
@@ -281,14 +284,16 @@ export function TemplateValidationPage() {
         // 检查 store 中的实际状态
         const { uploadMode: storeUploadMode } = useTemplateStore.getState()
         if (storeUploadMode === "existing") {
-          searchArchives()
+          searchArchivesRef.current()
         }
       })
       // 加载该模板的最新验证结果（用于展示历史识别结果）
       loadLatestValidation(templateId)
       return
     }
-  }, [templateId, loadTemplate, loadLatestValidation, searchArchives])
+    // searchArchives 通过 ref 调用，不加入依赖，避免 archiveType 变化时重入
+    // biome-ignore lint/correctness/useExhaustiveDependencies: searchArchives via ref
+  }, [templateId, loadTemplate, loadLatestValidation])
 
   useEffect(() => {
     if (!Object.keys(archiveTypeCodeToName).length) return

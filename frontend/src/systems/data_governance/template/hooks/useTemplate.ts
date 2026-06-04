@@ -528,24 +528,62 @@ export function useTemplate() {
             void setArchiveTypeWhenReady()
           }
 
-          // 从 output_schema 提取字段配置
+          // 从 output_schema 提取字段配置（兼容新旧格式）
           if (template.output_schema) {
-            const schema = template.output_schema as Record<
-              string,
-              { description?: string; type?: string; enum?: string[] }
-            >
-            const fieldIds = Object.keys(schema)
+            const schema = template.output_schema as Record<string, unknown>
 
-            // 设置字段映射（等待 businessFields 加载完成后再设置）
-            const setFieldsWhenReady = () => {
-              const { businessFields } = useTemplateStore.getState()
-              if (businessFields.length === 0) {
-                // businessFields 还没加载，等待后重试（最多等待 10 秒）
-                setTimeout(setFieldsWhenReady, 100)
-                return
+            // 检测新旧格式并提取字段标识（field ID 或 field name）
+            let schemaFieldKeys: string[]
+            let isNewGroupedFormat = false
+
+            if (
+              schema.type === "object" &&
+              schema.properties &&
+              typeof schema.properties === "object"
+            ) {
+              // 新格式：{ type: "object", properties: { 分组名: { type: "array", items: { properties: { 字段名: ... } } } } }
+              isNewGroupedFormat = true
+              schemaFieldKeys = []
+              const props = schema.properties as Record<string, unknown>
+              for (const group of Object.values(props)) {
+                const g = group as { items?: { properties?: Record<string, unknown> } }
+                if (g.items?.properties) {
+                  schemaFieldKeys.push(...Object.keys(g.items.properties))
+                }
               }
+            } else {
+              // 旧格式：{ fieldId: { type, description, mappings, ... } }
+              schemaFieldKeys = Object.keys(schema)
+            }
 
-              // 设置字段映射
+            // 将 schema 中的字段标识解析为 businessField IDs
+            const resolveToFieldIds = (
+              keys: string[],
+              businessFields: typeof store.businessFields,
+              isNewFormat: boolean,
+            ): string[] => {
+              if (isNewFormat) {
+                // 新格式 key 是 field.name，匹配 by name 回退到 by id
+                return keys
+                  .map((key) => {
+                    const field =
+                      businessFields.find((f) => f.name === key) ??
+                      businessFields.find((f) => f.id === key)
+                    return field?.id ?? null
+                  })
+                  .filter((id): id is string => id !== null)
+              }
+              // 旧格式 key 就是 field ID
+              return keys.filter((key) =>
+                businessFields.some((f) => f.id === key),
+              )
+            }
+
+            // 构建字段映射
+            const buildMappings = (
+              fieldIds: string[],
+              businessFields: typeof store.businessFields,
+            ) => {
               const newMappings: Record<
                 string,
                 {
@@ -568,8 +606,22 @@ export function useTemplate() {
                   },
                 ]
               })
-              setFieldMappings(newMappings)
-              // 设置选中的字段ID并展开
+              return newMappings
+            }
+
+            // 设置字段映射（等待 businessFields 加载完成后再设置）
+            const setFieldsWhenReady = () => {
+              const { businessFields } = useTemplateStore.getState()
+              if (businessFields.length === 0) {
+                setTimeout(setFieldsWhenReady, 100)
+                return
+              }
+              const fieldIds = resolveToFieldIds(
+                schemaFieldKeys,
+                businessFields,
+                isNewGroupedFormat,
+              )
+              setFieldMappings(buildMappings(fieldIds, businessFields))
               setSelectedFieldIds(fieldIds)
               setExpandedFieldIds(new Set(fieldIds))
             }
@@ -579,30 +631,12 @@ export function useTemplate() {
             if (businessFields.length === 0) {
               setFieldsWhenReady()
             } else {
-              // businessFields 已加载，直接设置
-              const newMappings: Record<
-                string,
-                {
-                  id: string
-                  label: string
-                  jsonKey: string
-                  description?: string
-                }[]
-              > = {}
-              fieldIds.forEach((fieldId) => {
-                const businessField = businessFields.find(
-                  (f) => f.id === fieldId,
-                )
-                newMappings[fieldId] = [
-                  {
-                    id: `${fieldId}-1`,
-                    label: businessField?.name ?? fieldId,
-                    jsonKey: toPinyin(businessField?.name ?? fieldId),
-                    description: businessField?.description ?? "",
-                  },
-                ]
-              })
-              setFieldMappings(newMappings)
+              const fieldIds = resolveToFieldIds(
+                schemaFieldKeys,
+                businessFields,
+                isNewGroupedFormat,
+              )
+              setFieldMappings(buildMappings(fieldIds, businessFields))
               setSelectedFieldIds(fieldIds)
               setExpandedFieldIds(new Set(fieldIds))
             }

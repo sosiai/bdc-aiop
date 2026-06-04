@@ -241,6 +241,15 @@ class PaginatedArchiveFileResponse(BaseModel):
     items: list["ArchiveFileResponse"]
 
 
+class PaginatedBusinessSourceResponse(BaseModel):
+    """业务来源分页响应"""
+    total: int
+    page: int
+    page_size: int
+    total_pages: int
+    items: list[BusinessSourceResponse]
+
+
 # ============================================================================
 # MQ 发布响应
 # ============================================================================
