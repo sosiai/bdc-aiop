@@ -92,5 +92,21 @@ class Settings(BaseSettings):
     VERIFICATION_CONFIDENCE_THRESHOLD: float = 0.85
     VERIFICATION_SAMPLE_RATE: float = 0.1
 
+    # OCR Flow topic exchange 消费（bdc_ocr_v1.7 兼容模式）
+    # 设为 True 时同时启动 topic exchange 消费者
+    ENABLE_TOPIC_EXCHANGE_CONSUMER: bool = False
+    OCR_TOPIC_EXCHANGE: str = "bdc.dpclean.ocr.res.topic"
+    OCR_TOPIC_RESULT_QUEUE: str = "bdc.dp.ocr.result"
+
+    # img_type → 队列名映射（JSON 字符串，可通过环境变量覆盖）
+    # 例如：'{"djsqs": "ocr.task.djsqs", "xfwqz": "ocr.task.xfwqz"}'
+    # 未配置的 img_type 使用对应优先级队列（OCR_QUEUE_HIGH/NORMAL/LOW）
+    OCR_IMG_TYPE_QUEUE_MAP: dict = {}
+
+    # 定时调度
+    ENABLE_SCHEDULER: bool = False
+    LOOKUP_SCHEDULE_INTERVAL_MINUTES: int = 5
+    ORI_FILL_SCHEDULE_INTERVAL_MINUTES: int = 10
+
 
 settings = Settings()

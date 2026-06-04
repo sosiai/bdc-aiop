@@ -720,11 +720,29 @@ async def update_ocr_task_progress(
 # ===== 子任务 CRUD =====
 
 
+def build_imgno(
+    business_id: str | None,
+    dyid: str | None,
+    img_type: str | None,
+    img_batch: int = 1,
+) -> str | None:
+    """
+    构建规范化 imgno，格式：{business_id}_{dyid}_{img_type}-{img_batch}
+
+    兼容 bdc_ocr_v1.7 的 imgno 编码规范，供 topic exchange 消费者解析。
+    business_id 和 img_type 为必填，dyid 缺失时用 "0" 占位。
+    """
+    if not business_id or not img_type:
+        return None
+    safe_dyid = (dyid or "").strip() or "0"
+    return f"{business_id}_{safe_dyid}_{img_type}-{img_batch}"
+
+
 async def create_ocr_subtask(
     session: AsyncSession,
     subtask_data: dict[str, Any],
 ) -> OcrSubtask:
-    """创建 OCR 子任务"""
+    """创建 OCR 子任务，自动补全 subtask_no/business_id/imgno"""
     import time
     # 生成 subtask_no
     if "subtask_no" not in subtask_data or not subtask_data["subtask_no"]:
@@ -742,6 +760,17 @@ async def create_ocr_subtask(
             subtask_data["division_id"] = task.division_id if task else 0
         else:
             subtask_data["division_id"] = 0
+
+    # 自动生成规范化 imgno（若调用方未提供）
+    if not subtask_data.get("imgno"):
+        generated = build_imgno(
+            business_id=subtask_data.get("business_id"),
+            dyid=subtask_data.get("dyid"),
+            img_type=subtask_data.get("ocr_image_type") or subtask_data.get("archive_type"),
+            img_batch=int(subtask_data.get("img_batch") or 1),
+        )
+        if generated:
+            subtask_data["imgno"] = generated
 
     subtask = OcrSubtask(**subtask_data)
     session.add(subtask)

@@ -11,28 +11,54 @@ from app.api.main import api_router
 from app.core.config import settings
 from app.core.db import init_db
 from app.core.mq import mq_producer
-from app.core.mq_consumer import start_result_consumer, stop_result_consumer
+from app.core.mq_consumer import (
+    start_result_consumer,
+    stop_result_consumer,
+    start_topic_result_consumer,
+    stop_topic_result_consumer,
+)
+from app.core.scheduler import start_scheduler, stop_scheduler
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """应用生命周期管理"""
-    # 启动时
     await init_db()
     await mq_producer.connect()
 
-    # 启动 Result 消费者（后台任务）
+    # 启动标准 Result 消费者
     consumer_task = asyncio.create_task(start_result_consumer())
+
+    # 按配置启动 topic exchange 消费者（兼容 bdc_ocr_v1.7 外部 OCR Flow 结果）
+    topic_task = None
+    if settings.ENABLE_TOPIC_EXCHANGE_CONSUMER:
+        topic_task = asyncio.create_task(start_topic_result_consumer())
+
+    # 按配置启动定时调度（lookup、ori_fill、stale_check）
+    if settings.ENABLE_SCHEDULER:
+        start_scheduler()
 
     yield
 
     # 关闭时
+    if settings.ENABLE_SCHEDULER:
+        stop_scheduler()
+
     await stop_result_consumer()
     consumer_task.cancel()
     try:
         await consumer_task
     except asyncio.CancelledError:
         pass
+
+    if topic_task is not None:
+        await stop_topic_result_consumer()
+        topic_task.cancel()
+        try:
+            await topic_task
+        except asyncio.CancelledError:
+            pass
+
     await mq_producer.disconnect()
 
 

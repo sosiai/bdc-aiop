@@ -73,6 +73,9 @@ class Settings(BaseSettings):
     # JWT Secret (用于内部服务通信验证)
     INTERNAL_SECRET_KEY: str = secrets.token_urlsafe(32)
 
+    # 统计消费者配置
+    ENABLE_STATS_CONSUMER: bool = Field(default=True, description="是否启动统计消息消费者")
+
     # 预处理配置
     PREPROCESS_DPI: int = Field(default=150, description="默认预处理 DPI")
     PREPROCESS_QUALITY: int = Field(default=85, description="默认图片压缩质量")

@@ -178,24 +178,34 @@ async def create_task(
 
     # 为每个档案创建子任务并发送 MQ 消息
     for archive_id in archive_ids:
+        # 获取档案信息（使用预获取的数据，避免 N+1 查询）
+        archive = archive_infos.get(archive_id)
+        division_id = archive.get("division_id", 0) if archive else 0
+        archive_dyid = (archive.get("dyid") or "") if archive else ""
+        archive_business_id = archive.get("business_id") or f"BIZ-{archive_id}"
+        img_type = template.archive_type
+
+        # 按 img_type 路由队列（若有专用队列则优先使用）
+        actual_queue = settings.OCR_IMG_TYPE_QUEUE_MAP.get(img_type, queue_name)
+
         subtask_dict = {
             "task_id": task.id,
             "archive_id": archive_id,
             "template_version_id": current_version.id,
             "status": SubtaskStatus.PENDING,
-            "queue_name": queue_name,
+            "queue_name": actual_queue,
             "subtask_no": f"SUB-{task.id}-{archive_id}",
-            "business_id": f"BIZ-{archive_id}",
-            "archive_type": template.archive_type,
+            "business_id": archive_business_id,
+            "archive_type": img_type,
+            "division_id": division_id,
+            "dyid": archive_dyid,
+            "ocr_image_type": img_type,
+            "img_batch": 1,
         }
         subtask = await crud.create_ocr_subtask(session, subtask_dict)
 
         # 获取该档案的文件路径（使用预获取的数据）
         file_paths = archive_files.get(archive_id, [])
-
-        # 获取档案信息（使用预获取的数据，避免 N+1 查询）
-        archive = archive_infos.get(archive_id)
-        division_id = archive.get("division_id", 0) if archive else 0
 
         # 获取 OCR Flow 配置（仅当 model_provider=internal 时使用）
         ocr_flow_config = None
@@ -213,20 +223,18 @@ async def create_task(
             "subtask_id": str(subtask.id),
             "division_id": division_id,
             "archive_id": str(archive_id),
-            "archive_type": template.archive_type,
-            "imgno": archive_id,  # 图像编号
-            "img_type": template.archive_type,  # OCR 图像类型
-            "file_paths": file_paths,  # MinIO 文件路径列表
-            "model_provider": template.model_provider.value,  # ollama / internal / custom / ceyuan
-            "concurrency": task_data.concurrency,  # 并发数限制
-            # Ollama 配置（model_provider=ollama 时使用）
+            "archive_type": img_type,
+            "imgno": getattr(subtask, "imgno", None) or archive_id,
+            "img_type": img_type,
+            "file_paths": file_paths,
+            "model_provider": template.model_provider.value,
+            "concurrency": task_data.concurrency,
             "ollama_config": {
                 "model_name": template.model_name,
                 "system_prompt": current_version.system_prompt or "",
                 "user_prompt": current_version.user_prompt or "",
                 "timeout": 120,
             },
-            # OCR Flow 配置（model_provider=internal 时使用，从 interface_config 获取）
             "ocr_flow_config": ocr_flow_config,
             "output_schema": current_version.output_schema,
         }
@@ -247,7 +255,7 @@ async def create_task(
 
         # 发送 MQ 消息
         message_id = await mq_producer.publish_task(
-            queue_name=queue_name,
+            queue_name=actual_queue,
             payload=payload,
             priority=task_data.priority,
         )
@@ -362,6 +370,11 @@ async def create_pipeline_task(
         "LOW": settings.OCR_QUEUE_LOW,
     }.get(request.priority, settings.OCR_QUEUE_NORMAL)
 
+    img_type = template.archive_type
+    archive_dyid = (archive.get("dyid") or "") if archive else ""
+    archive_business_id = archive.get("business_id") or f"BIZ-{request.archive_id}"
+    actual_queue = settings.OCR_IMG_TYPE_QUEUE_MAP.get(img_type, queue_name)
+
     subtask = await crud.create_ocr_subtask(
         session=session,
         subtask_data={
@@ -369,11 +382,14 @@ async def create_pipeline_task(
             "archive_id": request.archive_id,
             "template_version_id": current_version.id,
             "status": SubtaskStatus.PENDING,
-            "queue_name": queue_name,
+            "queue_name": actual_queue,
             "subtask_no": f"SUB-{task.id}-{request.archive_id}",
-            "business_id": archive.get("business_id") or f"BIZ-{request.archive_id}",
-            "archive_type": template.archive_type,
+            "business_id": archive_business_id,
+            "archive_type": img_type,
             "division_id": task_division_id,
+            "dyid": archive_dyid,
+            "ocr_image_type": img_type,
+            "img_batch": 1,
         },
     )
 
@@ -388,9 +404,9 @@ async def create_pipeline_task(
         "subtask_id": str(subtask.id),
         "division_id": task_division_id,
         "archive_id": str(request.archive_id),
-        "archive_type": template.archive_type,
-        "imgno": request.archive_id,
-        "img_type": template.archive_type,
+        "archive_type": img_type,
+        "imgno": getattr(subtask, "imgno", None) or request.archive_id,
+        "img_type": img_type,
         "file_paths": file_paths,
         "model_provider": template.model_provider.value,
         "concurrency": request.concurrency,
@@ -406,7 +422,7 @@ async def create_pipeline_task(
 
     try:
         message_id = await mq_producer.publish_task(
-            queue_name=queue_name,
+            queue_name=actual_queue,
             payload=payload,
             priority=request.priority,
         )
