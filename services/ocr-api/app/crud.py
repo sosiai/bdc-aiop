@@ -643,6 +643,7 @@ async def get_ocr_tasks(
     status: TaskStatus | None = None,
     task_type: str | None = None,
     division_ids: list[int] | None = None,
+    batch_id: int | None = None,
 ) -> tuple[list[OcrTask], int]:
     """获取 OCR 任务列表
 
@@ -653,6 +654,7 @@ async def get_ocr_tasks(
         status: 按状态筛选
         task_type: 按类型筛选
         division_ids: 按区县ID列表筛选（数据访问隔离）
+        batch_id: 按批次ID筛选
     """
     query = model_select(OcrTask).where(OcrTask.is_deleted == False)
 
@@ -667,6 +669,8 @@ async def get_ocr_tasks(
         query = query.where(cast(OcrTask.status, String) == status.value)
     if task_type:
         query = query.where(OcrTask.task_type == task_type)
+    if batch_id is not None:
+        query = query.where(OcrTask.batch_id == batch_id)
 
     count_result = await session.execute(
         select(func.count()).select_from(query.subquery())
@@ -2819,3 +2823,89 @@ async def retry_parse_ocr_result(
     )
     await session.refresh(ocr_result)
     return ocr_result, len(fields), len(unions)
+
+
+async def get_batch_ocr_stats(
+    session: AsyncSession,
+    division_ids: list[int] | None = None,
+) -> list[dict]:
+    """
+    按批次聚合 OCR 阶段统计数据
+
+    Returns:
+        每个有 OCR 任务的批次的统计字典列表
+    """
+    from sqlalchemy import case as sa_case
+
+    # 任务级统计
+    task_q = (
+        select(
+            OcrTask.batch_id,
+            func.count(OcrTask.id).label("task_count"),
+            func.sum(sa_case((OcrTask.status == TaskStatus.COMPLETED, 1), else_=0)).label("completed_count"),
+        )
+        .where(OcrTask.is_deleted == False, OcrTask.batch_id.isnot(None))
+    )
+    if division_ids:
+        task_q = task_q.where(OcrTask.division_id.in_(division_ids))
+    task_q = task_q.group_by(OcrTask.batch_id)
+
+    task_results = await session.execute(task_q)
+    task_rows = {row.batch_id: row for row in task_results}
+
+    if not task_rows:
+        return []
+
+    batch_ids = list(task_rows.keys())
+
+    # 子任务级统计
+    subtask_q = (
+        select(
+            OcrTask.batch_id,
+            func.count(OcrSubtask.id).label("subtask_total"),
+            func.sum(sa_case((OcrSubtask.status == SubtaskStatus.COMPLETED, 1), else_=0)).label("subtask_completed"),
+        )
+        .join(OcrSubtask, OcrSubtask.task_id == OcrTask.id)
+        .where(
+            OcrTask.is_deleted == False,
+            OcrSubtask.is_deleted == False,
+            OcrTask.batch_id.in_(batch_ids),
+        )
+        .group_by(OcrTask.batch_id)
+    )
+    subtask_results = await session.execute(subtask_q)
+    subtask_rows = {row.batch_id: row for row in subtask_results}
+
+    # OCR 结果数
+    result_q = (
+        select(
+            OcrTask.batch_id,
+            func.count(OcrResult.id).label("result_count"),
+        )
+        .join(OcrSubtask, OcrSubtask.task_id == OcrTask.id)
+        .join(OcrResult, OcrResult.subtask_id == OcrSubtask.id)
+        .where(
+            OcrTask.is_deleted == False,
+            OcrSubtask.is_deleted == False,
+            OcrTask.batch_id.in_(batch_ids),
+        )
+        .group_by(OcrTask.batch_id)
+    )
+    result_results = await session.execute(result_q)
+    result_rows = {row.batch_id: row for row in result_results}
+
+    stats = []
+    for batch_id, task_row in task_rows.items():
+        sub = subtask_rows.get(batch_id)
+        res = result_rows.get(batch_id)
+        stats.append({
+            "batch_id": batch_id,
+            "ocr_task_count": int(task_row.task_count or 0),
+            "ocr_completed_count": int(task_row.completed_count or 0),
+            "ocr_subtask_total": int(sub.subtask_total if sub else 0),
+            "ocr_subtask_completed": int(sub.subtask_completed if sub else 0),
+            "ocr_result_count": int(res.result_count if res else 0),
+            "accuracy_rate": None,
+        })
+
+    return stats

@@ -537,6 +537,7 @@ async def list_tasks(
     status: TaskStatus | None = None,
     task_type: str | None = None,
     division_id: int | None = None,
+    batch_id: int | None = None,
 ) -> PaginatedResponse:
     """
     获取 OCR 任务列表
@@ -558,6 +559,7 @@ async def list_tasks(
         status=status,
         task_type=task_type,
         division_ids=[division_id] if division_id is not None else division_ids,
+        batch_id=batch_id,
     )
 
     return PaginatedResponse(

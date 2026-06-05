@@ -958,3 +958,25 @@ class OcrTemplateHistoryListResponse(BaseModel):
     success: bool = True
     data: list[OcrTemplateHistoryResponse]
     total: int
+
+
+# ===== 批次 OCR 统计 Schemas =====
+
+
+class BatchOcrStatsItem(BaseModel):
+    """单个批次的 OCR 阶段统计"""
+
+    batch_id: int
+    ocr_task_count: int = 0
+    ocr_completed_count: int = 0
+    ocr_subtask_total: int = 0
+    ocr_subtask_completed: int = 0
+    ocr_result_count: int = 0
+    accuracy_rate: float | None = None
+
+
+class BatchOcrStatsResponse(BaseModel):
+    """批次 OCR 统计响应"""
+
+    success: bool = True
+    data: list[BatchOcrStatsItem]

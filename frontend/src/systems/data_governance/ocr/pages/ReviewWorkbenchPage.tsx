@@ -1,9 +1,17 @@
 /**
- * OCR 审阅工作台
+ * OCR 审阅工作台 — 三列布局：档案树 | 图像预览 | 字段核验
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ChevronDown, ChevronLeft, ChevronRight, Send } from "lucide-react"
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  Send,
+  XCircle,
+} from "lucide-react"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
 
@@ -33,6 +41,8 @@ import {
   systemApi,
 } from "@/systems/data_governance/template/api/system-client"
 
+// ─── Types ──────────────────────────────────────────────────────────────────
+
 type ReviewStatus = "pending" | "confirmed" | "rejected" | "uncertain"
 type IssueCategory =
   | "图片质量问题"
@@ -53,6 +63,8 @@ interface ReviewFieldDraft {
   businessFieldName: string
   sourceName: string
   fieldValue: string
+  oriFieldValue: string | null
+  isSame: number
   fieldPath: string
   fieldOrder: number
   bbox: [number, number, number, number]
@@ -81,6 +93,8 @@ interface BusinessFieldGroup {
   fields: ReviewFieldDraft[]
 }
 
+// ─── Constants ───────────────────────────────────────────────────────────────
+
 const ISSUE_MAIN_CATEGORIES: IssueCategory[] = [
   "图片质量问题",
   "OCR模板规则问题",
@@ -91,14 +105,11 @@ const ISSUE_MAIN_CATEGORIES: IssueCategory[] = [
 const ISSUE_SUBCATEGORIES: Record<IssueCategory, string[]> = {
   图片质量问题: ["模糊", "倾斜", "裁切", "遮挡"],
   OCR模板规则问题: ["字段映射偏移", "模板定位错位", "字段缺失"],
-  识别解析问题: [
-    "数组实体拆分错误",
-    "字段路径错位",
-    "层级丢失",
-    "字段类型归一",
-  ],
+  识别解析问题: ["数组实体拆分错误", "字段路径错位", "层级丢失", "字段类型归一"],
   人工录入问题: ["原件难辨", "修正漏填", "人工误判"],
 }
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function normalizeText(value: string) {
   return value.trim().replace(/\s+/g, "")
@@ -109,19 +120,10 @@ function mapCategoryGroup(raw: string | null | undefined): CategoryTabKey {
   if (["house", "房屋"].includes(value)) return "house"
   if (["parcel", "宗地"].includes(value)) return "parcel"
   if (["obligee", "权利人"].includes(value)) return "obligee"
-  if (
-    ["certificate_business", "certificateandbusiness", "权证及业务"].includes(
-      value,
-    )
-  ) {
-    return "certificate_business"
-  }
   return "certificate_business"
 }
 
-function mapFieldResponse(
-  field: ReviewWorkbenchFieldResponse,
-): ReviewFieldDraft {
+function mapFieldResponse(field: ReviewWorkbenchFieldResponse): ReviewFieldDraft {
   const bbox: [number, number, number, number] =
     Array.isArray(field.field_bbox) && field.field_bbox.length === 4
       ? [
@@ -138,6 +140,8 @@ function mapFieldResponse(
     businessFieldName: field.field_path || field.field_key,
     sourceName: field.source_name || field.field_key,
     fieldValue: field.field_value || "",
+    oriFieldValue: field.ori_field_value ?? null,
+    isSame: field.is_same ?? 0,
     fieldPath: field.field_path || field.field_key,
     fieldOrder: field.field_order ?? 0,
     bbox,
@@ -149,9 +153,7 @@ function mapFieldResponse(
   }
 }
 
-function mapBusinessResponse(
-  response: ReviewWorkbenchBusinessResponse,
-): BusinessDraft {
+function mapBusinessResponse(response: ReviewWorkbenchBusinessResponse): BusinessDraft {
   return {
     resultId: response.result_id,
     batchName: response.batch_name,
@@ -168,6 +170,24 @@ function nextSubcategory(category: IssueCategory, current: string) {
   return options.includes(current) ? current : (options[0] ?? "")
 }
 
+// ─── Sub-components ───────────────────────────────────────────────────────────
+
+/** 档案状态图标 */
+function ReviewStatusIcon({ status }: { status: ReviewStatus }) {
+  if (status === "confirmed") return <CheckCircle2 className="h-3 w-3 text-green-500 shrink-0" />
+  if (status === "rejected") return <XCircle className="h-3 w-3 text-red-500 shrink-0" />
+  return <FileText className="h-3 w-3 text-muted-foreground shrink-0" />
+}
+
+/** 档案列表中单个业务 item 的状态 */
+function getBusinessStatus(item: { review_rate?: number; confirmed_fields?: number; pending_fields?: number; rejected_fields?: number }): ReviewStatus {
+  if ((item.rejected_fields ?? 0) > 0) return "rejected"
+  if ((item.review_rate ?? 0) >= 1 && (item.pending_fields ?? 1) === 0) return "confirmed"
+  return "pending"
+}
+
+// ─── Main Component ───────────────────────────────────────────────────────────
+
 function ReviewWorkbenchPage() {
   const { setTitle } = usePageTitle()
   const queryClient = useQueryClient()
@@ -180,21 +200,17 @@ function ReviewWorkbenchPage() {
   const [selectedFieldId, setSelectedFieldId] = useState<number | null>(null)
   const [previewPage, setPreviewPage] = useState(1)
   const [selectedTab, setSelectedTab] = useState<CategoryTabKey>("house")
-  const [collapsedGroups, setCollapsedGroups] = useState<
-    Record<string, boolean>
-  >({})
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({})
 
   useEffect(() => {
     setTitle("OCR 审阅工作台")
     return () => setTitle("")
   }, [setTitle])
 
+  // ── Queries ────────────────────────────────────────────────────────────────
+
   const optionsQuery = useQuery({
-    queryKey: [
-      "ocr-review-workbench-options",
-      selectedDivisionId,
-      selectedBatchId,
-    ],
+    queryKey: ["ocr-review-workbench-options", selectedDivisionId, selectedBatchId],
     queryFn: () =>
       ocrApi.getReviewWorkbenchOptions({
         batch_id: selectedBatchId ?? undefined,
@@ -218,19 +234,9 @@ function ReviewWorkbenchPage() {
   }, [batchOptions, selectedBatchId])
 
   useEffect(() => {
-    if (!archiveTypeOptions.length) {
-      if (selectedArchiveType) {
-        setSelectedArchiveType("")
-      }
-      return
-    }
-
-    const hasSelectedType = archiveTypeOptions.some(
-      (option) => String(option.value) === selectedArchiveType,
-    )
-    if (!hasSelectedType) {
-      setSelectedArchiveType(String(archiveTypeOptions[0]?.value ?? ""))
-    }
+    if (!archiveTypeOptions.length) return
+    const has = archiveTypeOptions.some((o) => String(o.value) === selectedArchiveType)
+    if (!has) setSelectedArchiveType(String(archiveTypeOptions[0]?.value ?? ""))
   }, [archiveTypeOptions, selectedArchiveType])
 
   const businessesQuery = useQuery({
@@ -246,7 +252,7 @@ function ReviewWorkbenchPage() {
         archive_type: selectedArchiveType || undefined,
         division_id: selectedDivisionId ?? undefined,
         page: 1,
-        page_size: 200,
+        page_size: 100,
       }),
     enabled:
       selectedDivisionId !== null &&
@@ -255,31 +261,19 @@ function ReviewWorkbenchPage() {
   })
 
   const businessItems = useMemo(
-    () =>
-      [...(businessesQuery.data?.data ?? [])].sort(
-        (a, b) => b.result_id - a.result_id,
-      ),
+    () => [...(businessesQuery.data?.data ?? [])].sort((a, b) => b.result_id - a.result_id),
     [businessesQuery.data?.data],
   )
+
   useEffect(() => {
-    if (!businessItems.length) {
-      setSelectedResultId(null)
-      return
-    }
-    if (
-      !selectedResultId ||
-      !businessItems.some((item) => item.result_id === selectedResultId)
-    ) {
+    if (!businessItems.length) { setSelectedResultId(null); return }
+    if (!selectedResultId || !businessItems.some((item) => item.result_id === selectedResultId)) {
       setSelectedResultId(businessItems[0]!.result_id)
     }
   }, [businessItems, selectedResultId])
 
   const detailQuery = useQuery({
-    queryKey: [
-      "ocr-review-workbench-business",
-      selectedDivisionId,
-      selectedResultId,
-    ],
+    queryKey: ["ocr-review-workbench-business", selectedDivisionId, selectedResultId],
     queryFn: () =>
       ocrApi.getReviewWorkbenchBusiness(selectedResultId as number, {
         division_id: selectedDivisionId ?? undefined,
@@ -296,47 +290,34 @@ function ReviewWorkbenchPage() {
   }, [detailQuery.data])
 
   useEffect(() => {
-    if (!draftBusiness) {
-      setSelectedFieldId(null)
-      return
-    }
-    if (
-      !selectedFieldId ||
-      !draftBusiness.fields.some((field) => field.id === selectedFieldId)
-    ) {
+    if (!draftBusiness) { setSelectedFieldId(null); return }
+    if (!selectedFieldId || !draftBusiness.fields.some((f) => f.id === selectedFieldId)) {
       setSelectedFieldId(draftBusiness.fields[0]?.id ?? null)
     }
   }, [draftBusiness, selectedFieldId])
 
-  const selectedField = useMemo(() => {
-    if (!draftBusiness) return null
-    return (
-      draftBusiness.fields.find((field) => field.id === selectedFieldId) ||
-      draftBusiness.fields[0] ||
-      null
-    )
-  }, [draftBusiness, selectedFieldId])
+  const selectedField = useMemo(
+    () => draftBusiness?.fields.find((f) => f.id === selectedFieldId) || draftBusiness?.fields[0] || null,
+    [draftBusiness, selectedFieldId],
+  )
 
-  const previewPages = useMemo(() => {
-    const list = [...(draftBusiness?.filePreviews ?? [])]
-    return list.sort((a, b) => a.page_number - b.page_number)
-  }, [draftBusiness?.filePreviews])
+  const previewPages = useMemo(
+    () => [...(draftBusiness?.filePreviews ?? [])].sort((a, b) => a.page_number - b.page_number),
+    [draftBusiness?.filePreviews],
+  )
 
-  const currentPreview = useMemo(() => {
-    if (!previewPages.length) return null
-    return (
-      previewPages.find((item) => item.page_number === previewPage) ||
-      previewPages[0]
-    )
-  }, [previewPage, previewPages])
+  const currentPreview = useMemo(
+    () => previewPages.find((item) => item.page_number === previewPage) || previewPages[0] || null,
+    [previewPage, previewPages],
+  )
 
   useEffect(() => {
     if (!previewPages.length || !selectedField) return
-    const targetPage = selectedField.page || 1
-    if (previewPages.some((item) => item.page_number === targetPage)) {
-      setPreviewPage(targetPage)
-    }
+    const target = selectedField.page || 1
+    if (previewPages.some((item) => item.page_number === target)) setPreviewPage(target)
   }, [previewPages, selectedField])
+
+  // ── Business field meta ────────────────────────────────────────────────────
 
   const businessFieldMetaMap = useMemo(() => {
     const map = new Map<string, BusinessFieldResponse>()
@@ -350,577 +331,522 @@ function ReviewWorkbenchPage() {
   const groupedFields = useMemo(() => {
     const fields = draftBusiness?.fields ?? []
     const map = new Map<string, BusinessFieldGroup>()
-
     for (const field of fields) {
       const meta =
         businessFieldMetaMap.get(normalizeText(field.businessFieldName)) ||
         businessFieldMetaMap.get(normalizeText(field.fieldKey))
-
-      const businessFieldName =
-        meta?.field_name || field.businessFieldName || field.fieldKey
+      const businessFieldName = meta?.field_name || field.businessFieldName || field.fieldKey
       const category = mapCategoryGroup(meta?.field_category)
       const sortOrder = meta?.sort_order ?? 9999
       const groupKey = `${category}::${businessFieldName}`
-
       if (!map.has(groupKey)) {
-        map.set(groupKey, {
-          key: groupKey,
-          businessFieldName,
-          category,
-          sortOrder,
-          fields: [],
-        })
+        map.set(groupKey, { key: groupKey, businessFieldName, category, sortOrder, fields: [] })
       }
       map.get(groupKey)!.fields.push(field)
     }
-
-    const groups = Array.from(map.values()).map((group) => ({
-      ...group,
-      fields: [...group.fields].sort((a, b) => {
-        const orderDiff = (a.fieldOrder ?? 9999) - (b.fieldOrder ?? 9999)
-        if (orderDiff !== 0) return orderDiff
-        return a.sourceName.localeCompare(b.sourceName, "zh-CN")
-      }),
-    }))
-
-    return groups.sort((a, b) => {
-      const sortDiff = a.sortOrder - b.sortOrder
-      if (sortDiff !== 0) return sortDiff
-      return a.businessFieldName.localeCompare(b.businessFieldName, "zh-CN")
-    })
+    return Array.from(map.values())
+      .map((g) => ({
+        ...g,
+        fields: [...g.fields].sort((a, b) =>
+          (a.fieldOrder ?? 9999) - (b.fieldOrder ?? 9999) || a.sourceName.localeCompare(b.sourceName, "zh-CN"),
+        ),
+      }))
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.businessFieldName.localeCompare(b.businessFieldName, "zh-CN"))
   }, [businessFieldMetaMap, draftBusiness?.fields])
 
   const tabGroups = useMemo(() => {
     const grouped: Record<CategoryTabKey, BusinessFieldGroup[]> = {
-      house: [],
-      parcel: [],
-      obligee: [],
-      certificate_business: [],
-      all: groupedFields,
+      house: [], parcel: [], obligee: [], certificate_business: [], all: groupedFields,
     }
-    for (const group of groupedFields) {
-      grouped[group.category].push(group)
-    }
+    for (const group of groupedFields) grouped[group.category].push(group)
     return grouped
   }, [groupedFields])
 
-  const updateDraftField = useCallback(
-    (fieldId: number, patch: Partial<ReviewFieldDraft>) => {
-      setDraftBusiness((current) => {
-        if (!current) return current
-        return {
-          ...current,
-          fields: current.fields.map((field) => {
-            if (field.id !== fieldId) return field
-            const next = { ...field, ...patch }
-            if (patch.reviewStatus === "confirmed") {
-              next.issueCategory = ""
-            }
-            return next
-          }),
-        }
-      })
-    },
-    [],
-  )
+  // ── Mutations ──────────────────────────────────────────────────────────────
+
+  const updateDraftField = useCallback((fieldId: number, patch: Partial<ReviewFieldDraft>) => {
+    setDraftBusiness((cur) => {
+      if (!cur) return cur
+      return {
+        ...cur,
+        fields: cur.fields.map((f) => {
+          if (f.id !== fieldId) return f
+          const next = { ...f, ...patch }
+          if (patch.reviewStatus === "confirmed") next.issueCategory = ""
+          return next
+        }),
+      }
+    })
+  }, [])
 
   const saveMutation = useMutation({
-    mutationFn: (request: {
-      resultId: number
-      fields: ReviewWorkbenchBatchUpdateRequest["fields"]
-    }) =>
-      ocrApi.updateReviewWorkbenchFields(request.resultId, {
-        fields: request.fields,
-      }),
+    mutationFn: (req: { resultId: number; fields: ReviewWorkbenchBatchUpdateRequest["fields"] }) =>
+      ocrApi.updateReviewWorkbenchFields(req.resultId, { fields: req.fields }),
     onSuccess: async (_, variables) => {
       toast.success("字段审阅结果已保存")
-      await queryClient.invalidateQueries({
-        queryKey: ["ocr-review-workbench-business", variables.resultId],
-      })
-      await queryClient.invalidateQueries({
-        queryKey: ["ocr-review-workbench-businesses"],
-      })
+      await queryClient.invalidateQueries({ queryKey: ["ocr-review-workbench-business", variables.resultId] })
+      await queryClient.invalidateQueries({ queryKey: ["ocr-review-workbench-businesses"] })
     },
     onError: () => toast.error("保存失败，请稍后重试"),
   })
 
   const submitCurrentBusiness = async () => {
     if (!draftBusiness) return
-
-    const invalidField = draftBusiness.fields.find(
-      (field) => field.reviewStatus === "rejected" && !field.issueCategory,
-    )
-    if (invalidField) {
-      setSelectedFieldId(invalidField.id)
+    const invalid = draftBusiness.fields.find((f) => f.reviewStatus === "rejected" && !f.issueCategory)
+    if (invalid) {
+      setSelectedFieldId(invalid.id)
       toast.error("存在标记为问题的字段未选择问题分类")
       return
     }
-
     try {
       await saveMutation.mutateAsync({
         resultId: draftBusiness.resultId,
-        fields: draftBusiness.fields.map((field) => ({
-          field_id: field.id,
-          review_status: field.reviewStatus,
+        fields: draftBusiness.fields.map((f) => ({
+          field_id: f.id,
+          review_status: f.reviewStatus,
           review_result:
-            field.reviewStatus === "confirmed"
-              ? "accurate"
-              : field.reviewStatus === "rejected"
-                ? "inaccurate"
-                : "uncertain",
-          issue_category: field.issueCategory || null,
-          issue_subcategory: field.issueCategory
-            ? nextSubcategory(field.issueCategory, "")
-            : null,
-          review_note: field.reviewNote || null,
-          field_corrected_value: field.correctedValue || null,
+            f.reviewStatus === "confirmed" ? "accurate"
+            : f.reviewStatus === "rejected" ? "inaccurate"
+            : "uncertain",
+          issue_category: f.issueCategory || null,
+          issue_subcategory: f.issueCategory ? nextSubcategory(f.issueCategory, "") : null,
+          review_note: f.reviewNote || null,
+          field_corrected_value: f.correctedValue || null,
         })),
       })
       toast.success("当前档案核验提交完成")
-
-      const currentIndex = businessItems.findIndex(
-        (item) => item.result_id === draftBusiness.resultId,
-      )
-      const nextBusiness = businessItems[currentIndex + 1]
-      if (nextBusiness) {
-        setSelectedResultId(nextBusiness.result_id)
+      const idx = businessItems.findIndex((item) => item.result_id === draftBusiness.resultId)
+      const next = businessItems[idx + 1]
+      if (next) {
+        setSelectedResultId(next.result_id)
       } else {
         toast.info("当前档案类型已是最后一笔业务")
       }
     } catch {
-      // noop
+      // handled by onError
     }
+  }
+
+  const toggleGroup = (groupKey: string) => {
+    setCollapsedGroups((cur) => ({ ...cur, [groupKey]: !cur[groupKey] }))
+  }
+
+  const groupStatus = (group: BusinessFieldGroup) => {
+    if (group.fields.some((f) => f.reviewStatus === "confirmed")) return "准确"
+    if (group.fields.some((f) => f.reviewStatus === "rejected" || f.reviewStatus === "uncertain")) return "异常"
+    return "未审"
   }
 
   const imagePreview = currentPreview?.preview_url || ""
   const maxPreviewPage = previewPages.length
 
-  const toggleGroup = (groupKey: string) => {
-    setCollapsedGroups((current) => ({
-      ...current,
-      [groupKey]: !current[groupKey],
-    }))
-  }
+  const currentBusinessIndex = businessItems.findIndex((item) => item.result_id === selectedResultId)
+  const reviewedCount = businessItems.filter((item) => (item.review_rate ?? 0) > 0).length
 
-  const groupStatus = (group: BusinessFieldGroup) => {
-    if (group.fields.some((field) => field.reviewStatus === "confirmed"))
-      return "准确"
-    if (
-      group.fields.some(
-        (field) =>
-          field.reviewStatus === "rejected" ||
-          field.reviewStatus === "uncertain",
-      )
-    ) {
-      return "异常"
-    }
-    return "未审"
-  }
+  // ── Render ────────────────────────────────────────────────────────────────
 
   return (
-    <div className="h-screen overflow-hidden bg-slate-100/90 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-      <main className="flex h-screen flex-col gap-2 p-2">
-        <section className="rounded-2xl border border-slate-200/80 bg-white px-3 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-20px_rgba(15,23,42,0.25)] dark:border-slate-700 dark:bg-slate-900">
-          <div className="grid grid-cols-[300px_300px_1fr] items-center gap-2.5">
-            <Select
-              value={
-                selectedBatchId === null ? undefined : String(selectedBatchId)
-              }
-              onValueChange={(value) => setSelectedBatchId(Number(value))}
-            >
-              <SelectTrigger className="h-10 rounded-xl border-slate-200/90 bg-slate-50/60 text-sm font-medium text-slate-900 transition-colors hover:bg-white dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-850">
-                <SelectValue placeholder="档案批次" />
-              </SelectTrigger>
-              <SelectContent>
-                {batchOptions.map((option) => (
-                  <SelectItem
-                    key={String(option.value)}
-                    value={String(option.value)}
-                  >
-                    {option.label} ({option.completed_count}/
-                    {option.total_count})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
-              value={selectedArchiveType}
-              onValueChange={setSelectedArchiveType}
-            >
-              <SelectTrigger className="h-10 rounded-xl border-slate-200/90 bg-slate-50/60 text-sm font-medium text-slate-900 transition-colors hover:bg-white dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-850">
-                <SelectValue placeholder="档案类型" />
-              </SelectTrigger>
-              <SelectContent>
-                {archiveTypeOptions.map((option) => (
-                  <SelectItem
-                    key={String(option.value)}
-                    value={String(option.value)}
-                  >
-                    {option.label} ({option.completed_count}/
-                    {option.total_count})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <div className="text-right text-sm font-medium text-slate-500 dark:text-slate-400">
-              当前: {draftBusiness?.businessNo || "-"} · 共{" "}
-              {businessItems.length} 笔
-            </div>
-          </div>
-        </section>
+    <div className="flex h-screen flex-col overflow-hidden bg-muted/30">
+      {/* 顶栏 */}
+      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-border bg-background px-4">
+        <Select
+          value={selectedBatchId === null ? undefined : String(selectedBatchId)}
+          onValueChange={(v) => setSelectedBatchId(Number(v))}
+        >
+          <SelectTrigger className="h-8 w-56 text-xs">
+            <SelectValue placeholder="选择批次" />
+          </SelectTrigger>
+          <SelectContent>
+            {batchOptions.map((option) => (
+              <SelectItem key={String(option.value)} value={String(option.value)}>
+                {option.label}（{option.completed_count}/{option.total_count}）
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
 
-        <section className="grid min-h-0 flex-1 grid-cols-[1fr_1fr] gap-2">
-          <div className="grid min-h-0 grid-cols-1 gap-2 rounded-2xl border border-slate-200/80 bg-white p-2 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-20px_rgba(15,23,42,0.25)] dark:border-slate-700 dark:bg-slate-900">
-            <div className="min-h-0 overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
-              <div className="border-b border-slate-200 bg-slate-50/70 px-3 py-2 text-[19px] font-semibold tracking-tight dark:border-slate-700 dark:bg-slate-800/60">
-                图像预览
-              </div>
-              <div className="relative h-[calc(100%-44px)] bg-slate-100 p-2 dark:bg-slate-800">
-                <div className="relative h-full overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
-                  {imagePreview ? (
-                    <img
-                      src={imagePreview}
-                      alt="OCR 原图"
-                      className="h-full w-full object-contain"
-                    />
-                  ) : (
-                    <div className="flex h-full items-center justify-center text-base text-slate-500">
-                      暂无图片预览
-                    </div>
-                  )}
-                  {selectedField &&
-                    selectedField.bbox[2] > selectedField.bbox[0] &&
-                    selectedField.bbox[3] > selectedField.bbox[1] && (
-                      <div
-                        className="pointer-events-none absolute border-2 border-amber-400 bg-amber-200/20"
-                        style={{
-                          left: `${Math.max(0, Math.min(100, selectedField.bbox[0]))}%`,
-                          top: `${Math.max(0, Math.min(100, selectedField.bbox[1]))}%`,
-                          width: `${Math.max(0, Math.min(100, selectedField.bbox[2] - selectedField.bbox[0]))}%`,
-                          height: `${Math.max(0, Math.min(100, selectedField.bbox[3] - selectedField.bbox[1]))}%`,
-                        }}
+        <span className="text-xs text-muted-foreground">
+          {draftBusiness?.batchName ? `${draftBusiness.batchName} ·` : ""}
+          已审 {reviewedCount} / 共 {businessItems.length} 笔
+        </span>
+
+        <div className="ml-auto flex items-center gap-2">
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-7 px-2 text-xs"
+            disabled={currentBusinessIndex <= 0}
+            onClick={() => {
+              const prev = businessItems[currentBusinessIndex - 1]
+              if (prev) setSelectedResultId(prev.result_id)
+            }}
+          >
+            <ChevronLeft className="h-3 w-3 mr-1" />
+            上一笔
+          </Button>
+          <span className="text-xs tabular-nums text-muted-foreground">
+            {currentBusinessIndex >= 0 ? currentBusinessIndex + 1 : "–"} / {businessItems.length}
+          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-7 px-2 text-xs"
+            disabled={currentBusinessIndex >= businessItems.length - 1}
+            onClick={() => {
+              const next = businessItems[currentBusinessIndex + 1]
+              if (next) setSelectedResultId(next.result_id)
+            }}
+          >
+            下一笔
+            <ChevronRight className="h-3 w-3 ml-1" />
+          </Button>
+        </div>
+      </header>
+
+      {/* 主体三列 */}
+      <div className="grid min-h-0 flex-1 grid-cols-[260px_1fr_420px]">
+        {/* ── 左列：档案树 ─────────────────────────────────────────────── */}
+        <aside className="flex flex-col border-r border-border bg-background">
+          <ScrollArea className="flex-1">
+            <div className="p-2">
+              {archiveTypeOptions.length === 0 && (
+                <div className="py-8 text-center text-xs text-muted-foreground">
+                  {selectedBatchId ? "暂无档案类型" : "请先选择批次"}
+                </div>
+              )}
+              {archiveTypeOptions.map((typeOption) => {
+                const isExpanded = selectedArchiveType === String(typeOption.value)
+                return (
+                  <div key={String(typeOption.value)} className="mb-1">
+                    <button
+                      type="button"
+                      className={cn(
+                        "flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs font-medium transition-colors",
+                        isExpanded
+                          ? "bg-primary/10 text-primary"
+                          : "hover:bg-muted text-foreground",
+                      )}
+                      onClick={() => setSelectedArchiveType(String(typeOption.value))}
+                    >
+                      <ChevronDown
+                        className={cn(
+                          "h-3 w-3 shrink-0 transition-transform",
+                          !isExpanded && "-rotate-90",
+                        )}
                       />
+                      <span className="flex-1 truncate">{typeOption.label}</span>
+                      <span className="tabular-nums text-muted-foreground">
+                        {typeOption.completed_count}/{typeOption.total_count}
+                      </span>
+                    </button>
+
+                    {isExpanded && (
+                      <div className="ml-4 mt-0.5 space-y-px">
+                        {businessesQuery.isFetching && businessItems.length === 0 ? (
+                          <div className="py-2 text-center text-xs text-muted-foreground">加载中…</div>
+                        ) : (
+                          businessItems.map((item) => {
+                            const isActive = item.result_id === selectedResultId
+                            const status = getBusinessStatus(item)
+                            return (
+                              <button
+                                key={item.result_id}
+                                type="button"
+                                className={cn(
+                                  "flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-xs transition-colors",
+                                  isActive
+                                    ? "bg-primary text-primary-foreground"
+                                    : "hover:bg-muted text-foreground",
+                                )}
+                                onClick={() => setSelectedResultId(item.result_id)}
+                              >
+                                <ReviewStatusIcon status={status} />
+                                <span className="flex-1 truncate font-mono">{item.business_no}</span>
+                              </button>
+                            )
+                          })
+                        )}
+                        {businessesQuery.data?.total !== undefined &&
+                          businessItems.length < (businessesQuery.data.total || 0) && (
+                            <div className="py-1 text-center text-xs text-muted-foreground">
+                              显示前 {businessItems.length} 条，共 {businessesQuery.data.total} 条
+                            </div>
+                          )}
+                      </div>
                     )}
-                </div>
-                <div className="mt-2 flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900">
-                  <div className="text-slate-600 dark:text-slate-300">
-                    第 {currentPreview?.page_number ?? 0} /{" "}
-                    {maxPreviewPage || 0} 页
                   </div>
-                  <div className="flex items-center gap-1">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-7 px-2.5"
-                      disabled={maxPreviewPage <= 1 || previewPage <= 1}
-                      onClick={() =>
-                        setPreviewPage((prev) => Math.max(1, prev - 1))
-                      }
-                    >
-                      <ChevronLeft className="h-3.5 w-3.5" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-7 px-2.5"
-                      disabled={
-                        maxPreviewPage <= 1 || previewPage >= maxPreviewPage
-                      }
-                      onClick={() =>
-                        setPreviewPage((prev) =>
-                          Math.min(maxPreviewPage, prev + 1),
-                        )
-                      }
-                    >
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
+                )
+              })}
+            </div>
+          </ScrollArea>
+        </aside>
+
+        {/* ── 中列：图像预览 ─────────────────────────────────────────────── */}
+        <main className="flex min-h-0 flex-col border-r border-border bg-muted/20">
+          <div className="relative min-h-0 flex-1 overflow-hidden bg-muted/40 p-2">
+            <div className="relative h-full overflow-hidden rounded-lg border border-border bg-background">
+              {imagePreview ? (
+                <img src={imagePreview} alt="OCR 原图" className="h-full w-full object-contain" />
+              ) : (
+                <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+                  暂无图片预览
                 </div>
-              </div>
+              )}
+              {selectedField &&
+                selectedField.bbox[2] > selectedField.bbox[0] &&
+                selectedField.bbox[3] > selectedField.bbox[1] && (
+                  <div
+                    className="pointer-events-none absolute border-2 border-amber-400 bg-amber-200/20"
+                    style={{
+                      left: `${Math.max(0, Math.min(100, selectedField.bbox[0]))}%`,
+                      top: `${Math.max(0, Math.min(100, selectedField.bbox[1]))}%`,
+                      width: `${Math.max(0, Math.min(100, selectedField.bbox[2] - selectedField.bbox[0]))}%`,
+                      height: `${Math.max(0, Math.min(100, selectedField.bbox[3] - selectedField.bbox[1]))}%`,
+                    }}
+                  />
+                )}
             </div>
           </div>
+          <div className="flex h-10 shrink-0 items-center justify-between border-t border-border px-3">
+            <span className="text-xs text-muted-foreground">
+              第 {currentPreview?.page_number ?? 0} / {maxPreviewPage || 0} 页
+            </span>
+            <div className="flex items-center gap-1">
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 w-7 p-0"
+                disabled={previewPage <= 1}
+                onClick={() => setPreviewPage((p) => Math.max(1, p - 1))}
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 w-7 p-0"
+                disabled={previewPage >= maxPreviewPage}
+                onClick={() => setPreviewPage((p) => Math.min(maxPreviewPage, p + 1))}
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          </div>
+        </main>
 
-          <aside className="flex min-h-0 flex-col rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-20px_rgba(15,23,42,0.25)] dark:border-slate-700 dark:bg-slate-900">
-            <div className="border-b border-slate-200 px-3 py-2 dark:border-slate-700">
-              <div className="flex items-center justify-between">
-                <div className="text-[22px] font-semibold tracking-tight text-slate-900 dark:text-slate-100">
-                  属性核验
-                </div>
-                <div className="flex items-center gap-2">
-                  <Badge variant="outline" className="rounded-full px-2.5">
-                    {draftBusiness?.fields.length ?? 0}
-                  </Badge>
-                  <Button
-                    size="sm"
-                    variant="default"
-                    onClick={submitCurrentBusiness}
-                    disabled={!draftBusiness}
-                    className="h-9 gap-1.5 rounded-xl border-0 bg-[#0f9d92] px-3.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#0d8c82] disabled:bg-slate-300 disabled:text-slate-100 dark:bg-[#0f9d92] dark:hover:bg-[#0d8c82]"
-                  >
-                    <Send className="h-4 w-4" />
-                    提交属性核验
-                  </Button>
-                </div>
-              </div>
+        {/* ── 右列：字段核验 ─────────────────────────────────────────────── */}
+        <aside className="flex min-h-0 flex-col bg-background">
+          {/* 标题栏 */}
+          <div className="flex h-12 shrink-0 items-center justify-between border-b border-border px-3">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-semibold">字段核验</span>
+              {draftBusiness && (
+                <Badge variant="secondary" className="text-xs">
+                  {draftBusiness.businessNo}
+                </Badge>
+              )}
+            </div>
+            <Button
+              size="sm"
+              onClick={submitCurrentBusiness}
+              disabled={!draftBusiness || saveMutation.isPending}
+              className="h-8 gap-1.5 text-xs"
+            >
+              <Send className="h-3.5 w-3.5" />
+              提交核验
+            </Button>
+          </div>
+
+          <Tabs
+            value={selectedTab}
+            onValueChange={(v) => setSelectedTab(v as CategoryTabKey)}
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            <div className="shrink-0 border-b border-border px-2 pt-1">
+              <TabsList className="h-8 w-full grid-cols-5">
+                <TabsTrigger value="house" className="text-xs">房屋</TabsTrigger>
+                <TabsTrigger value="parcel" className="text-xs">宗地</TabsTrigger>
+                <TabsTrigger value="obligee" className="text-xs">权利人</TabsTrigger>
+                <TabsTrigger value="certificate_business" className="text-xs">权证业务</TabsTrigger>
+                <TabsTrigger value="all" className="text-xs">全部</TabsTrigger>
+              </TabsList>
             </div>
 
-            <Tabs
-              value={selectedTab}
-              onValueChange={(value) => setSelectedTab(value as CategoryTabKey)}
-              className="flex min-h-0 flex-1 flex-col"
-            >
-              <div className="border-b border-slate-200 px-3 py-2 dark:border-slate-700">
-                <TabsList className="grid h-11 w-full grid-cols-5 rounded-xl border border-slate-200 bg-slate-100/80 p-1 dark:border-slate-700 dark:bg-slate-800/80">
-                  <TabsTrigger
-                    value="house"
-                    className="rounded-lg text-[17px] font-semibold data-[state=active]:shadow-sm"
-                  >
-                    房屋
-                  </TabsTrigger>
-                  <TabsTrigger
-                    value="parcel"
-                    className="rounded-lg text-[17px] font-semibold data-[state=active]:shadow-sm"
-                  >
-                    宗地
-                  </TabsTrigger>
-                  <TabsTrigger
-                    value="obligee"
-                    className="rounded-lg text-[17px] font-semibold data-[state=active]:shadow-sm"
-                  >
-                    权利人
-                  </TabsTrigger>
-                  <TabsTrigger
-                    value="certificate_business"
-                    className="rounded-lg text-[17px] font-semibold data-[state=active]:shadow-sm"
-                  >
-                    权证及业务
-                  </TabsTrigger>
-                  <TabsTrigger
-                    value="all"
-                    className="rounded-lg text-[17px] font-semibold data-[state=active]:shadow-sm"
-                  >
-                    全部
-                  </TabsTrigger>
-                </TabsList>
-              </div>
-
-              {(
-                [
-                  "house",
-                  "parcel",
-                  "obligee",
-                  "certificate_business",
-                  "all",
-                ] as const
-              ).map((tab) => (
-                <TabsContent
-                  key={tab}
-                  value={tab}
-                  className="m-0 min-h-0 flex-1"
-                >
-                  <ScrollArea className="h-full">
-                    <div className="space-y-2 p-2.5">
-                      {(tabGroups[tab] || []).map((group) => {
-                        const collapsed = collapsedGroups[group.key] ?? false
-                        return (
-                          <div
-                            key={group.key}
-                            className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900"
+            {(["house", "parcel", "obligee", "certificate_business", "all"] as const).map((tab) => (
+              <TabsContent key={tab} value={tab} className="m-0 min-h-0 flex-1">
+                <ScrollArea className="h-full">
+                  <div className="space-y-2 p-2">
+                    {(tabGroups[tab] || []).map((group) => {
+                      const collapsed = collapsedGroups[group.key] ?? false
+                      return (
+                        <div
+                          key={group.key}
+                          className="overflow-hidden rounded-lg border border-border"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => toggleGroup(group.key)}
+                            className="flex w-full items-center justify-between bg-muted/50 px-3 py-2 text-left transition-colors hover:bg-muted"
                           >
-                            <button
-                              type="button"
-                              onClick={() => toggleGroup(group.key)}
-                              className="flex w-full items-center justify-between bg-slate-50/70 px-3 py-2 text-left transition-colors hover:bg-slate-100/70 dark:bg-slate-800/40 dark:hover:bg-slate-800/70"
-                            >
-                              <div className="flex items-center gap-2">
-                                {collapsed ? (
-                                  <ChevronRight className="h-4 w-4" />
-                                ) : (
-                                  <ChevronDown className="h-4 w-4" />
-                                )}
-                                <span className="text-[18px] font-semibold leading-tight text-slate-900 dark:text-slate-100">
-                                  {group.businessFieldName}
-                                </span>
-                                <Badge
-                                  variant="outline"
-                                  className="rounded-full px-2.5 text-xs"
-                                >
-                                  {groupStatus(group)}
-                                </Badge>
-                              </div>
-                              <Badge
-                                variant="secondary"
-                                className="rounded-full px-2.5"
-                              >
-                                {group.fields.length}
+                            <div className="flex items-center gap-2">
+                              <ChevronDown
+                                className={cn("h-3.5 w-3.5 transition-transform", collapsed && "-rotate-90")}
+                              />
+                              <span className="text-xs font-semibold">{group.businessFieldName}</span>
+                              <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
+                                {groupStatus(group)}
                               </Badge>
-                            </button>
-                            {!collapsed && (
-                              <div className="border-t border-slate-200 dark:border-slate-700">
-                                <div className="grid grid-cols-[1.15fr_1fr_0.75fr_70px] gap-2 bg-slate-100/80 px-3 py-2 text-[19px] font-semibold text-slate-600 dark:bg-slate-700/60 dark:text-slate-200">
-                                  <div>档案字段名称</div>
-                                  <div>字段值</div>
-                                  <div>是否准确</div>
-                                  <div>排序</div>
-                                </div>
-                                {group.fields.map((field) => {
-                                  return (
+                            </div>
+                            <span className="text-xs text-muted-foreground">{group.fields.length}</span>
+                          </button>
+
+                          {!collapsed && (
+                            <div className="border-t border-border">
+                              {/* 字段列表表头 */}
+                              <div className="grid grid-cols-[1fr_1fr_1fr_52px] gap-1 bg-muted/30 px-3 py-1.5 text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
+                                <div>字段名</div>
+                                <div>OCR值</div>
+                                <div>参考值</div>
+                                <div>一致</div>
+                              </div>
+                              {group.fields.map((field) => {
+                                const inconsistent = field.oriFieldValue !== null && field.isSame === 0
+                                return (
+                                  <div
+                                    key={field.id}
+                                    className={cn(
+                                      "grid grid-cols-[1fr_1fr_1fr_52px] gap-1 border-t border-border px-3 py-2 text-xs",
+                                      selectedFieldId === field.id && "bg-primary/5",
+                                      inconsistent && "bg-red-50/40 dark:bg-red-950/10",
+                                    )}
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => setSelectedFieldId(field.id)}
+                                      className="break-words text-left font-medium leading-snug hover:text-primary hover:underline"
+                                    >
+                                      {field.sourceName}
+                                    </button>
+                                    <div className="break-words leading-snug text-foreground">
+                                      {field.fieldValue || "–"}
+                                    </div>
                                     <div
-                                      key={field.id}
                                       className={cn(
-                                        "grid grid-cols-[1.15fr_1fr_0.75fr_70px] gap-2 border-t border-slate-100 px-3 py-2.5 text-base dark:border-slate-700",
-                                        selectedFieldId === field.id &&
-                                          "bg-cyan-50/60 dark:bg-cyan-950/20",
+                                        "break-words leading-snug",
+                                        inconsistent
+                                          ? "font-medium text-red-600 dark:text-red-400"
+                                          : "text-muted-foreground",
                                       )}
                                     >
+                                      {field.oriFieldValue ?? "–"}
+                                    </div>
+                                    <div className="flex items-start gap-1">
                                       <button
                                         type="button"
-                                        onClick={() =>
+                                        onClick={() => {
                                           setSelectedFieldId(field.id)
-                                        }
-                                        className="break-words text-left text-[17px] font-medium leading-snug text-slate-900 hover:text-cyan-700 hover:underline dark:text-slate-100 dark:hover:text-cyan-300"
+                                          updateDraftField(field.id, { reviewStatus: "confirmed", issueCategory: "", reviewNote: "" })
+                                        }}
+                                        className={cn(
+                                          "rounded border px-1.5 py-0.5 text-[10px] leading-none transition-colors",
+                                          field.reviewStatus === "confirmed"
+                                            ? "border-green-500 bg-green-50 text-green-700"
+                                            : "border-border bg-background hover:bg-muted",
+                                        )}
                                       >
-                                        {field.sourceName}
+                                        是
                                       </button>
-                                      <div className="break-words whitespace-pre-wrap text-[17px] leading-snug text-slate-700 dark:text-slate-200">
-                                        {field.fieldValue || "-"}
-                                      </div>
-                                      <div className="flex gap-1.5">
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setSelectedFieldId(field.id)
-                                            updateDraftField(field.id, {
-                                              reviewStatus: "confirmed",
-                                              issueCategory: "",
-                                              reviewNote: "",
-                                            })
-                                          }}
-                                          className={cn(
-                                            "rounded-md border px-3 py-1 text-base leading-none transition-colors",
-                                            field.reviewStatus === "confirmed"
-                                              ? "border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15"
-                                              : "border-slate-300 bg-white hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-900 dark:hover:bg-slate-800",
-                                          )}
-                                        >
-                                          是
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setSelectedFieldId(field.id)
-                                            updateDraftField(field.id, {
-                                              reviewStatus: "rejected",
-                                            })
-                                          }}
-                                          className={cn(
-                                            "rounded-md border px-3 py-1 text-base leading-none transition-colors",
-                                            field.reviewStatus === "rejected"
-                                              ? "border-rose-500 bg-rose-50 text-rose-700 dark:bg-rose-500/15"
-                                              : "border-slate-300 bg-white hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-900 dark:hover:bg-slate-800",
-                                          )}
-                                        >
-                                          否
-                                        </button>
-                                      </div>
-                                      <div className="text-[17px] font-medium text-slate-600 dark:text-slate-300">
-                                        {field.fieldOrder}
-                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setSelectedFieldId(field.id)
+                                          updateDraftField(field.id, { reviewStatus: "rejected" })
+                                        }}
+                                        className={cn(
+                                          "rounded border px-1.5 py-0.5 text-[10px] leading-none transition-colors",
+                                          field.reviewStatus === "rejected"
+                                            ? "border-red-500 bg-red-50 text-red-700"
+                                            : "border-border bg-background hover:bg-muted",
+                                        )}
+                                      >
+                                        否
+                                      </button>
                                     </div>
-                                  )
-                                })}
-                                {group.fields.some(
-                                  (field) => field.reviewStatus === "rejected",
-                                ) && (
-                                  <div className="border-t border-slate-100 bg-slate-50/50 px-2.5 py-2 dark:border-slate-700 dark:bg-slate-900/50">
-                                    {group.fields
-                                      .filter(
-                                        (field) =>
-                                          field.reviewStatus === "rejected",
-                                      )
-                                      .map((field) => (
-                                        <div
-                                          key={`reject-${field.id}`}
-                                          className="mb-2 rounded-lg border border-rose-200/70 bg-white p-2 shadow-sm dark:border-rose-800/60 dark:bg-slate-900"
-                                        >
-                                          <div className="mb-1 text-[17px] font-medium text-slate-700 dark:text-slate-200">
-                                            {field.sourceName} 问题说明
-                                          </div>
-                                          <div className="grid grid-cols-[180px_1fr] gap-2">
-                                            <Select
-                                              value={
-                                                field.issueCategory || undefined
-                                              }
-                                              onValueChange={(value) => {
-                                                const category =
-                                                  value as IssueCategory
-                                                updateDraftField(field.id, {
-                                                  reviewStatus: "rejected",
-                                                  issueCategory: category,
-                                                })
-                                              }}
-                                            >
-                                              <SelectTrigger className="h-10 rounded-lg text-base dark:border-slate-600 dark:bg-slate-900">
-                                                <SelectValue placeholder="问题分类" />
-                                              </SelectTrigger>
-                                              <SelectContent>
-                                                {ISSUE_MAIN_CATEGORIES.map(
-                                                  (option) => (
-                                                    <SelectItem
-                                                      key={option}
-                                                      value={option}
-                                                    >
-                                                      {option}
-                                                    </SelectItem>
-                                                  ),
-                                                )}
-                                              </SelectContent>
-                                            </Select>
-                                            <Textarea
-                                              value={field.reviewNote}
-                                              onChange={(event) =>
-                                                updateDraftField(field.id, {
-                                                  reviewNote:
-                                                    event.target.value,
-                                                })
-                                              }
-                                              className="min-h-[44px] resize-y rounded-lg text-base dark:border-slate-600 dark:bg-slate-900"
-                                              placeholder="备注说明"
-                                            />
-                                          </div>
-                                        </div>
-                                      ))}
                                   </div>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        )
-                      })}
-                    </div>
-                  </ScrollArea>
-                </TabsContent>
-              ))}
-            </Tabs>
+                                )
+                              })}
+                              {/* 问题字段详情 */}
+                              {group.fields.some((f) => f.reviewStatus === "rejected") && (
+                                <div className="border-t border-border bg-muted/20 px-3 py-2">
+                                  {group.fields
+                                    .filter((f) => f.reviewStatus === "rejected")
+                                    .map((field) => (
+                                      <div
+                                        key={`reject-${field.id}`}
+                                        className="mb-2 rounded-lg border border-red-200/60 bg-background p-2 last:mb-0 dark:border-red-800/40"
+                                      >
+                                        <div className="mb-1 text-xs font-medium text-red-700 dark:text-red-400">
+                                          {field.sourceName} — 问题说明
+                                        </div>
+                                        <div className="grid grid-cols-[160px_1fr] gap-2">
+                                          <Select
+                                            value={field.issueCategory || undefined}
+                                            onValueChange={(value) =>
+                                              updateDraftField(field.id, {
+                                                reviewStatus: "rejected",
+                                                issueCategory: value as IssueCategory,
+                                              })
+                                            }
+                                          >
+                                            <SelectTrigger className="h-8 text-xs">
+                                              <SelectValue placeholder="问题分类" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                              {ISSUE_MAIN_CATEGORIES.map((opt) => (
+                                                <SelectItem key={opt} value={opt} className="text-xs">
+                                                  {opt}
+                                                </SelectItem>
+                                              ))}
+                                            </SelectContent>
+                                          </Select>
+                                          <Textarea
+                                            value={field.reviewNote}
+                                            onChange={(e) =>
+                                              updateDraftField(field.id, { reviewNote: e.target.value })
+                                            }
+                                            className="min-h-[34px] resize-y text-xs"
+                                            placeholder="备注说明（选填）"
+                                          />
+                                        </div>
+                                      </div>
+                                    ))}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+                    {(tabGroups[tab] || []).length === 0 && (
+                      <div className="py-8 text-center text-xs text-muted-foreground">
+                        {draftBusiness ? "该分类暂无字段" : "请在左侧选择档案"}
+                      </div>
+                    )}
+                  </div>
+                </ScrollArea>
+              </TabsContent>
+            ))}
+          </Tabs>
 
-            <div className="border-t border-slate-200 bg-slate-50/80 p-2 dark:border-slate-700 dark:bg-slate-900/90">
-              <div className="mb-1.5 grid grid-cols-2 gap-1.5 text-xs text-slate-600 dark:text-slate-300">
-                <div className="rounded border border-slate-200 px-2 py-1 dark:border-slate-600">
-                  业务: {draftBusiness?.businessNo || "-"}
-                </div>
-                <div className="rounded border border-slate-200 px-2 py-1 dark:border-slate-600">
-                  字段数: {draftBusiness?.fields.length ?? 0}
-                </div>
-              </div>
-              <div className="text-xs text-slate-500">
-                标记“否”后需填写问题分类，备注说明选填。
-              </div>
+          {/* 底部状态 */}
+          <div className="shrink-0 border-t border-border bg-muted/20 px-3 py-2">
+            <div className="text-xs text-muted-foreground">
+              字段 {draftBusiness?.fields.length ?? 0} 个 ·
+              标记"否"后需选择问题分类
             </div>
-          </aside>
-        </section>
-      </main>
+          </div>
+        </aside>
+      </div>
     </div>
   )
 }

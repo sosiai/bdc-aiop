@@ -1,7 +1,7 @@
 /**
  * OCR 任务列表页面
  */
-import { Link, useNavigate } from "@tanstack/react-router"
+import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import {
   ClipboardCheck,
   Eye,
@@ -16,6 +16,16 @@ import {
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 import { DataListPage } from "@/components/DataListPage/DataListPage"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -35,38 +45,15 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { ocrApi } from "@/systems/data_governance/template/api"
+import { getOcrTaskStatusConfig } from "@/lib/status-config"
+import { archiveApi, ocrApi } from "@/systems/data_governance/template/api"
+import type { ArchiveBatchResponse } from "@/systems/data_governance/template/api/types"
 import type { OcrTaskResponse } from "@/systems/data_governance/template/api/ocr-types"
 
-/** 状态徽章映射 */
-const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
-  pending: {
-    label: "待处理",
-    className: "bg-muted text-muted-foreground",
-  },
-  processing: {
-    label: "处理中",
-    className:
-      "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 animate-pulse",
-  },
-  completed: {
-    label: "已完成",
-    className:
-      "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
-  },
-  failed: {
-    label: "失败",
-    className: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400",
-  },
-  paused: {
-    label: "已暂停",
-    className:
-      "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400",
-  },
-  cancelled: {
-    label: "已取消",
-    className: "bg-muted text-muted-foreground",
-  },
+interface ConfirmState {
+  title: string
+  description: string
+  onConfirm: () => Promise<void>
 }
 
 /**
@@ -74,6 +61,10 @@ const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
  */
 export function TaskListPage() {
   const navigate = useNavigate()
+  // 从 URL 读取初始 batch_id（来自批次管理页跳转）
+  const search = useSearch({ strict: false }) as { batch_id?: number }
+  const initialBatchId = search.batch_id ? String(search.batch_id) : "all"
+
   const [tasks, setTasks] = useState<OcrTaskResponse[]>([])
   const [loading, setLoading] = useState(true)
   const [page, setPage] = useState(1)
@@ -83,9 +74,19 @@ export function TaskListPage() {
   const [operating, setOperating] = useState<number | null>(null)
   const [selectedTaskIds, setSelectedTaskIds] = useState<Set<number>>(new Set())
   const [batchOperating, setBatchOperating] = useState(false)
+  const [confirmState, setConfirmState] = useState<ConfirmState | null>(null)
 
   // 筛选条件
   const [statusFilter, setStatusFilter] = useState<string>("all")
+  const [batchIdFilter, setBatchIdFilter] = useState<string>(initialBatchId)
+
+  // 批次选项
+  const [batchOptions, setBatchOptions] = useState<ArchiveBatchResponse[]>([])
+  useEffect(() => {
+    archiveApi.listBatches({ page_size: 100 }).then((res) => {
+      setBatchOptions(res.items || [])
+    }).catch(() => {/* 静默失败，批次筛选只是辅助功能 */})
+  }, [])
 
   // 加载任务列表
   const loadTasks = useCallback(
@@ -96,6 +97,7 @@ export function TaskListPage() {
           page: pageNum,
           page_size: pageSize,
           status: statusFilter === "all" ? undefined : statusFilter,
+          batch_id: batchIdFilter !== "all" ? Number(batchIdFilter) : undefined,
         })
         if (response.success && response.data) {
           setTasks(response.data)
@@ -110,7 +112,7 @@ export function TaskListPage() {
         setLoading(false)
       }
     },
-    [statusFilter, pageSize],
+    [statusFilter, batchIdFilter, pageSize],
   )
 
   // 筛选条件变化时重新加载
@@ -124,63 +126,78 @@ export function TaskListPage() {
   }
 
   // 暂停任务
-  const handlePause = async (taskId: number) => {
-    if (!confirm("确定要暂停该任务吗？")) return
-    setOperating(taskId)
-    try {
-      const response = await ocrApi.pauseTask(taskId.toString())
-      if (response.success) {
-        toast.success("任务已暂停")
-        loadTasks(page)
-      } else {
-        toast.error(response.message || "暂停失败")
-      }
-    } catch (error) {
-      console.error("暂停任务失败:", error)
-      toast.error("暂停任务失败")
-    } finally {
-      setOperating(null)
-    }
+  const handlePause = (taskId: number) => {
+    setConfirmState({
+      title: "暂停任务",
+      description: "确定要暂停该任务吗？任务暂停后可随时恢复。",
+      onConfirm: async () => {
+        setOperating(taskId)
+        try {
+          const response = await ocrApi.pauseTask(taskId.toString())
+          if (response.success) {
+            toast.success("任务已暂停")
+            loadTasks(page)
+          } else {
+            toast.error(response.message || "暂停失败")
+          }
+        } catch (error) {
+          console.error("暂停任务失败:", error)
+          toast.error("暂停任务失败")
+        } finally {
+          setOperating(null)
+        }
+      },
+    })
   }
 
   // 恢复任务
-  const handleResume = async (taskId: number) => {
-    if (!confirm("确定要恢复该任务吗？")) return
-    setOperating(taskId)
-    try {
-      const response = await ocrApi.resumeTask(taskId.toString())
-      if (response.success) {
-        toast.success("任务已恢复")
-        loadTasks(page)
-      } else {
-        toast.error(response.message || "恢复失败")
-      }
-    } catch (error) {
-      console.error("恢复任务失败:", error)
-      toast.error("恢复任务失败")
-    } finally {
-      setOperating(null)
-    }
+  const handleResume = (taskId: number) => {
+    setConfirmState({
+      title: "恢复任务",
+      description: "确定要恢复该任务吗？",
+      onConfirm: async () => {
+        setOperating(taskId)
+        try {
+          const response = await ocrApi.resumeTask(taskId.toString())
+          if (response.success) {
+            toast.success("任务已恢复")
+            loadTasks(page)
+          } else {
+            toast.error(response.message || "恢复失败")
+          }
+        } catch (error) {
+          console.error("恢复任务失败:", error)
+          toast.error("恢复任务失败")
+        } finally {
+          setOperating(null)
+        }
+      },
+    })
   }
 
   // 取消任务
-  const handleCancel = async (taskId: number) => {
-    if (!confirm("确定要取消该任务吗？")) return
-    setOperating(taskId)
-    try {
-      const response = await ocrApi.cancelTask(taskId.toString())
-      if (response.success) {
-        toast.success("任务已取消")
-        loadTasks(page)
-      } else {
-        toast.error(response.message || "取消失败")
-      }
-    } catch (error) {
-      console.error("取消任务失败:", error)
-      toast.error("取消任务失败")
-    } finally {
-      setOperating(null)
-    }
+  const handleCancel = (taskId: number) => {
+    setConfirmState({
+      title: "取消任务",
+      description: "确定要取消该任务吗？取消后无法恢复。",
+      onConfirm: async () => {
+        setOperating(taskId)
+        try {
+          const response = await ocrApi.cancelTask(taskId.toString())
+          if (response.success) {
+            toast.success("任务已取消")
+            loadTasks(page)
+          } else {
+            toast.error(response.message || "取消失败")
+          }
+        } catch (error) {
+          console.error("取消任务失败:", error)
+          toast.error("取消任务失败")
+        } finally {
+          setOperating(null)
+        }
+      },
+    })
   }
 
   // 全选/取消全选
@@ -204,74 +221,110 @@ export function TaskListPage() {
   }
 
   // 批量暂停
-  const handleBatchPause = async () => {
+  const handleBatchPause = () => {
     if (selectedTaskIds.size === 0) {
       toast.warning("请先选择要暂停的任务")
       return
     }
-    if (!confirm(`确定要暂停选中的 ${selectedTaskIds.size} 个任务吗？`)) return
-    setBatchOperating(true)
-    let success = 0
-    for (const taskId of selectedTaskIds) {
-      try {
-        const response = await ocrApi.pauseTask(taskId.toString())
-        if (response.success) success++
-      } catch (e) {
-        console.error(`暂停任务 ${taskId} 失败:`, e)
-      }
-    }
-    toast.success(`已暂停 ${success} 个任务`)
-    setBatchOperating(false)
-    setSelectedTaskIds(new Set())
-    loadTasks(page)
+    const ids = [...selectedTaskIds]
+    setConfirmState({
+      title: "批量暂停",
+      description: `确定要暂停选中的 ${ids.length} 个任务吗？`,
+      onConfirm: async () => {
+        setBatchOperating(true)
+        const results = await Promise.all(
+          ids.map(async (taskId) => {
+            try {
+              const res = await ocrApi.pauseTask(taskId.toString())
+              return res.success ? 1 : 0
+            } catch {
+              return 0
+            }
+          }),
+        )
+        const success = results.reduce((a: number, b: number) => a + b, 0)
+        toast.success(`已暂停 ${success} 个任务`)
+        setBatchOperating(false)
+        setSelectedTaskIds(new Set())
+        loadTasks(page)
+      },
+    })
   }
 
   // 批量取消
-  const handleBatchCancel = async () => {
+  const handleBatchCancel = () => {
     if (selectedTaskIds.size === 0) {
       toast.warning("请先选择要取消的任务")
       return
     }
-    if (!confirm(`确定要取消选中的 ${selectedTaskIds.size} 个任务吗？`)) return
-    setBatchOperating(true)
-    let success = 0
-    for (const taskId of selectedTaskIds) {
-      try {
-        const response = await ocrApi.cancelTask(taskId.toString())
-        if (response.success) success++
-      } catch (e) {
-        console.error(`取消任务 ${taskId} 失败:`, e)
-      }
-    }
-    toast.success(`已取消 ${success} 个任务`)
-    setBatchOperating(false)
-    setSelectedTaskIds(new Set())
-    loadTasks(page)
+    const ids = [...selectedTaskIds]
+    setConfirmState({
+      title: "批量取消",
+      description: `确定要取消选中的 ${ids.length} 个任务吗？取消后无法恢复。`,
+      onConfirm: async () => {
+        setBatchOperating(true)
+        const results = await Promise.all(
+          ids.map(async (taskId) => {
+            try {
+              const res = await ocrApi.cancelTask(taskId.toString())
+              return res.success ? 1 : 0
+            } catch {
+              return 0
+            }
+          }),
+        )
+        const success = results.reduce((a: number, b: number) => a + b, 0)
+        toast.success(`已取消 ${success} 个任务`)
+        setBatchOperating(false)
+        setSelectedTaskIds(new Set())
+        loadTasks(page)
+      },
+    })
   }
 
   // 重试任务
-  const handleRetry = async (taskId: number) => {
-    if (!confirm("确定要重试该任务中所有失败的子任务吗？")) return
-    setOperating(taskId)
-    try {
-      const response = await ocrApi.retryTask(taskId.toString())
-      if (response.success) {
-        toast.success(response.message || "任务已重新开始")
-        loadTasks(page)
-      } else {
-        toast.error(response.message || "重试失败")
-      }
-    } catch (error) {
-      console.error("重试任务失败:", error)
-      toast.error("重试失败")
-    } finally {
-      setOperating(null)
-    }
+  const handleRetry = (taskId: number) => {
+    setConfirmState({
+      title: "重试失败子任务",
+      description: "确定要重试该任务中所有失败的子任务吗？",
+      onConfirm: async () => {
+        setOperating(taskId)
+        try {
+          const response = await ocrApi.retryTask(taskId.toString())
+          if (response.success) {
+            toast.success(response.message || "任务已重新开始")
+            loadTasks(page)
+          } else {
+            toast.error(response.message || "重试失败")
+          }
+        } catch (error) {
+          console.error("重试任务失败:", error)
+          toast.error("重试失败")
+        } finally {
+          setOperating(null)
+        }
+      },
+    })
   }
 
   // 筛选区
   const filters = (
     <div className="flex flex-wrap items-center gap-2">
+      {/* 批次筛选 */}
+      <Select value={batchIdFilter} onValueChange={setBatchIdFilter}>
+        <SelectTrigger className="w-[180px] text-xs h-7">
+          <SelectValue placeholder="全部批次" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">全部批次</SelectItem>
+          {batchOptions.map((b) => (
+            <SelectItem key={b.id} value={String(b.id)}>
+              {b.batch_name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+
       {/* 状态筛选 */}
       <Select value={statusFilter} onValueChange={setStatusFilter}>
         <SelectTrigger className="w-[120px] text-xs h-7">
@@ -428,8 +481,7 @@ export function TaskListPage() {
                 </TableRow>
               ) : (
                 tasks.map((task) => {
-                  const statusConfig =
-                    STATUS_CONFIG[task.status] || STATUS_CONFIG.pending
+                  const statusConfig = getOcrTaskStatusConfig(task.status)
                   return (
                     <TableRow
                       key={task.id}
@@ -595,6 +647,32 @@ export function TaskListPage() {
           </div>
         )}
       </div>
+
+      {/* 操作确认对话框 */}
+      <AlertDialog
+        open={!!confirmState}
+        onOpenChange={(open) => !open && setConfirmState(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{confirmState?.title}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirmState?.description}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={async () => {
+                await confirmState?.onConfirm()
+                setConfirmState(null)
+              }}
+            >
+              确认
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </DataListPage>
   )
 }

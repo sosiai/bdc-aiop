@@ -274,6 +274,8 @@ export interface ReviewWorkbenchFieldResponse {
   reviewed_by?: number | null
   reviewed_at?: string | null
   created_at: string
+  ori_field_value?: string | null
+  is_same?: number | null
 }
 
 export interface ReviewWorkbenchBusinessResponse {

@@ -46,45 +46,12 @@ import type {
   OcrSubtaskResponse,
   OcrTaskDetailResponse,
 } from "@/systems/data_governance/template/api/ocr-types"
+import { getOcrTaskStatusConfig } from "@/lib/status-config"
 import { useSystemData } from "@/systems/data_governance/template/hooks/useSystemData"
 import { useTemplateStore } from "@/systems/data_governance/template/stores/templateStore"
 
 // ---------- 常量 ----------
 
-const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
-  PENDING: {
-    label: "待处理",
-    className:
-      "bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300",
-  },
-  PROCESSING: {
-    label: "处理中",
-    className:
-      "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 animate-pulse",
-  },
-  COMPLETED: {
-    label: "已完成",
-    className:
-      "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
-  },
-  FAILED: {
-    label: "失败",
-    className: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400",
-  },
-  PAUSED: {
-    label: "已暂停",
-    className:
-      "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400",
-  },
-  CANCELLED: {
-    label: "已取消",
-    className:
-      "bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-400",
-  },
-}
-for (const [k, v] of Object.entries(STATUS_CONFIG)) {
-  STATUS_CONFIG[k.toLowerCase()] = v
-}
 
 type StatusFilter = "all" | "pending" | "processing" | "completed" | "failed"
 
@@ -459,13 +426,8 @@ export function TaskDetailPage({ taskId }: TaskDetailPageProps) {
               <CardHeader className="pb-3">
                 <CardTitle className="text-base font-medium flex items-center gap-2">
                   任务概览
-                  <Badge
-                    className={
-                      STATUS_CONFIG[task.status]?.className ||
-                      STATUS_CONFIG.pending.className
-                    }
-                  >
-                    {STATUS_CONFIG[task.status]?.label || "未知"}
+                  <Badge className={getOcrTaskStatusConfig(task.status).className}>
+                    {getOcrTaskStatusConfig(task.status).label}
                   </Badge>
                 </CardTitle>
               </CardHeader>
@@ -776,9 +738,7 @@ export function TaskDetailPage({ taskId }: TaskDetailPageProps) {
                 />
                 <InfoItem
                   label="状态"
-                  value={
-                    STATUS_CONFIG[resultSubtask.status]?.label || "未知"
-                  }
+                  value={getOcrTaskStatusConfig(resultSubtask.status).label}
                 />
               </div>
             )}
@@ -895,11 +855,10 @@ function SubtaskRow({
         <TableCell className="p-3">
           <Badge
             className={
-              STATUS_CONFIG[subtask.status]?.className ||
-              STATUS_CONFIG.pending.className
+              getOcrTaskStatusConfig(subtask.status).className
             }
           >
-            {STATUS_CONFIG[subtask.status]?.label || "未知"}
+            {getOcrTaskStatusConfig(subtask.status).label}
           </Badge>
         </TableCell>
         <TableCell className="p-3 text-xs text-slate-500 text-center">

@@ -197,6 +197,7 @@ export const ocrApi = {
     division_id?: number
     status?: string
     priority?: string
+    batch_id?: number
   }): Promise<PaginatedResponse<OcrTaskResponse>> {
     const mergedParams = {
       ...params,

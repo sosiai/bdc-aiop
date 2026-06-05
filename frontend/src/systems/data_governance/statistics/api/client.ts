@@ -55,6 +55,21 @@ export interface ArchiveTypeStatsResponse {
   data: ArchiveTypeStatsItem[]
 }
 
+export interface BatchOcrStatsItem {
+  batch_id: number
+  ocr_task_count: number
+  ocr_completed_count: number
+  ocr_subtask_total: number
+  ocr_subtask_completed: number
+  ocr_result_count: number
+  accuracy_rate: number | null
+}
+
+export interface BatchOcrStatsResponse {
+  success: boolean
+  data: BatchOcrStatsItem[]
+}
+
 const API_BASE = "/api/v1"
 
 function normalizeOverviewResponse(
@@ -125,6 +140,23 @@ export const statisticsApi = {
     const query = searchParams.toString()
     const response = await fetch(
       `${API_BASE}/dg/statistics/archive-types${query ? `?${query}` : ""}`,
+      {
+        headers: divisionHeader
+          ? { "x-division-ids": divisionHeader, Authorization: `Bearer ${localStorage.getItem("access_token") || ""}` }
+          : { Authorization: `Bearer ${localStorage.getItem("access_token") || ""}` },
+      },
+    )
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`)
+    }
+    return response.json()
+  },
+
+  async getBatchOcrStats(): Promise<BatchOcrStatsResponse> {
+    const divisionId = useDistrictStore.getState().selectedDivisionId
+    const divisionHeader = getDivisionHeaderValue()
+    const response = await fetch(
+      `${API_BASE}/dg/statistics/batches${divisionId ? `?division_id=${encodeURIComponent(String(divisionId))}` : ""}`,
       {
         headers: divisionHeader
           ? { "x-division-ids": divisionHeader, Authorization: `Bearer ${localStorage.getItem("access_token") || ""}` }
