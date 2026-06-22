@@ -103,10 +103,27 @@ class Settings(BaseSettings):
     # 未配置的 img_type 使用对应优先级队列（OCR_QUEUE_HIGH/NORMAL/LOW）
     OCR_IMG_TYPE_QUEUE_MAP: dict = {}
 
+    # 按档案类型差异化 OCR 处理配置（JSON 字符串，可通过环境变量覆盖）
+    # 例如：'{"djsqs": {"max_imgs_per_request": 5}, "qz": {"max_retries": 5}}'
+    # 未配置的档案类型使用 worker 全局默认值
+    OCR_PROCESSING_CONFIG_BY_TYPE: dict = {}
+
     # 定时调度
     ENABLE_SCHEDULER: bool = False
     LOOKUP_SCHEDULE_INTERVAL_MINUTES: int = 5
     ORI_FILL_SCHEDULE_INTERVAL_MINUTES: int = 10
+
+
+def get_ocr_processing_config(archive_type: str | None) -> dict:
+    """
+    获取指定档案类型的 OCR 处理配置
+
+    返回的 dict 可包含: max_imgs_per_request, max_retries, timeout
+    未配置的档案类型返回空 dict
+    """
+    if not archive_type:
+        return {}
+    return settings.OCR_PROCESSING_CONFIG_BY_TYPE.get(archive_type, {})
 
 
 settings = Settings()

@@ -8,7 +8,7 @@ from sqlmodel import select as model_select
 
 from app import crud
 from app.api.deps import DBSession, CurrentUserInfo
-from app.core.config import settings
+from app.core.config import settings, get_ocr_processing_config
 from app.core.mq import mq_producer
 from app.core.interface_config_client import get_ocr_flow_config
 from app.models import (
@@ -272,6 +272,7 @@ async def create_validation(
             # OCR Flow 配置（model_provider=internal 时使用，从 interface_config 获取）
             "ocr_flow_config": ocr_flow_config,
             "output_schema": current_version.output_schema,
+            "ocr_processing_config": get_ocr_processing_config(template.archive_type),
         }
 
         # 测绘院大模型配置（model_provider=ceyuan 时使用，需要 workflow_id）

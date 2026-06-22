@@ -8,7 +8,7 @@
  */
 
 export type TemplateStatus = "DRAFT" | "OFFICIAL" | "DEPRECATED"
-export type ModelProvider = "ollama" | "internal" | "custom" | "ceyuan"
+export type ModelProvider = "ollama" | "internal" | "custom" | "ceyuan" | "paddleocr" | "http" | "aliyun" | "ppocrv6"
 export type VersionChangeType = "create" | "update" | "publish" | "deprecate"
 
 export interface OcrReturnFieldResponse {
@@ -255,6 +255,7 @@ export interface ReviewWorkbenchFieldResponse {
   field_order: number
   field_type: string
   field_value?: string | null
+  field_value_result?: string | null
   field_confidence?: number | null
   field_bbox?: number[] | null
   field_page?: number | null

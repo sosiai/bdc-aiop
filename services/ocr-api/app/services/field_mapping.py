@@ -11,6 +11,7 @@ from app.services.field_classification import (
     get_field_type_class,
     normalize_field_name,
 )
+from app.services.ori_field_value_service import build_field_value_result
 
 
 def _normalize_key(key: Any) -> str:
@@ -40,6 +41,79 @@ def _normalize_bbox(bbox: Any) -> list[float] | None:
 
 def _is_field_object(node: Any) -> bool:
     return isinstance(node, dict) and "value" in node
+
+
+def _map_rh_names_by_role(
+    parsed_fields: list[dict],
+    role_config: dict[str, str] | None = None,
+) -> list[dict]:
+    """
+    按"权利人角色"将通用"权利人名称"映射为角色专属名称（来自 bdc_ocr_v1.7）。
+
+    对 field_type_class=2（权利人信息）的字段：
+    1. 按 (parent_key, line_index) 分组
+    2. 读取每组的"权利人角色"值
+    3. 将"权利人名称"重命名为角色专属名称（如"房屋所有权人"）
+    4. 为证件类字段的 source_name 补充角色前缀
+    """
+    from app.services.field_classification import (
+        RIGHTS_HOLDER_FIELD_NAME_BY_ROLE,
+        RIGHTS_HOLDER_CERTIFICATE_FIELDS,
+    )
+
+    config = role_config or RIGHTS_HOLDER_FIELD_NAME_BY_ROLE
+    if not config:
+        return parsed_fields
+
+    # 收集每组 (parent_key, line_index) 的角色和各字段索引
+    role_by_group: dict[tuple, str] = {}
+    rh_name_indices: list[tuple[tuple, int]] = []
+    cert_field_indices: list[tuple[tuple, int]] = []
+
+    for i, pf in enumerate(parsed_fields):
+        if pf.get("field_type_class") != 2:
+            continue
+        group_key = (pf.get("parent_key"), pf.get("line_index", 0))
+        # 使用 normalized_key 或 field_key 匹配"权利人角色"
+        nk = pf.get("normalized_key") or pf.get("field_key", "")
+
+        if nk == "权利人角色" and pf.get("field_value"):
+            role_by_group[group_key] = str(pf["field_value"]).strip()
+        elif nk == "权利人名称":
+            rh_name_indices.append((group_key, i))
+        elif nk in RIGHTS_HOLDER_CERTIFICATE_FIELDS:
+            cert_field_indices.append((group_key, i))
+
+    # 将"权利人名称"按角色重命名
+    for group_key, idx in rh_name_indices:
+        role = role_by_group.get(group_key, "")
+        if role and role in config:
+            new_name = config[role]
+            parsed_fields[idx]["field_key"] = new_name
+            parsed_fields[idx]["normalized_key"] = new_name
+            # 更新 field_value_result（角色专属名称可能需要重新标准化）
+            parsed_fields[idx]["field_value_result"] = build_field_value_result(
+                new_name, parsed_fields[idx].get("field_value")
+            )
+
+    # 为证件类字段补充角色前缀
+    for group_key, idx in cert_field_indices:
+        role = role_by_group.get(group_key, "")
+        if not role:
+            continue
+        owner_field_name = config.get(role, "")
+        if not owner_field_name:
+            continue
+        pf = parsed_fields[idx]
+        source_name = (pf.get("source_name") or pf.get("field_key") or "").strip()
+        if not source_name:
+            continue
+        prefix = f"{owner_field_name}-"
+        if source_name.startswith(prefix):
+            continue
+        parsed_fields[idx]["source_name"] = f"{prefix}{source_name}"
+
+    return parsed_fields
 
 
 def parse_ocr_result_to_fields(
@@ -97,6 +171,11 @@ def parse_ocr_result_to_fields(
         normalized_key = normalize_field_name(field_key) if apply_normalization else field_key
         # 字段类型分类：1=房屋信息, 2=权利人信息, 3=权证及业务信息
         field_type_class = get_field_type_class(field_key) if apply_normalization else None
+        # 字段值标准化（来自 bdc_ocr_v1.7）
+        # 使用 source_name（业务字段名）进行标准化，因为 field_key 可能是 "value"
+        field_value_str = _to_scalar_string(field_value)
+        fvr_field_name = source_name or (parent_key if field_key == "value" else field_key)
+        fvr = build_field_value_result(fvr_field_name, field_value_str) if apply_normalization else ""
         fields.append({
             "field_key": field_key,
             "field_category": field_category,
@@ -106,13 +185,14 @@ def parse_ocr_result_to_fields(
             "field_type": field_type,
             "parent_key": parent_key,
             "line_index": line_index,
-            "field_value": _to_scalar_string(field_value),
+            "field_value": field_value_str,
             "field_confidence": field_confidence,
             "field_bbox": field_bbox,
             "field_page": field_page,
             # 新增字段（来自 bdc_ocr_v1.7）
             "normalized_key": normalized_key,
             "field_type_class": field_type_class,
+            "field_value_result": fvr,
             "is_select": 0,  # Phase 1: 初始为 0
             "archive_type": archive_type,
         })
@@ -198,6 +278,11 @@ def parse_ocr_result_to_fields(
             )
 
     walk(ocr_json, [], None, 0)
+
+    # 权利人角色映射（来自 bdc_ocr_v1.7）：将通用"权利人名称"按角色重命名
+    if apply_normalization:
+        _map_rh_names_by_role(fields)
+
     return fields
 
 

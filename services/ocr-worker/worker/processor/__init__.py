@@ -18,6 +18,11 @@ from worker.ollama import get_ocr_client, OCRError, OCRTimeoutError
 from worker.ollama.http_client import get_http_ocr_client
 
 
+def _chunked(items: list, size: int) -> list[list]:
+    """将列表分片为多个子列表"""
+    return [items[i : i + size] for i in range(0, len(items), size)]
+
+
 class ResultPublisher:
     """MQ 结果发布器"""
 
@@ -117,6 +122,30 @@ result_publisher = ResultPublisher()
 class OCRProcessor:
     """OCR 处理器"""
 
+    @staticmethod
+    def _merge_batch_results(batch_results: list[dict]) -> dict:
+        """
+        合并多批次 OCR 结果
+
+        - dict 键：后者覆盖前者
+        - list 键（如权利人信息数组）：拼接
+        """
+        if not batch_results:
+            return {}
+        if len(batch_results) == 1:
+            return batch_results[0]
+
+        merged: dict = {}
+        for result in batch_results:
+            if not isinstance(result, dict):
+                continue
+            for key, value in result.items():
+                if key in merged and isinstance(merged[key], list) and isinstance(value, list):
+                    merged[key].extend(value)
+                else:
+                    merged[key] = value
+        return merged
+
     async def process_task(self, payload: dict[str, Any]) -> None:
         """
         处理 OCR 任务
@@ -195,24 +224,40 @@ class OCRProcessor:
         last_error = None
         max_retries = settings.OCR_MAX_RETRIES
 
+        # 按档案类型差异化配置（Feature 4）
+        per_type_config = payload.get("ocr_processing_config", {})
+        max_imgs = int(per_type_config.get("max_imgs_per_request", settings.OCR_MAX_IMGS_PER_REQUEST))
+
+        # 批次图片分片（Feature 3）
+        need_chunking = len(file_paths) > max_imgs
+        chunks = _chunked(file_paths, max_imgs) if need_chunking else [file_paths]
+
         for attempt in range(retry_count, max_retries):
             try:
-                if model_provider == "internal":
-                    # OCR Flow 模式调用
-                    ocr_result = await ocr_client.recognize(
-                        image_paths=file_paths,
-                        img_uuid=None,
-                        img_type=img_type,
-                    )
-                else:
-                    # Ollama 模式调用
-                    ollama_config = payload.get("ollama_config", {})
-                    ocr_result = await ocr_client.recognize(
-                        image_paths=file_paths,
-                        system_prompt=ollama_config.get("system_prompt", ""),
-                        user_prompt=ollama_config.get("user_prompt", ""),
-                        model_name=ollama_config.get("model_name", "qwen2-vl"),
-                    )
+                batch_results: list[dict] = []
+
+                for chunk in chunks:
+                    if model_provider == "internal":
+                        # OCR Flow 模式调用
+                        ocr_result = await ocr_client.recognize(
+                            image_paths=chunk,
+                            img_uuid=None,
+                            img_type=img_type,
+                        )
+                    else:
+                        # Ollama 模式调用
+                        ollama_config = payload.get("ollama_config", {})
+                        ocr_result = await ocr_client.recognize(
+                            image_paths=chunk,
+                            system_prompt=ollama_config.get("system_prompt", ""),
+                            user_prompt=ollama_config.get("user_prompt", ""),
+                            model_name=ollama_config.get("model_name", "qwen2-vl"),
+                        )
+                    if isinstance(ocr_result, dict):
+                        batch_results.append(ocr_result)
+
+                # 合并多批次结果
+                merged_result = self._merge_batch_results(batch_results) if need_chunking else (batch_results[0] if batch_results else {})
 
                 processing_time_ms = int((time.time() - start_time) * 1000)
 
@@ -221,7 +266,7 @@ class OCRProcessor:
                     subtask_id=subtask_id,
                     task_id=task_id,
                     status="SUCCESS",
-                    result_json=ocr_result,
+                    result_json=merged_result,
                     processing_time_ms=processing_time_ms,
                 )
                 return

@@ -327,6 +327,7 @@ class OcrResultFieldResponse(BaseModel):
     is_select: int = 0
     division_id: int
     field_value: str | None
+    field_value_result: str | None = None
     field_confidence: float | None
     field_bbox: list[float] | None
     field_page: int | None
@@ -390,6 +391,7 @@ class OcrResultUnionResponse(BaseModel):
     business_field_id: str
     business_field_name: str
     field_value: str | None
+    field_value_result: str | None = None
     field_confidence: float | None
     source_field_key: str | None
     source_values: dict | None

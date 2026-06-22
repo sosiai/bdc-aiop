@@ -142,12 +142,129 @@ def _normalize_area(value: str) -> str | None:
         return None
 
 
+_BUILDING_NO_RE = re.compile(r"(?<!\d)(\d+)(?=(?:号楼|幢|栋|座))")
+_AREA_LABEL_PATTERNS = [
+    re.compile(r"(?:房屋)?建筑面积\s*[:：]?\s*(-?\d+(?:\.\d+)?)"),
+    re.compile(r"套内建筑面积\s*[:：]?\s*(-?\d+(?:\.\d+)?)"),
+    re.compile(r"房屋面积\s*[:：]?\s*(-?\d+(?:\.\d+)?)"),
+    re.compile(r"调查面积\s*[:：]?\s*(-?\d+(?:\.\d+)?)"),
+]
+
+
+def _extract_building_numbers(value: str) -> list[str]:
+    """从"12号楼"、"三幢"等文本中提取楼幢号数字（来自 bdc_ocr_v1.7）"""
+    text = str(value or "").strip().translate(_FULLWIDTH_DIGIT_TRANS)
+    if not text:
+        return []
+    text = _convert_chinese_numerals(text)
+    numbers = []
+    numbers.extend(_BUILDING_NO_RE.findall(text))
+    if re.fullmatch(r"\d+", text):
+        numbers.append(text)
+    return list(dict.fromkeys(numbers))
+
+
+def _normalize_decimal_text(value: str) -> str:
+    """从文本中提取并归一化小数（来自 bdc_ocr_v1.7）"""
+    text = str(value or "").strip().translate(_FULLWIDTH_DIGIT_TRANS)
+    if not text:
+        return ""
+    match = re.search(r"-?\d+(?:\.\d+)?", text.replace(",", ""))
+    if not match:
+        return _normalize_text(text)
+    try:
+        decimal_value = Decimal(match.group(0)).normalize()
+    except InvalidOperation:
+        return _normalize_text(text)
+    if decimal_value == decimal_value.to_integral():
+        return str(decimal_value.to_integral())
+    return format(decimal_value, "f").rstrip("0").rstrip(".")
+
+
 def _normalize_house_structure(value: str) -> str:
     text = _normalize_text(value)
     for key, canonical in HOUSE_STRUCTURE_CANONICAL_MAP.items():
         if key in text:
             return canonical
     return text
+
+
+# ---------------------------------------------------------------------------
+# 字段值标准化（来自 bdc_ocr_v1.7 build_field_value_result）
+# ---------------------------------------------------------------------------
+
+def build_field_value_result(
+    field_name: str,
+    field_value: str | None,
+    field_value_mapping: dict[str, dict[str, str]] | None = None,
+) -> str:
+    """
+    将 OCR 提取的字段值标准化为规范格式（来自 bdc_ocr_v1.7）。
+
+    规则：
+    - 日期字段 → yyyy-MM-dd
+    - 总层数 → 首个数字
+    - 楼幢号 → 提取楼幢号数字
+    - 面积字段 → 提取小数
+    - 房屋结构 → 标准化词汇（钢混→钢筋混凝土）
+    - 现不动产权证号 → 去除 Xx 前缀
+    - 人名/坐落/室号部位 → 归一化文本
+    - 未知字段 → 原值不变
+    """
+    original_field_name = str(field_name or "").strip()
+    std_name = FIELD_ALIAS_MAP.get(original_field_name, original_field_name)
+    value = str(field_value or "").strip()
+    if not value:
+        return ""
+
+    if std_name == "登记时间":
+        parsed_date = _parse_and_format_date(value)
+        return parsed_date if parsed_date is not None else value
+
+    if std_name == "总层数":
+        normalized = _normalize_text(value)
+        digits = re.findall(r"\d+", normalized)
+        if digits:
+            return digits[0]
+        return normalized or value
+
+    if std_name == "楼幢号":
+        numbers = _extract_building_numbers(value)
+        if numbers:
+            return numbers[0]
+        return _normalize_text(value) or value
+
+    if std_name == "房屋面积":
+        text = value.translate(_FULLWIDTH_DIGIT_TRANS)
+        compact_text = text.replace(",", "")
+        for pattern in _AREA_LABEL_PATTERNS:
+            matches = pattern.findall(compact_text)
+            if matches:
+                return matches[-1]
+        match = re.search(r"-?\d+(?:\.\d+)?", compact_text)
+        if match:
+            return match.group(0)
+        return _normalize_text(value) or value
+
+    if std_name == "房屋结构":
+        normalized = _normalize_house_structure(value)
+        return normalized or value
+
+    if std_name == "现不动产权证号":
+        normalized = _normalize_text(value)
+        return normalized.lstrip("Xx")
+
+    if std_name == "房屋性质":
+        mapping = (field_value_mapping or {}).get("房屋性质", {})
+        mapped_value = mapping.get(value, value)
+        normalized = _normalize_text(mapped_value)
+        return normalized or mapped_value
+
+    if std_name in {"房屋所有权人", "坐落", "室号部位"}:
+        normalized = _normalize_text(value)
+        return normalized or value
+
+    return value
 
 
 # ---------------------------------------------------------------------------

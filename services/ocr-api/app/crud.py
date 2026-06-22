@@ -1025,7 +1025,8 @@ async def retry_subtask(
 
     # 重置子任务状态
     subtask.status = SubtaskStatus.PENDING
-    subtask.retry_count = subtask.retry_count + 1
+    # 手动重试重置重试计数，否则 worker 的 range(retry_count, max_retries) 不会执行任何尝试
+    subtask.retry_count = 0
     subtask.error_message = None
     subtask.started_at = None
     subtask.completed_at = None
@@ -1057,7 +1058,9 @@ async def retry_subtask(
 
     # 发送 MQ 消息
     from app.core.mq import mq_producer
-    from app.core.config import settings
+    from app.core.config import settings, get_ocr_processing_config
+
+    payload["ocr_processing_config"] = get_ocr_processing_config(subtask.archive_type)
 
     queue_name = subtask.queue_name or settings.OCR_QUEUE_NORMAL
     priority = task.priority.value if hasattr(task.priority, 'value') else task.priority
@@ -1136,7 +1139,8 @@ async def retry_single_subtask(
 
     # 重置子任务状态
     subtask.status = SubtaskStatus.PENDING
-    subtask.retry_count = subtask.retry_count + 1
+    # 手动重试重置重试计数，否则 worker 的 range(retry_count, max_retries) 不会执行任何尝试
+    subtask.retry_count = 0
     subtask.error_message = None
     subtask.started_at = None
     subtask.completed_at = None
@@ -1168,7 +1172,9 @@ async def retry_single_subtask(
 
     # 发送 MQ 消息
     from app.core.mq import mq_producer
-    from app.core.config import settings
+    from app.core.config import settings, get_ocr_processing_config
+
+    payload["ocr_processing_config"] = get_ocr_processing_config(subtask.archive_type)
 
     queue_name = subtask.queue_name or settings.OCR_QUEUE_NORMAL
     priority = task.priority.value if hasattr(task.priority, 'value') else task.priority
@@ -2216,6 +2222,7 @@ async def create_ocr_result_fields(
             is_select=field_data.get("is_select", 0),
             division_id=field_data.get("division_id", result_division_id),
             field_value=field_data.get("field_value"),
+            field_value_result=field_data.get("field_value_result"),
             field_confidence=field_data.get("field_confidence"),
             field_bbox=field_data.get("field_bbox"),
             field_page=field_page,
@@ -2835,14 +2842,14 @@ async def get_batch_ocr_stats(
     Returns:
         每个有 OCR 任务的批次的统计字典列表
     """
-    from sqlalchemy import case as sa_case
+    from sqlalchemy import case as sa_case, cast as sa_cast, String as sa_String
 
-    # 任务级统计
+    # 任务级统计：用 cast 绕过 SQLAlchemy 对 enum 列的自动类型推断
     task_q = (
         select(
             OcrTask.batch_id,
             func.count(OcrTask.id).label("task_count"),
-            func.sum(sa_case((OcrTask.status == TaskStatus.COMPLETED, 1), else_=0)).label("completed_count"),
+            func.sum(sa_case((sa_cast(OcrTask.status, sa_String) == TaskStatus.COMPLETED.value, 1), else_=0)).label("completed_count"),
         )
         .where(OcrTask.is_deleted == False, OcrTask.batch_id.isnot(None))
     )
@@ -2863,7 +2870,7 @@ async def get_batch_ocr_stats(
         select(
             OcrTask.batch_id,
             func.count(OcrSubtask.id).label("subtask_total"),
-            func.sum(sa_case((OcrSubtask.status == SubtaskStatus.COMPLETED, 1), else_=0)).label("subtask_completed"),
+            func.sum(sa_case((sa_cast(OcrSubtask.status, sa_String) == SubtaskStatus.COMPLETED.value, 1), else_=0)).label("subtask_completed"),
         )
         .join(OcrSubtask, OcrSubtask.task_id == OcrTask.id)
         .where(
