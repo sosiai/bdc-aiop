@@ -42,7 +42,7 @@ function convertBusinessField(apiField: {
 function convertOcrModel(apiModel: {
   id: number
   model_name: string
-  provider: "ollama" | "internal" | "custom"
+  provider: "ollama" | "internal" | "custom" | "ceyuan" | "paddleocr" | "http" | "aliyun" | "ppocrv6"
 }): OcrModel {
   return {
     id: String(apiModel.id),

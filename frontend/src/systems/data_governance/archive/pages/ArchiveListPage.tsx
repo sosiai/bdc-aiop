@@ -48,6 +48,10 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
+import {
+  getFileStatusConfig,
+  getPreprocessFlagConfig,
+} from "@/lib/status-config"
 import { useDebounce } from "@/hooks/useDebounce"
 import {
   Pagination,
@@ -73,6 +77,10 @@ interface ArchiveTypeGroup {
   typeName: string
   files: ArchiveFileResponse[]
   archiveId: number
+  /** 档案级预处理状态（Archive.file_status） */
+  fileStatus: string
+  /** 预处理失败原因 */
+  preprocessFailReason?: string
 }
 
 /** 缩放级别 */
@@ -164,6 +172,8 @@ export function ArchiveListPage() {
           typeName,
           files,
           archiveId: a.id,
+          fileStatus: a.file_status,
+          preprocessFailReason: a.preprocess_fail_reason,
         })
       }
 
@@ -523,6 +533,12 @@ export function ArchiveListPage() {
                     const isCollapsed = collapsedTypes.has(
                       `${group.archiveId}-${group.typeCode}`,
                     )
+                    const fileStatusConfig = getFileStatusConfig(
+                      group.fileStatus,
+                    )
+                    const preprocessedCount = group.files.filter(
+                      (f) => f.is_preprocessed,
+                    ).length
                     return (
                       <div key={`${group.archiveId}-${group.typeCode}`}>
                         {/* 类型分组标题 */}
@@ -540,12 +556,28 @@ export function ArchiveListPage() {
                           ) : (
                             <ChevronDown className="h-4 w-4 shrink-0" />
                           )}
-                          <span className="truncate">{group.typeName}</span>
+                          <span className="truncate min-w-0 flex-1 text-left">
+                            {group.typeName}
+                          </span>
                           <Badge
                             variant="secondary"
-                            className="ml-auto shrink-0 text-[10px] h-4 px-1.5"
+                            className={cn(
+                              "shrink-0 text-[10px] h-4 px-1.5",
+                              fileStatusConfig.className,
+                            )}
+                            title={
+                              group.preprocessFailReason ??
+                              fileStatusConfig.label
+                            }
                           >
-                            {group.files.length}
+                            {fileStatusConfig.label}
+                          </Badge>
+                          <Badge
+                            variant="secondary"
+                            className="shrink-0 text-[10px] h-4 px-1.5"
+                            title="已预处理 / 文件总数"
+                          >
+                            {preprocessedCount}/{group.files.length}
                           </Badge>
                         </button>
                         {/* 文件列表 */}
@@ -568,6 +600,19 @@ export function ArchiveListPage() {
                                     setRotation(0)
                                   }}
                                 >
+                                  <span
+                                    className={cn(
+                                      "h-1.5 w-1.5 shrink-0 rounded-full",
+                                      getPreprocessFlagConfig(
+                                        file.is_preprocessed,
+                                      ).className,
+                                    )}
+                                    title={
+                                      getPreprocessFlagConfig(
+                                        file.is_preprocessed,
+                                      ).label
+                                    }
+                                  />
                                   <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                                   <span className="truncate flex-1">
                                     {file.file_name}

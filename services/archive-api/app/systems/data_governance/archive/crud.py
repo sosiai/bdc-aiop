@@ -564,6 +564,7 @@ def get_batch_stats(*, session: Session, batch_id: int) -> dict:
             "file_count": batch.total_count,
             "preprocessed_count": batch.success_count or 0,
             "pending_count": max(0, batch.total_count - batch.processed_count),
+            "failed_count": batch.failed_count or 0,
             "no_file_count": batch.no_file_count or no_file_count,
             "version": batch.last_progress_at.isoformat() if batch.last_progress_at else "",
         }
@@ -615,7 +616,18 @@ def get_batch_stats(*, session: Session, batch_id: int) -> dict:
     )
     pending_count = session.exec(pending_stmt).first() or 0
 
-    # 6. 无档案文件数
+    # 6. 预处理失败文件数 (file_status = FAILED)
+    failed_stmt = select(func.count(ArchiveFile.id)).join(
+        Archive, ArchiveFile.archive_id == Archive.id
+    ).where(
+        Archive.batch_id == batch_id,
+        Archive.is_deleted.is_(False),
+        ArchiveFile.is_deleted.is_(False),
+        Archive.file_status == ArchiveFileStatus.FAILED
+    )
+    failed_count = session.exec(failed_stmt).first() or 0
+
+    # 7. 无档案文件数
     no_file_stmt = select(func.count(Archive.id)).where(
         Archive.batch_id == batch_id,
         Archive.has_file == False,
@@ -630,6 +642,7 @@ def get_batch_stats(*, session: Session, batch_id: int) -> dict:
         "file_count": file_count,
         "preprocessed_count": preprocessed_count,
         "pending_count": pending_count,
+        "failed_count": failed_count,
         "no_file_count": no_file_count,
         "version": "",
     }

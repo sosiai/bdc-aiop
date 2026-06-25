@@ -120,6 +120,18 @@ export function TaskListPage() {
     loadTasks(1)
   }, [loadTasks])
 
+  // 存在处理中任务时轮询刷新，让进度实时
+  const hasProcessing = tasks.some(
+    (t) => t.status === "processing" || t.status === "pending",
+  )
+  useEffect(() => {
+    if (!hasProcessing) return
+    const timer = setInterval(() => {
+      void loadTasks(page)
+    }, 5000)
+    return () => clearInterval(timer)
+  }, [hasProcessing, page, loadTasks])
+
   // 刷新
   const handleRefresh = () => {
     loadTasks(page)

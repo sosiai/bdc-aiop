@@ -67,7 +67,7 @@ class Settings(BaseSettings):
     ALIYUN_OCR_ENDPOINT: str = "ocr.cn-shanghai.aliyuncs.com"
 
     # OCR Settings
-    OCR_TIMEOUT: int = 300
+    OCR_TIMEOUT: int = 900
     OCR_MAX_RETRIES: int = 3
     OCR_MAX_IMGS_PER_REQUEST: int = 10  # 每次 recognize() 调用的最大图片数（来自 bdc_ocr_v1.7）
 

@@ -256,7 +256,11 @@ export function ArchiveBatchListPage() {
       const stats = await archiveApi.getBatchStats(batchId)
       if (!stats) return
       setBatchStats(prev => {
-        if (prev?.version === stats.version && prev?.preprocessed_count === stats.preprocessed_count) {
+        if (
+          prev?.version === stats.version &&
+          prev?.preprocessed_count === stats.preprocessed_count &&
+          prev?.failed_count === stats.failed_count
+        ) {
           return prev
         }
         return stats
@@ -1630,6 +1634,14 @@ WHERE ${whereClause}`
                           </span>
                           <span className="font-medium">
                             {batchStats.business_count || 0}
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-muted-foreground">
+                            预处理失败
+                          </span>
+                          <span className="font-medium text-red-600">
+                            {batchStats.failed_count || 0}
                           </span>
                         </div>
                         <div className="flex justify-between">

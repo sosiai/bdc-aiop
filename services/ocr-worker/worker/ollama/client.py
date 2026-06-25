@@ -75,6 +75,8 @@ class OllamaClient:
             ],
             "stream": False,
             "options": {"temperature": 0.1},
+            # 让模型常驻显存，避免每个子任务都触发冷加载导致超时
+            "keep_alive": "30m",
         }
 
         try:

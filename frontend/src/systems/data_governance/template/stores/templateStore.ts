@@ -129,7 +129,7 @@ interface SystemDataState {
   ocrModels: Array<{
     id: string
     name: string
-    provider: "internal" | "ollama" | "custom"
+    provider: "internal" | "ollama" | "custom" | "ceyuan" | "paddleocr" | "http" | "aliyun" | "ppocrv6"
   }>
   loadingBusinessFields: boolean
   loadingArchiveTypes: boolean
@@ -266,7 +266,7 @@ export interface TemplateStore
     models: Array<{
       id: string
       name: string
-      provider: "internal" | "ollama" | "custom"
+      provider: "internal" | "ollama" | "custom" | "ceyuan" | "paddleocr" | "http" | "aliyun" | "ppocrv6"
     }>,
   ) => void
   setLoadingBusinessFields: (loading: boolean) => void

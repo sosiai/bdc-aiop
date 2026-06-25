@@ -22,6 +22,16 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -84,6 +94,11 @@ export function TaskDetailPage({ taskId }: TaskDetailPageProps) {
   const [subtasks, setSubtasks] = useState<OcrSubtaskResponse[]>([])
   const [loading, setLoading] = useState(true)
   const [operating, setOperating] = useState(false)
+  const [confirmState, setConfirmState] = useState<{
+    title: string
+    description: string
+    onConfirm: () => void | Promise<void>
+  } | null>(null)
 
   // 子任务列表状态
   const [subtaskExpanded, setSubtaskExpanded] = useState(false)
@@ -215,8 +230,14 @@ export function TaskDetailPage({ taskId }: TaskDetailPageProps) {
     }
   }
 
-  const handleCancel = async () => {
-    if (!confirm("确定要取消该任务吗？")) return
+  const handleCancel = () =>
+    setConfirmState({
+      title: "取消任务",
+      description: "确定要取消该任务吗？取消后无法恢复。",
+      onConfirm: doCancel,
+    })
+
+  const doCancel = async () => {
     setOperating(true)
     try {
       const res = await ocrApi.cancelTask(taskId)
@@ -233,8 +254,14 @@ export function TaskDetailPage({ taskId }: TaskDetailPageProps) {
     }
   }
 
-  const handleRetryTask = async () => {
-    if (!confirm("确定要重试所有失败的子任务吗？")) return
+  const handleRetryTask = () =>
+    setConfirmState({
+      title: "重试失败子任务",
+      description: "确定要重试该任务中所有失败的子任务吗？",
+      onConfirm: doRetryTask,
+    })
+
+  const doRetryTask = async () => {
     setOperating(true)
     try {
       const res = await ocrApi.retryTask(taskId)
@@ -251,8 +278,14 @@ export function TaskDetailPage({ taskId }: TaskDetailPageProps) {
     }
   }
 
-  const handleRetrySubtask = async (subtaskId: string) => {
-    if (!confirm("确定要重试该子任务吗？")) return
+  const handleRetrySubtask = (subtaskId: string) =>
+    setConfirmState({
+      title: "重试子任务",
+      description: "确定要重试该子任务吗？",
+      onConfirm: () => doRetrySubtask(subtaskId),
+    })
+
+  const doRetrySubtask = async (subtaskId: string) => {
     setOperating(true)
     try {
       const res = await ocrApi.retrySubtask(subtaskId)
@@ -715,6 +748,33 @@ export function TaskDetailPage({ taskId }: TaskDetailPageProps) {
         )}
       </div>
 
+      {/* 操作确认对话框 */}
+      <AlertDialog
+        open={!!confirmState}
+        onOpenChange={(open) => !open && setConfirmState(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{confirmState?.title}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirmState?.description}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={async () => {
+                const fn = confirmState?.onConfirm
+                setConfirmState(null)
+                if (fn) await fn()
+              }}
+            >
+              确认
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       {/* D. OCR 结果 Sheet */}
       <Sheet open={resultSheetOpen} onOpenChange={setResultSheetOpen}>
         <SheetContent className="sm:max-w-lg overflow-y-auto">
@@ -749,9 +809,7 @@ export function TaskDetailPage({ taskId }: TaskDetailPageProps) {
                 <Skeleton className="h-4 w-5/6" />
               </div>
             ) : resultJson ? (
-              <pre className="text-xs font-mono bg-slate-50 dark:bg-slate-800 p-3 rounded border border-slate-200 dark:border-slate-700 overflow-auto max-h-[70vh] whitespace-pre-wrap break-all">
-                {JSON.stringify(resultJson, null, 2)}
-              </pre>
+              <ResultFieldsView resultJson={resultJson} />
             ) : (
               <div className="text-sm text-slate-500 text-center py-8">
                 暂无解析结果
@@ -765,6 +823,79 @@ export function TaskDetailPage({ taskId }: TaskDetailPageProps) {
 }
 
 // ---------- 子组件 ----------
+
+function ResultFieldsView({
+  resultJson,
+}: {
+  resultJson: Record<string, unknown>
+}) {
+  // OCR 结果字段可能在顶层 fields，或嵌套在 raw_json.fields
+  const rawFields =
+    (Array.isArray((resultJson as { fields?: unknown }).fields)
+      ? (resultJson as { fields: unknown[] }).fields
+      : Array.isArray(
+            (resultJson as { raw_json?: { fields?: unknown } }).raw_json?.fields,
+          )
+        ? ((resultJson as { raw_json: { fields: unknown[] } }).raw_json.fields)
+        : []) as Array<Record<string, unknown>>
+
+  const rows = rawFields.map((f) => ({
+    name: String(f.field_name ?? f.name ?? f.key ?? "-"),
+    value: String(f.field_value ?? f.value ?? ""),
+    confidence:
+      f.confidence != null && !Number.isNaN(Number(f.confidence))
+        ? Number(f.confidence)
+        : null,
+  }))
+
+  return (
+    <div className="space-y-3">
+      {rows.length > 0 ? (
+        <div className="rounded border border-slate-200 dark:border-slate-700 overflow-hidden">
+          <Table>
+            <TableHeader>
+              <TableRow className="bg-slate-50 dark:bg-slate-700/50">
+                <TableHead className="p-2.5 text-xs font-bold">字段</TableHead>
+                <TableHead className="p-2.5 text-xs font-bold">识别值</TableHead>
+                <TableHead className="p-2.5 text-xs font-bold w-16 text-right">
+                  置信度
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((r, i) => (
+                <TableRow key={`${r.name}-${i}`}>
+                  <TableCell className="p-2.5 text-xs text-slate-500 align-top whitespace-nowrap">
+                    {r.name}
+                  </TableCell>
+                  <TableCell className="p-2.5 text-xs align-top break-all">
+                    {r.value || <span className="text-slate-400">—</span>}
+                  </TableCell>
+                  <TableCell className="p-2.5 text-xs text-right text-slate-400 align-top">
+                    {r.confidence != null
+                      ? `${Math.round(r.confidence * 100)}%`
+                      : "—"}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      ) : (
+        <div className="text-xs text-slate-500">未识别到结构化字段</div>
+      )}
+
+      <details className="text-xs">
+        <summary className="cursor-pointer text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 select-none">
+          查看原始 JSON
+        </summary>
+        <pre className="mt-2 font-mono bg-slate-50 dark:bg-slate-800 p-3 rounded border border-slate-200 dark:border-slate-700 overflow-auto max-h-[50vh] whitespace-pre-wrap break-all">
+          {JSON.stringify(resultJson, null, 2)}
+        </pre>
+      </details>
+    </div>
+  )
+}
 
 function InfoItem({ label, value }: { label: string; value: string }) {
   return (

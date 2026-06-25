@@ -111,6 +111,7 @@ export interface BatchStatsResponse {
   file_count: number
   preprocessed_count: number
   pending_count: number
+  failed_count: number
   no_file_count: number
   version: string
 }

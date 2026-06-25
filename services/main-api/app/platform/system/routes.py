@@ -636,12 +636,15 @@ def list_ocr_models(
     """
     allowed_division_ids = _get_allowed_division_ids(session, current_user)
     query = select(OcrModel).where(OcrModel.is_active == is_active)
-    query = _apply_division_scope(
-        query,
-        division_column=OcrModel.division_id,
-        requested_division_id=division_id,
-        allowed_division_ids=allowed_division_ids,
-    )
+    # OCR 模型 division_id=0 表示全局共享模型，对所有区县可见；
+    # 因此按区县过滤时必须额外放行 division_id=0 的模型。
+    if division_id is not None:
+        _ensure_division_access(division_id, allowed_division_ids)
+        query = query.where(
+            (OcrModel.division_id == division_id) | (OcrModel.division_id == 0)
+        )
+    elif allowed_division_ids is not None:
+        query = query.where(OcrModel.division_id.in_([*allowed_division_ids, 0]))
 
     if provider:
         query = query.where(OcrModel.provider == provider)

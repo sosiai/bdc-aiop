@@ -45,6 +45,12 @@ export const OCR_MODELS = [
     provider: "ceyuan" as const,
     description: "测绘院大模型，需要配置 workflow_id",
   },
+  {
+    id: "ppocrv6",
+    name: "PP-OCRv6",
+    provider: "ppocrv6" as const,
+    description: "本地 PP-OCRv6 模型，适合中文文档/表格识别",
+  },
 ]
 
 /** 最大提示词长度 */

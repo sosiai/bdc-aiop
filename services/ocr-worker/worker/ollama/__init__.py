@@ -86,6 +86,7 @@ class OllamaOCRClient:
             ],
             "stream": False,
             "options": {"temperature": 0.1},
+            "keep_alive": "30m",  # 防止模型在分片请求间被卸载，减少重复加载开销
         }
 
         logger.info(f"Ollama 请求: model={model_name}, base_url={settings.OLLAMA_BASE_URL}, 图片数量={len(images)}")
@@ -865,12 +866,101 @@ class AliyunOCRClient:
         return fields
 
 
+class PPOCRv6Client:
+    """PP-OCRv6 Studio 客户端（本地 PP-OCRv6 模型，适合中文文档/表格识别）"""
+
+    async def recognize(
+        self,
+        image_paths: list[str],
+        system_prompt: str,
+        user_prompt: str,
+        model_name: str = "ppocrv6",
+    ) -> dict[str, Any]:
+        """调用 PP-OCRv6 Studio API 进行 OCR"""
+        import httpx
+        from minio import Minio
+
+        results = []
+        for path in image_paths:
+            try:
+                minio_client = Minio(
+                    settings.MINIO_ENDPOINT,
+                    access_key=settings.MINIO_ACCESS_KEY,
+                    secret_key=settings.MINIO_SECRET_KEY,
+                    secure=settings.MINIO_SECURE,
+                )
+                response = minio_client.get_object(settings.MINIO_BUCKET, path)
+                image_data = response.read()
+                response.close()
+                response.release_conn()
+            except Exception as e:
+                raise OCRError(f"读取图片失败 {path}: {str(e)}")
+
+            filename = path.split("/")[-1]
+            content_type = "image/png" if filename.endswith(".png") else "image/jpeg"
+
+            try:
+                async with httpx.AsyncClient(timeout=settings.OCR_TIMEOUT) as client:
+                    resp = await client.post(
+                        f"{settings.PPOCRV6_BASE_URL}/ocr",
+                        files={"file": (filename, image_data, content_type)},
+                        params={"save": "false"},
+                    )
+                    if resp.status_code != 200:
+                        raise OCRError(f"PPOCRv6 响应异常: {resp.status_code} {resp.text[:200]}")
+
+                    data = resp.json()
+                    lines = data.get("lines", [])
+                    text = data.get("text", "") or "\n".join(
+                        l.get("text", "") for l in lines
+                    )
+                    results.append({
+                        "text": text,
+                        "lines": lines,
+                        "tables": data.get("tables", []),
+                    })
+            except httpx.TimeoutException:
+                raise OCRError(f"PPOCRv6 请求超时: {path}")
+            except OCRError:
+                raise
+            except Exception as e:
+                raise OCRError(f"PPOCRv6 识别失败 {path}: {str(e)}")
+
+        return self._parse_results(results)
+
+    def _parse_results(self, results: list[dict]) -> dict[str, Any]:
+        """解析 PPOCRv6 结果为统一格式
+
+        PP-OCRv6 返回格式: lines[].text, lines[].box ([x, y, w, h])
+        无 confidence 字段，默认为 1.0
+        """
+        all_text_parts = []
+        all_fields = []
+
+        for r in results:
+            all_text_parts.append(r.get("text", ""))
+            for line in r.get("lines", []):
+                all_fields.append({
+                    "field_name": "",
+                    "field_value": line.get("text", ""),
+                    "confidence": line.get("confidence", 1.0),
+                    "bbox": line.get("box"),
+                })
+
+        full_text = "\n".join(all_text_parts)
+        return {
+            "text": full_text,
+            "fields": all_fields,
+            "raw": results,
+        }
+
+
 def get_ocr_client(provider: str):
     """
     根据 provider 获取对应的 OCR 客户端
 
     Args:
-        provider: "internal" | "ollama" | "paddleocr" | "http" | "aliyun"
+        provider: "internal" | "ollama" | "paddleocr" | "http" | "aliyun" | "ppocrv6"
 
     Returns:
         对应的 OCR 客户端实例
@@ -890,7 +980,10 @@ def get_ocr_client(provider: str):
     elif provider == "aliyun":
         logger.info("使用阿里云 OCR 客户端")
         return AliyunOCRClient()
+    elif provider == "ppocrv6":
+        logger.info("使用 PP-OCRv6 Studio 客户端")
+        return PPOCRv6Client()
     else:
-        # 默认使用 Ollama
-        logger.warning(f"未知的 provider: {provider}，默认使用 Ollama")
-        return OllamaOCRClient()
+        # 默认使用 PP-OCRv6
+        logger.warning(f"未知的 provider: {provider}，默认使用 PP-OCRv6")
+        return PPOCRv6Client()
