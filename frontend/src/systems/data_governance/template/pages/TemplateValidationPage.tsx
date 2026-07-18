@@ -30,6 +30,10 @@ import { TemplateSaver } from "../components/TemplateSaver"
 import { ValidationStepBar } from "../components/ValidationStepBar"
 import { ValidationWorkbenchHeader } from "../components/ValidationWorkbenchHeader"
 import { generateUserPrompt } from "../utils/promptGenerator"
+import {
+  buildNextTemplateName,
+  shouldAutoGenerateTemplateName,
+} from "../utils/templateName"
 
 export function TemplateValidationPage() {
   const navigate = useNavigate()
@@ -239,9 +243,9 @@ export function TemplateValidationPage() {
     if (currentTemplateId) return
 
     if (archiveTypeLabel) {
-      const currentName = useTemplateStore.getState().templateName.trim()
-      const autoNamePattern = /OCR 模板 v1\.0(?:-\d{3})?$/
-      if (currentName && !autoNamePattern.test(currentName)) return
+      const { currentTemplateId: latestTemplateId, templateName: currentName } =
+        useTemplateStore.getState()
+      if (!shouldAutoGenerateTemplateName(currentName, latestTemplateId)) return
 
       const loadNextTemplateName = async () => {
         try {
@@ -254,21 +258,27 @@ export function TemplateValidationPage() {
             archive_type: archiveTypeCode,
           })
 
-          const prefix = `${archiveTypeLabel} OCR 模板 v1.0-`
-          const usedNumbers = resp.data
-            .map((t: { name?: string }) => t.name?.trim() ?? "")
-            .filter((name: string) => name.startsWith(prefix))
-            .map((name: string) => {
-              const suffix = name.slice(prefix.length)
-              return /^\d{3}$/.test(suffix) ? Number(suffix) : 0
-            })
-            .filter((num: number) => num > 0)
-
-          const next = (usedNumbers.length > 0 ? Math.max(...usedNumbers) : 0) + 1
-          const nextName = `${prefix}${String(next).padStart(3, "0")}`
+          const nextName = buildNextTemplateName(
+            archiveTypeLabel,
+            resp.data.map((t: { name?: string }) => t.name ?? ""),
+          )
+          const {
+            currentTemplateId: newestTemplateId,
+            templateName: newestName,
+          } = useTemplateStore.getState()
+          if (!shouldAutoGenerateTemplateName(newestName, newestTemplateId)) {
+            return
+          }
           setTemplateName(nextName)
         } catch (error) {
           console.error("加载模板名称序号失败:", error)
+          const {
+            currentTemplateId: newestTemplateId,
+            templateName: newestName,
+          } = useTemplateStore.getState()
+          if (!shouldAutoGenerateTemplateName(newestName, newestTemplateId)) {
+            return
+          }
           setTemplateName(`${archiveTypeLabel} OCR 模板 v1.0-001`)
         }
       }

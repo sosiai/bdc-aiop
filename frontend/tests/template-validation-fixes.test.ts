@@ -11,6 +11,10 @@
 
 import { describe, expect, it } from "vitest"
 import { isValidBBox } from "../src/systems/data_governance/template/utils/bbox"
+import {
+  buildNextTemplateName,
+  shouldAutoGenerateTemplateName,
+} from "../src/systems/data_governance/template/utils/templateName"
 
 // ============================================================
 // Test 1: isValidBBox 零值检测
@@ -250,5 +254,34 @@ describe("TemplateValidationPage 集成", () => {
 
     expect(typeof page.TemplateValidationPage).toBe("function")
     expect(typeof stepBar.ValidationStepBar).toBe("function")
+  })
+})
+
+// ============================================================
+// Test 8: 新建模板保存后不应被迟到的自动命名覆盖
+// ============================================================
+describe("模板自动命名", () => {
+  it("已有 currentTemplateId 时不应自动覆盖模板名称", () => {
+    expect(
+      shouldAutoGenerateTemplateName("现权证 OCR 模板 v1.0-001", "21"),
+    ).toBe(false)
+  })
+
+  it("仅空白或自动生成格式的未保存模板允许自动命名", () => {
+    expect(shouldAutoGenerateTemplateName("", null)).toBe(true)
+    expect(
+      shouldAutoGenerateTemplateName("现权证 OCR 模板 v1.0-001", null),
+    ).toBe(true)
+    expect(shouldAutoGenerateTemplateName("人工命名模板", null)).toBe(false)
+  })
+
+  it("应按已有模板序号生成下一个名称", () => {
+    expect(
+      buildNextTemplateName("现权证", [
+        "现权证 OCR 模板 v1.0-001",
+        "现权证 OCR 模板 v1.0-003",
+        "抵押 OCR 模板 v1.0-009",
+      ]),
+    ).toBe("现权证 OCR 模板 v1.0-004")
   })
 })

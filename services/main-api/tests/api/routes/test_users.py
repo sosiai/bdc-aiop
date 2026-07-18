@@ -7,7 +7,10 @@ from sqlmodel import Session, select
 from app import crud
 from app.core.config import settings
 from app.core.security import verify_password
+from app.api.deps import get_current_user
 from app.models import User, UserCreate
+from app.platform.auth.models import PlatformUser
+from app.main import app
 from tests.utils.user import create_random_user
 from tests.utils.utils import random_email, random_lower_string
 
@@ -32,6 +35,32 @@ def test_get_users_normal_user_me(
     assert current_user["is_active"] is True
     assert current_user["is_superuser"] is False
     assert current_user["email"] == settings.EMAIL_TEST_USER
+
+
+def test_get_users_me_supports_platform_user(client: TestClient) -> None:
+    platform_user = PlatformUser(
+        id=1,
+        username="admin",
+        real_name="管理员",
+        email="admin@bdc-aiop.local",
+        hashed_password="unused",
+        is_active=True,
+        is_superuser=True,
+    )
+
+    app.dependency_overrides[get_current_user] = lambda: platform_user
+    try:
+        r = client.get(f"{settings.API_V1_STR}/users/me")
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+
+    assert r.status_code == 200
+    current_user = r.json()
+    assert current_user["id"] == "1"
+    assert current_user["username"] == "admin"
+    assert current_user["real_name"] == "管理员"
+    assert current_user["email"] == "admin@bdc-aiop.local"
+    assert current_user["is_superuser"] is True
 
 
 def test_create_user_new_email(

@@ -56,6 +56,7 @@ class UserProfileResponse(BaseModel):
     phone: Optional[str] = None
     avatar_url: Optional[str] = None
     is_active: bool
+    is_superuser: bool = False
     last_login_at: Optional[datetime] = None
     last_login_ip: Optional[str] = None
     created_at: Optional[datetime] = None

@@ -24,6 +24,8 @@ from app.models import (
     UserUpdate,
     UserUpdateMe,
 )
+from app.platform.auth.models import PlatformUser
+from app.platform.auth.schemas import UserProfileResponse
 from app.utils import generate_new_account_email, send_email
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -120,12 +122,39 @@ def update_password_me(
     return Message(message="Password updated successfully")
 
 
-@router.get("/me", response_model=UserPublic)
-def read_user_me(current_user: CurrentUser) -> Any:
+@router.get("/me", response_model=UserProfileResponse)
+def read_user_me(current_user: CurrentUser) -> UserProfileResponse:
     """
     Get current user.
     """
-    return current_user
+    if isinstance(current_user, PlatformUser):
+        return UserProfileResponse(
+            id=str(current_user.id),
+            username=current_user.username,
+            real_name=current_user.real_name,
+            email=current_user.email,
+            phone=current_user.phone,
+            avatar_url=current_user.avatar_url,
+            is_active=current_user.is_active,
+            is_superuser=current_user.is_superuser,
+            last_login_at=current_user.last_login_at,
+            last_login_ip=current_user.last_login_ip,
+            created_at=current_user.created_at,
+        )
+
+    return UserProfileResponse(
+        id=str(current_user.id),
+        username=current_user.email,
+        real_name=current_user.full_name or current_user.email,
+        email=current_user.email,
+        phone=None,
+        avatar_url=None,
+        is_active=current_user.is_active,
+        is_superuser=current_user.is_superuser,
+        last_login_at=None,
+        last_login_ip=None,
+        created_at=current_user.created_at,
+    )
 
 
 @router.delete("/me", response_model=Message)
