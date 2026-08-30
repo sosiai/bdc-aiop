@@ -15,6 +15,7 @@ from app.systems.data_governance.archive.models import (
     ArchiveBatchStatus,
     ArchiveFile,
     ArchiveFileStatus,
+    ArchiveType,
     BusinessSource,
 )
 
@@ -22,6 +23,29 @@ from app.systems.data_governance.archive.models import (
 def get_datetime_utc() -> datetime:
     """获取当前 UTC 时间"""
     return datetime.now(timezone.utc)
+
+
+def _resolve_archive_type_values(*, session: Session, archive_type: str) -> list[str]:
+    """将 archive_type 参数解析为所有等价的 type_code 列表。
+
+    bdc_archive.archive_type 中可能存的是旧 code（如 REGISTER_APPLICATION）、
+    新 code（如 djsqs）或中文名称。通过 bdc_archive_type 表按 type_name
+    桥接所有等价 code，确保精确匹配能命中历史数据。
+    """
+    values = {archive_type}
+    row = session.exec(
+        select(ArchiveType).where(ArchiveType.type_code == archive_type)
+    ).first()
+    if row:
+        values.add(row.type_name)
+        # 找到所有共享同一 type_name 的 code（新旧 code 互相桥接）
+        siblings = session.exec(
+            select(ArchiveType.type_code).where(
+                ArchiveType.type_name == row.type_name
+            )
+        ).all()
+        values.update(siblings)
+    return list(values)
 
 
 # ============================================================================
@@ -65,14 +89,19 @@ def get_archive_batches(
     archive_type: str | None = None,
 ) -> tuple[list[ArchiveBatch], int]:
     """获取档案批次列表"""
+    resolved_types = (
+        _resolve_archive_type_values(session=session, archive_type=archive_type)
+        if archive_type is not None
+        else None
+    )
     statement = select(ArchiveBatch).where(ArchiveBatch.is_deleted.is_(False))
 
     if division_id is not None:
         statement = statement.where(ArchiveBatch.division_id == division_id)
     if status is not None:
         statement = statement.where(ArchiveBatch.status == status)
-    if archive_type is not None:
-        statement = statement.where(ArchiveBatch.archive_type == archive_type)
+    if resolved_types is not None:
+        statement = statement.where(ArchiveBatch.archive_type.in_(resolved_types))
 
     # 计数
     count_statement = select(ArchiveBatch).where(ArchiveBatch.is_deleted.is_(False))
@@ -80,8 +109,10 @@ def get_archive_batches(
         count_statement = count_statement.where(ArchiveBatch.division_id == division_id)
     if status is not None:
         count_statement = count_statement.where(ArchiveBatch.status == status)
-    if archive_type is not None:
-        count_statement = count_statement.where(ArchiveBatch.archive_type == archive_type)
+    if resolved_types is not None:
+        count_statement = count_statement.where(
+            ArchiveBatch.archive_type.in_(resolved_types)
+        )
     total = len(session.exec(count_statement).all())
 
     # 分页
@@ -188,14 +219,19 @@ def get_archives(
     has_file: bool | None = None,
 ) -> tuple[list[Archive], int]:
     """获取档案列表"""
+    resolved_types = (
+        _resolve_archive_type_values(session=session, archive_type=archive_type)
+        if archive_type is not None
+        else None
+    )
     statement = select(Archive).where(Archive.is_deleted.is_(False))
 
     if division_id is not None:
         statement = statement.where(Archive.division_id == division_id)
     if batch_id is not None:
         statement = statement.where(Archive.batch_id == batch_id)
-    if archive_type is not None:
-        statement = statement.where(Archive.archive_type == archive_type)
+    if resolved_types is not None:
+        statement = statement.where(Archive.archive_type.in_(resolved_types))
     if file_status is not None:
         statement = statement.where(Archive.file_status == file_status)
     if datasource is not None:
@@ -211,8 +247,10 @@ def get_archives(
         count_statement = count_statement.where(Archive.division_id == division_id)
     if batch_id is not None:
         count_statement = count_statement.where(Archive.batch_id == batch_id)
-    if archive_type is not None:
-        count_statement = count_statement.where(Archive.archive_type == archive_type)
+    if resolved_types is not None:
+        count_statement = count_statement.where(
+            Archive.archive_type.in_(resolved_types)
+        )
     if file_status is not None:
         count_statement = count_statement.where(Archive.file_status == file_status)
     if datasource is not None:
@@ -410,6 +448,62 @@ def get_business_sources(
     return list(session.exec(statement).all())
 
 
+def get_business_sources_paginated(
+    *,
+    session: Session,
+    skip: int = 0,
+    limit: int = 20,
+    division_id: int | None = None,
+    batch_id: int | None = None,
+    business_id: str | None = None,
+    business_type: str | None = None,
+    datasource: str | None = None,
+) -> tuple[list[BusinessSource], int]:
+    """分页获取业务来源列表"""
+    statement = select(BusinessSource).where(BusinessSource.is_deleted.is_(False))
+
+    if division_id is not None:
+        statement = statement.where(BusinessSource.division_id == division_id)
+    if batch_id is not None:
+        statement = statement.where(BusinessSource.batch_id == batch_id)
+    if business_id is not None:
+        statement = statement.where(BusinessSource.business_id == business_id)
+    if business_type is not None:
+        statement = statement.where(BusinessSource.business_type == business_type)
+    if datasource is not None:
+        statement = statement.where(BusinessSource.datasource == datasource)
+
+    # 计数
+    count_statement = select(BusinessSource).where(
+        BusinessSource.is_deleted.is_(False)
+    )
+    if division_id is not None:
+        count_statement = count_statement.where(
+            BusinessSource.division_id == division_id
+        )
+    if batch_id is not None:
+        count_statement = count_statement.where(BusinessSource.batch_id == batch_id)
+    if business_id is not None:
+        count_statement = count_statement.where(
+            BusinessSource.business_id == business_id
+        )
+    if business_type is not None:
+        count_statement = count_statement.where(
+            BusinessSource.business_type == business_type
+        )
+    if datasource is not None:
+        count_statement = count_statement.where(
+            BusinessSource.datasource == datasource
+        )
+    total = len(session.exec(count_statement).all())
+
+    # 分页
+    statement = statement.order_by(BusinessSource.created_at.desc()).offset(skip).limit(limit)
+    items = list(session.exec(statement).all())
+
+    return items, total
+
+
 def update_business_source(
     *, session: Session, source: BusinessSource, source_in: dict
 ) -> BusinessSource:
@@ -470,6 +564,7 @@ def get_batch_stats(*, session: Session, batch_id: int) -> dict:
             "file_count": batch.total_count,
             "preprocessed_count": batch.success_count or 0,
             "pending_count": max(0, batch.total_count - batch.processed_count),
+            "failed_count": batch.failed_count or 0,
             "no_file_count": batch.no_file_count or no_file_count,
             "version": batch.last_progress_at.isoformat() if batch.last_progress_at else "",
         }
@@ -521,7 +616,18 @@ def get_batch_stats(*, session: Session, batch_id: int) -> dict:
     )
     pending_count = session.exec(pending_stmt).first() or 0
 
-    # 6. 无档案文件数
+    # 6. 预处理失败文件数 (file_status = FAILED)
+    failed_stmt = select(func.count(ArchiveFile.id)).join(
+        Archive, ArchiveFile.archive_id == Archive.id
+    ).where(
+        Archive.batch_id == batch_id,
+        Archive.is_deleted.is_(False),
+        ArchiveFile.is_deleted.is_(False),
+        Archive.file_status == ArchiveFileStatus.FAILED
+    )
+    failed_count = session.exec(failed_stmt).first() or 0
+
+    # 7. 无档案文件数
     no_file_stmt = select(func.count(Archive.id)).where(
         Archive.batch_id == batch_id,
         Archive.has_file == False,
@@ -536,6 +642,7 @@ def get_batch_stats(*, session: Session, batch_id: int) -> dict:
         "file_count": file_count,
         "preprocessed_count": preprocessed_count,
         "pending_count": pending_count,
+        "failed_count": failed_count,
         "no_file_count": no_file_count,
         "version": "",
     }

@@ -8,7 +8,7 @@
  */
 
 export type TemplateStatus = "DRAFT" | "OFFICIAL" | "DEPRECATED"
-export type ModelProvider = "ollama" | "internal" | "custom" | "ceyuan"
+export type ModelProvider = "ollama" | "internal" | "custom" | "ceyuan" | "paddleocr" | "http" | "aliyun" | "ppocrv6"
 export type VersionChangeType = "create" | "update" | "publish" | "deprecate"
 
 export interface OcrReturnFieldResponse {
@@ -178,7 +178,16 @@ export interface OcrResultResponse {
 }
 
 export interface OcrTaskDetailResponse extends OcrTaskResponse {
+  template_name?: string
+  batch_name?: string
+  archive_type?: string
+  archive_type_name?: string
   subtasks: OcrSubtaskResponse[]
+}
+
+export interface OcrSubtaskResultResponse {
+  subtask_id: number
+  ocr_result_json?: Record<string, unknown> | null
 }
 
 export interface TemplateValidationResponse {
@@ -246,6 +255,7 @@ export interface ReviewWorkbenchFieldResponse {
   field_order: number
   field_type: string
   field_value?: string | null
+  field_value_result?: string | null
   field_confidence?: number | null
   field_bbox?: number[] | null
   field_page?: number | null
@@ -265,6 +275,8 @@ export interface ReviewWorkbenchFieldResponse {
   reviewed_by?: number | null
   reviewed_at?: string | null
   created_at: string
+  ori_field_value?: string | null
+  is_same?: number | null
 }
 
 export interface ReviewWorkbenchBusinessResponse {

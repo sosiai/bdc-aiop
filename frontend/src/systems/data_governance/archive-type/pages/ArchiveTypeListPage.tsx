@@ -279,15 +279,7 @@ export function ArchiveTypeListPage() {
     }
   }
 
-  // 操作按钮
-  const actions = (
-    <Button onClick={openCreateDialog} size="sm" variant="default">
-      <Plus className="h-4 w-4 mr-1" />
-      新建类型
-    </Button>
-  )
-
-  // 筛选区
+  // 筛选区（含操作按钮）
   const filters = (
     <div className="flex items-center gap-2">
       {/* 分类筛选 */}
@@ -330,11 +322,22 @@ export function ArchiveTypeListPage() {
           重置
         </Button>
       )}
+
+      {/* 新建按钮 */}
+      <Button
+        onClick={openCreateDialog}
+        size="sm"
+        variant="default"
+        className="ml-auto"
+      >
+        <Plus className="h-4 w-4 mr-1" />
+        新建类型
+      </Button>
     </div>
   )
 
   return (
-    <DataListPage title="档案类型管理" actions={actions} filters={filters}>
+    <DataListPage title="档案类型管理" filters={filters}>
       <div className="p-[15px]">
         <Card className="overflow-hidden">
           <Table>
@@ -385,7 +388,8 @@ export function ArchiveTypeListPage() {
                 filteredTypes.map((archiveType) => (
                   <TableRow
                     key={archiveType.id}
-                    className="hover:bg-teal-50/70 dark:hover:bg-teal-900/20"
+                    className="cursor-pointer hover:bg-teal-50/70 dark:hover:bg-teal-900/20"
+                    onClick={() => openEditDialog(archiveType)}
                   >
                     <TableCell className="p-3">
                       <span className="text-sm font-mono">
@@ -472,7 +476,7 @@ export function ArchiveTypeListPage() {
                     <TableCell className="p-3 text-xs text-muted-foreground">
                       {archiveType.is_public ? "是" : "否"}
                     </TableCell>
-                    <TableCell className="p-3 text-right">
+                    <TableCell className="p-3 text-right" onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-1">
                         <Button
                           variant="ghost"

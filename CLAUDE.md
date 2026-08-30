@@ -23,77 +23,46 @@
 - 筛选条件、字典项与展示文案的 `label/value` 归一化在数据层或 store 层处理，页面组件只负责受控展示与交互
 - 显式点击查询的页面，筛选控件变更不得隐式触发查询或重置，避免选择态与查询态耦合
 - 后端 Schema 变更后，前端必须执行 `pnpm run generate-client`
-- 使用docker-compose部署容器
+- 使用 docker-compose 部署容器
+- 同一文件在会话内只读一次，后续引用已读内容，不重复读取
+- 读大文件时使用 offset/limit 只读需要的部分
+- Bash 命令输出过长时加 | head -50 或 | tail -50 截断，避免大量日志进入上下文
+- 日志类输出优先写入文件再按需读取片段
 
 ## 数据库安全约束
 
-**删除表或表数据前必须进行 review 确认！**
-- 删除前需先说明操作目的、影响范围和回滚方案
+- 删除表或表数据前必须进行 review 确认，先说明操作目的、影响范围和回滚方案
 - 禁止在未确认的情况下直接执行 DROP、DELETE、TRUNCATE 等操作
 
-## 额外说明
+## 参考文档
 
-- MQ 队列和消息约定按 `docs/06-detail-design/mq-message-schema.md`
+- MQ 队列和消息约定：`docs/06-detail-design/mq-message-schema.md`
 - 需要设计细节时，再按需查阅 `docs/`
-
-# CLAUDE.md
-Behavioral guidelines to reduce common LLM coding mistakes. Merge with project-specific instructions as needed.
-**Tradeoff:** These guidelines bias toward caution over speed. For trivial tasks, use judgment.
-## 1. Think Before Coding
-**Don't assume. Don't hide confusion. Surface tradeoffs.**
-
-Before implementing:
-- State your assumptions explicitly. If uncertain, ask.
-- If multiple interpretations exist, present them - don't pick silently.
-- If a simpler approach exists, say so. Push back when warranted.
-- If something is unclear, stop. Name what's confusing. Ask.
-
-## 2. Simplicity First
-
-**Minimum code that solves the problem. Nothing speculative.**
-
-- No features beyond what was asked.
-- No abstractions for single-use code.
-- No "flexibility" or "configurability" that wasn't requested.
-- No error handling for impossible scenarios.
-- If you write 200 lines and it could be 50, rewrite it.
-
-Ask yourself: "Would a senior engineer say this is overcomplicated?" If yes, simplify.
-
-## 3. Surgical Changes
-
-**Touch only what you must. Clean up only your own mess.**
-
-When editing existing code:
-- Don't "improve" adjacent code, comments, or formatting.
-- Don't refactor things that aren't broken.
-- Match existing style, even if you'd do it differently.
-- If you notice unrelated dead code, mention it - don't delete it.
-
-When your changes create orphans:
-- Remove imports/variables/functions that YOUR changes made unused.
-- Don't remove pre-existing dead code unless asked.
-
-The test: Every changed line should trace directly to the user's request.
-
-## 4. Goal-Driven Execution
-
-**Define success criteria. Loop until verified.**
-
-Transform tasks into verifiable goals:
-- "Add validation" → "Write tests for invalid inputs, then make them pass"
-- "Fix the bug" → "Write a test that reproduces it, then make it pass"
-- "Refactor X" → "Ensure tests pass before and after"
-
-For multi-step tasks, state a brief plan:
-```
-1. [Step] → verify: [check]
-2. [Step] → verify: [check]
-3. [Step] → verify: [check]
-```
-
-Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
 
 ---
 
-**These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
+## 编码行为准则
+
+### 1. 编码前先思考
+
+- 明确说明假设；有多种理解时列出来，不要默选
+- 有更简单的方案时主动说；遇到不确定的地方先停下来问
+- 禁止隐藏困惑或不确定性
+
+### 2. 简洁优先
+
+- 只写解决问题所需的最少代码，不写投机性功能
+- 没有被要求的抽象、灵活性、配置项一律不加
+- 200 行能写成 50 行的，重写
+
+### 3. 外科手术式修改
+
+- 只改必须改的，不"顺手优化"无关代码或注释
+- 保持原有风格，即使你会换种写法
+- 自己的改动产生的无用 import/变量/函数要清理；已有的死代码提出来但不删
+
+### 4. 目标驱动执行
+
+- 把任务转化为可验证的目标，再动手实现
+- 多步任务先列计划再执行，每步说明验证方式
+- 验证标准要具体，"让它跑起来"不算标准

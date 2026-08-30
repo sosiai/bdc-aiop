@@ -54,6 +54,7 @@ import type {
   ConflictResolveRequest,
   FieldConflictResponse,
   MessageResponse,
+  OcrSubtaskResultResponse,
   OcrTaskCreate,
   OcrTaskDetailResponse,
   OcrTaskResponse,
@@ -196,6 +197,7 @@ export const ocrApi = {
     division_id?: number
     status?: string
     priority?: string
+    batch_id?: number
   }): Promise<PaginatedResponse<OcrTaskResponse>> {
     const mergedParams = {
       ...params,
@@ -273,6 +275,14 @@ export const ocrApi = {
   async retrySubtask(subtaskId: string): Promise<MessageResponse> {
     const { data } = await ocrApiClient.post<MessageResponse>(
       `${OCR_API_BASE}/tasks/subtasks/${subtaskId}/retry`,
+    )
+    return data
+  },
+
+  /** 获取子任务的OCR解析结果 */
+  async getSubtaskResult(subtaskId: number): Promise<OcrSubtaskResultResponse> {
+    const { data } = await ocrApiClient.get<OcrSubtaskResultResponse>(
+      `${OCR_API_BASE}/tasks/subtasks/${subtaskId}/result`,
     )
     return data
   },

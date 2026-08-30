@@ -85,7 +85,7 @@ export interface ArchiveTypeResponse {
 export interface OcrModelResponse {
   id: number
   model_name: string
-  provider: "ollama" | "internal" | "custom"
+  provider: "ollama" | "internal" | "custom" | "ceyuan" | "paddleocr" | "http" | "aliyun" | "ppocrv6"
   endpoint_url: string | null
   timeout_seconds: number
 }

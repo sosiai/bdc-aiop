@@ -157,6 +157,7 @@ class ModelProvider(str, Enum):
     PADDLEOCR = "paddleocr"  # PaddleOCR 本地检测+识别
     HTTP = "http"  # PaddleOCR HTTP Server
     ALIYUN = "aliyun"  # 阿里云 OCR
+    PPOCRV6 = "ppocrv6"  # PP-OCRv6 Studio 本地模型
 
 
 # ===== 基础模型 =====
@@ -520,6 +521,7 @@ class OcrResultField(SQLModel, table=True):
     sync_status: int = Field(default=0)
     is_processed: int = Field(default=0)
     is_same: int = Field(default=0)
+    field_value_result: str | None = Field(default=None)  # 标准化后的字段值（来自 bdc_ocr_v1.7）
     datasource: str | None = Field(default=None, max_length=50)
     batch_no: str | None = Field(default=None, max_length=100)
 

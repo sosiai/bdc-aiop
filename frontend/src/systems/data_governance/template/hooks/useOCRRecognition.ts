@@ -45,7 +45,36 @@ function normalizeFieldStatus(
 }
 
 function normalizeBBox(rawBBox: unknown, fallbackPage?: number) {
-  if (!rawBBox || typeof rawBBox !== "object") {
+  if (!rawBBox) {
+    return undefined
+  }
+
+  // 数组格式 [x1, y1, x2, y2] → 转为对象格式
+  if (Array.isArray(rawBBox) && rawBBox.length === 4) {
+    const [x1, y1, x2, y2] = rawBBox
+    if (
+      typeof x1 !== "number" ||
+      typeof y1 !== "number" ||
+      typeof x2 !== "number" ||
+      typeof y2 !== "number"
+    ) {
+      return undefined
+    }
+    const width = x2 - x1
+    const height = y2 - y1
+    if (width <= 0 || height <= 0) {
+      return undefined
+    }
+    return {
+      x: x1,
+      y: y1,
+      width,
+      height,
+      page: typeof fallbackPage === "number" ? fallbackPage : undefined,
+    }
+  }
+
+  if (typeof rawBBox !== "object") {
     return undefined
   }
 
@@ -77,6 +106,71 @@ function normalizeBBox(rawBBox: unknown, fallbackPage?: number) {
         : undefined
 
   return { x, y, width, height, page }
+}
+
+/** 从新格式的分组结果中提取字段列表 */
+function extractGroupedOcrFields(
+  ocrResult: Record<string, unknown>,
+): Array<{
+  name: string
+  value: string | number | boolean
+  confidence: number
+  sourceFieldName?: string
+  bbox?: { x: number; y: number; width: number; height: number; page?: number }
+  page: number
+  status: "success" | "low_confidence" | "empty"
+}> {
+  const fields: Array<{
+    name: string
+    value: string | number | boolean
+    confidence: number
+    sourceFieldName?: string
+    bbox?: { x: number; y: number; width: number; height: number; page?: number }
+    page: number
+    status: "success" | "low_confidence" | "empty"
+  }> = []
+
+  for (const [, groupValue] of Object.entries(ocrResult)) {
+    // 每个分组是数组
+    if (!Array.isArray(groupValue)) continue
+    for (const record of groupValue) {
+      if (!record || typeof record !== "object") continue
+      for (const [fieldName, fieldValue] of Object.entries(
+        record as Record<string, unknown>,
+      )) {
+        if (!fieldValue || typeof fieldValue !== "object") continue
+        const fv = fieldValue as Record<string, unknown>
+        // 检测 {name, value, bbox, page} 结构
+        if (!("value" in fv)) continue
+
+        const value = normalizeFieldValue(fv.value)
+        const page = typeof fv.page === "number" ? fv.page : 1
+        const bbox = normalizeBBox(fv.bbox, page)
+
+        fields.push({
+          name: fieldName,
+          value,
+          confidence: 0.95,
+          bbox,
+          page,
+          status: normalizeFieldStatus(value, 0.95),
+        })
+      }
+    }
+  }
+
+  // 如果没有匹配到任何字段，回退到旧的扁平格式
+  if (fields.length === 0) {
+    return Object.entries(ocrResult).map(([key, value]) => ({
+      name: key,
+      value: normalizeFieldValue(value),
+      confidence: 0.95,
+      page: 1,
+      status: normalizeFieldStatus(normalizeFieldValue(value), 0.95),
+    }))
+  }
+
+  return fields
 }
 
 function parseOcrResult(rawResult: unknown): OcrResult | null {
@@ -143,13 +237,7 @@ function parseOcrResult(rawResult: unknown): OcrResult | null {
             status: normalizeFieldStatus(value, confidence),
           }
         })
-      : Object.entries(ocrResult).map(([key, value]) => ({
-          name: key,
-          value: normalizeFieldValue(value),
-          confidence: 0.95,
-          page: 1,
-          status: normalizeFieldStatus(normalizeFieldValue(value), 0.95),
-        }))
+      : extractGroupedOcrFields(ocrResult)
 
   return {
     fields,

@@ -42,7 +42,7 @@ export interface ModelSettingsProps {
   ocrModels?: Array<{
     id: string
     name: string
-    provider: "internal" | "ollama" | "custom" | "ceyuan"
+    provider: "internal" | "ollama" | "custom" | "ceyuan" | "paddleocr" | "http" | "aliyun" | "ppocrv6"
   }>
   /** 提示词模板列表 */
   promptTemplates?: Array<{ id: string; name: string; content: string; archive_type?: string }>

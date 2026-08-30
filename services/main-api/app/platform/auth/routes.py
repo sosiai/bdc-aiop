@@ -260,6 +260,7 @@ def get_current_user_info(current_user: CurrentUser) -> UserProfileResponse:
         phone=current_user.phone,
         avatar_url=current_user.avatar_url,
         is_active=current_user.is_active,
+        is_superuser=getattr(current_user, "is_superuser", False),
         last_login_at=current_user.last_login_at,
         last_login_ip=current_user.last_login_ip,
         created_at=current_user.created_at,

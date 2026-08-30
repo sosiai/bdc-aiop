@@ -4,15 +4,18 @@ OCR 任务管理 API 路由
 from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, status
+from sqlmodel import select
 
 from app import crud
 from app.api.deps import DBSession, CurrentUserInfo
 from app.core.archive_client import archive_client
-from app.core.config import settings
+from app.core.config import settings, get_ocr_processing_config
 from app.core.mq import mq_producer
 from app.core.interface_config_client import get_ocr_flow_config
 from app.models import (
+    OcrResult,
     OcrTask,
+    OcrTemplate,
     SubtaskStatus,
     TaskStatus,
     TaskType,
@@ -22,6 +25,7 @@ from app.schemas import (
     OcrLookupBatchRetryRequest,
     MessageResponse,
     OcrPipelineCreate,
+    OcrSubtaskResultResponse,
     OcrTaskCreate,
     OcrTaskDetailResponse,
     OcrTaskResponse,
@@ -174,24 +178,34 @@ async def create_task(
 
     # 为每个档案创建子任务并发送 MQ 消息
     for archive_id in archive_ids:
+        # 获取档案信息（使用预获取的数据，避免 N+1 查询）
+        archive = archive_infos.get(archive_id)
+        division_id = archive.get("division_id", 0) if archive else 0
+        archive_dyid = (archive.get("dyid") or "") if archive else ""
+        archive_business_id = archive.get("business_id") or f"BIZ-{archive_id}"
+        img_type = template.archive_type
+
+        # 按 img_type 路由队列（若有专用队列则优先使用）
+        actual_queue = settings.OCR_IMG_TYPE_QUEUE_MAP.get(img_type, queue_name)
+
         subtask_dict = {
             "task_id": task.id,
             "archive_id": archive_id,
             "template_version_id": current_version.id,
             "status": SubtaskStatus.PENDING,
-            "queue_name": queue_name,
+            "queue_name": actual_queue,
             "subtask_no": f"SUB-{task.id}-{archive_id}",
-            "business_id": f"BIZ-{archive_id}",
-            "archive_type": template.archive_type,
+            "business_id": archive_business_id,
+            "archive_type": img_type,
+            "division_id": division_id,
+            "dyid": archive_dyid,
+            "ocr_image_type": img_type,
+            "img_batch": 1,
         }
         subtask = await crud.create_ocr_subtask(session, subtask_dict)
 
         # 获取该档案的文件路径（使用预获取的数据）
         file_paths = archive_files.get(archive_id, [])
-
-        # 获取档案信息（使用预获取的数据，避免 N+1 查询）
-        archive = archive_infos.get(archive_id)
-        division_id = archive.get("division_id", 0) if archive else 0
 
         # 获取 OCR Flow 配置（仅当 model_provider=internal 时使用）
         ocr_flow_config = None
@@ -209,22 +223,21 @@ async def create_task(
             "subtask_id": str(subtask.id),
             "division_id": division_id,
             "archive_id": str(archive_id),
-            "archive_type": template.archive_type,
-            "imgno": archive_id,  # 图像编号
-            "img_type": template.archive_type,  # OCR 图像类型
-            "file_paths": file_paths,  # MinIO 文件路径列表
-            "model_provider": template.model_provider.value,  # ollama / internal / custom / ceyuan
-            "concurrency": task_data.concurrency,  # 并发数限制
-            # Ollama 配置（model_provider=ollama 时使用）
+            "archive_type": img_type,
+            "imgno": getattr(subtask, "imgno", None) or archive_id,
+            "img_type": img_type,
+            "file_paths": file_paths,
+            "model_provider": template.model_provider.value,
+            "concurrency": task_data.concurrency,
             "ollama_config": {
                 "model_name": template.model_name,
                 "system_prompt": current_version.system_prompt or "",
                 "user_prompt": current_version.user_prompt or "",
                 "timeout": 120,
             },
-            # OCR Flow 配置（model_provider=internal 时使用，从 interface_config 获取）
             "ocr_flow_config": ocr_flow_config,
             "output_schema": current_version.output_schema,
+            "ocr_processing_config": get_ocr_processing_config(img_type),
         }
 
         # 测绘院大模型配置（model_provider=ceyuan 时使用，需要 workflow_id）
@@ -243,7 +256,7 @@ async def create_task(
 
         # 发送 MQ 消息
         message_id = await mq_producer.publish_task(
-            queue_name=queue_name,
+            queue_name=actual_queue,
             payload=payload,
             priority=task_data.priority,
         )
@@ -358,6 +371,11 @@ async def create_pipeline_task(
         "LOW": settings.OCR_QUEUE_LOW,
     }.get(request.priority, settings.OCR_QUEUE_NORMAL)
 
+    img_type = template.archive_type
+    archive_dyid = (archive.get("dyid") or "") if archive else ""
+    archive_business_id = archive.get("business_id") or f"BIZ-{request.archive_id}"
+    actual_queue = settings.OCR_IMG_TYPE_QUEUE_MAP.get(img_type, queue_name)
+
     subtask = await crud.create_ocr_subtask(
         session=session,
         subtask_data={
@@ -365,11 +383,14 @@ async def create_pipeline_task(
             "archive_id": request.archive_id,
             "template_version_id": current_version.id,
             "status": SubtaskStatus.PENDING,
-            "queue_name": queue_name,
+            "queue_name": actual_queue,
             "subtask_no": f"SUB-{task.id}-{request.archive_id}",
-            "business_id": archive.get("business_id") or f"BIZ-{request.archive_id}",
-            "archive_type": template.archive_type,
+            "business_id": archive_business_id,
+            "archive_type": img_type,
             "division_id": task_division_id,
+            "dyid": archive_dyid,
+            "ocr_image_type": img_type,
+            "img_batch": 1,
         },
     )
 
@@ -384,9 +405,9 @@ async def create_pipeline_task(
         "subtask_id": str(subtask.id),
         "division_id": task_division_id,
         "archive_id": str(request.archive_id),
-        "archive_type": template.archive_type,
-        "imgno": request.archive_id,
-        "img_type": template.archive_type,
+        "archive_type": img_type,
+        "imgno": getattr(subtask, "imgno", None) or request.archive_id,
+        "img_type": img_type,
         "file_paths": file_paths,
         "model_provider": template.model_provider.value,
         "concurrency": request.concurrency,
@@ -398,11 +419,12 @@ async def create_pipeline_task(
         },
         "ocr_flow_config": ocr_flow_config,
         "output_schema": current_version.output_schema,
+        "ocr_processing_config": get_ocr_processing_config(img_type),
     }
 
     try:
         message_id = await mq_producer.publish_task(
-            queue_name=queue_name,
+            queue_name=actual_queue,
             payload=payload,
             priority=request.priority,
         )
@@ -517,6 +539,7 @@ async def list_tasks(
     status: TaskStatus | None = None,
     task_type: str | None = None,
     division_id: int | None = None,
+    batch_id: int | None = None,
 ) -> PaginatedResponse:
     """
     获取 OCR 任务列表
@@ -538,6 +561,7 @@ async def list_tasks(
         status=status,
         task_type=task_type,
         division_ids=[division_id] if division_id is not None else division_ids,
+        batch_id=batch_id,
     )
 
     return PaginatedResponse(
@@ -581,6 +605,29 @@ async def get_task(
                 detail="任务不存在",
             )
 
+    # 查询模板名称和档案类型
+    template_name: str | None = None
+    archive_type: str | None = None
+    if task.template_id:
+        tpl_result = await session.execute(
+            select(OcrTemplate.name, OcrTemplate.archive_type).where(
+                OcrTemplate.id == task.template_id
+            )
+        )
+        tpl_row = tpl_result.one_or_none()
+        if tpl_row:
+            template_name = tpl_row[0]
+            archive_type = tpl_row[1]
+
+    # 查询批次名称和档案类型名称
+    batch_name: str | None = None
+    archive_type_name: str | None = None
+    if task.batch_id:
+        batch_info = await archive_client.get_archive_batch(task.batch_id)
+        if batch_info:
+            batch_name = batch_info.get("batch_name")
+            archive_type_name = batch_info.get("archive_type_name")
+
     return OcrTaskDetailResponse(
         id=task.id,
         task_no=task.task_no,
@@ -600,6 +647,10 @@ async def get_task(
         created_at=task.created_at,
         started_at=task.started_at,
         completed_at=task.completed_at,
+        template_name=template_name,
+        batch_name=batch_name,
+        archive_type=archive_type,
+        archive_type_name=archive_type_name,
         subtasks=[
             OcrSubtaskResponse(
                 id=s.id,
@@ -773,6 +824,7 @@ async def resume_task(
             },
             "ocr_flow_config": ocr_flow_config,
             "output_schema": current_version.output_schema,
+            "ocr_processing_config": get_ocr_processing_config(subtask.archive_type),
         }
 
         # 测绘院大模型配置（model_provider=ceyuan 时使用，需要 workflow_id）
@@ -1023,6 +1075,46 @@ async def retry_subtask(
             "subtask_id": str(subtask.id),
             "retry_count": subtask.retry_count,
         },
+    )
+
+
+@router.get("/subtasks/{subtask_id}/result", response_model=OcrSubtaskResultResponse)
+async def get_subtask_result(
+    session: DBSession,
+    user_info: CurrentUserInfo,
+    subtask_id: int,
+) -> OcrSubtaskResultResponse:
+    """
+    获取子任务的OCR解析结果
+
+    - **subtask_id**: 子任务ID
+    """
+    # 查询子任务获取 division_id 进行数据隔离检查
+    subtask = await crud.get_subtask(session, subtask_id)
+    if not subtask:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="子任务不存在",
+        )
+
+    division_ids = user_info.get("division_ids")
+    if division_ids is not None and len(division_ids) > 0:
+        if subtask.division_id not in division_ids:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="子任务不存在",
+            )
+
+    result = await session.execute(
+        select(OcrResult.ocr_result_json).where(
+            OcrResult.subtask_id == subtask_id
+        ).order_by(OcrResult.id.desc()).limit(1)
+    )
+    row = result.one_or_none()
+
+    return OcrSubtaskResultResponse(
+        subtask_id=subtask_id,
+        ocr_result_json=row[0] if row else None,
     )
 
 

@@ -327,6 +327,7 @@ class OcrResultFieldResponse(BaseModel):
     is_select: int = 0
     division_id: int
     field_value: str | None
+    field_value_result: str | None = None
     field_confidence: float | None
     field_bbox: list[float] | None
     field_page: int | None
@@ -390,6 +391,7 @@ class OcrResultUnionResponse(BaseModel):
     business_field_id: str
     business_field_name: str
     field_value: str | None
+    field_value_result: str | None = None
     field_confidence: float | None
     source_field_key: str | None
     source_values: dict | None
@@ -615,7 +617,18 @@ class SubtaskResultResponse(BaseModel):
 class OcrTaskDetailResponse(OcrTaskResponse):
     """OCR任务详情响应"""
 
+    template_name: str | None = None
+    batch_name: str | None = None
+    archive_type: str | None = None
+    archive_type_name: str | None = None
     subtasks: list[OcrSubtaskResponse] = []
+
+
+class OcrSubtaskResultResponse(BaseModel):
+    """子任务OCR解析结果响应"""
+
+    subtask_id: int
+    ocr_result_json: dict[str, Any] | None = None
 
 
 # ===== 验证相关 Schemas =====
@@ -947,3 +960,25 @@ class OcrTemplateHistoryListResponse(BaseModel):
     success: bool = True
     data: list[OcrTemplateHistoryResponse]
     total: int
+
+
+# ===== 批次 OCR 统计 Schemas =====
+
+
+class BatchOcrStatsItem(BaseModel):
+    """单个批次的 OCR 阶段统计"""
+
+    batch_id: int
+    ocr_task_count: int = 0
+    ocr_completed_count: int = 0
+    ocr_subtask_total: int = 0
+    ocr_subtask_completed: int = 0
+    ocr_result_count: int = 0
+    accuracy_rate: float | None = None
+
+
+class BatchOcrStatsResponse(BaseModel):
+    """批次 OCR 统计响应"""
+
+    success: bool = True
+    data: list[BatchOcrStatsItem]

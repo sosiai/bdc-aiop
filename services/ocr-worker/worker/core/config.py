@@ -49,7 +49,10 @@ class Settings(BaseSettings):
 
     # Ollama
     OLLAMA_BASE_URL: str = "http://localhost:11434"
-    OLLAMA_MODEL: str = "qwen2-vl"
+    OLLAMA_MODEL: str = "qwen2.5vl:7b"
+
+    # PP-OCRv6 Studio
+    PPOCRV6_BASE_URL: str = "http://localhost:8765"
 
     # Internal OCR (院内 OCR 模型 HTTP 接口)
     INTERNAL_OCR_ENDPOINT: str = "http://localhost:8080/api/ocr/recognize"
@@ -64,14 +67,15 @@ class Settings(BaseSettings):
     ALIYUN_OCR_ENDPOINT: str = "ocr.cn-shanghai.aliyuncs.com"
 
     # OCR Settings
-    OCR_TIMEOUT: int = 300
+    OCR_TIMEOUT: int = 900
     OCR_MAX_RETRIES: int = 3
+    OCR_MAX_IMGS_PER_REQUEST: int = 10  # 每次 recognize() 调用的最大图片数（来自 bdc_ocr_v1.7）
 
     # MinIO
     MINIO_ENDPOINT: str = "localhost:9000"
     MINIO_ACCESS_KEY: str = "minioadmin"
     MINIO_SECRET_KEY: str = "minioadmin"
-    MINIO_BUCKET: str = "archives"
+    MINIO_BUCKET: str = "archive"
     MINIO_SECURE: bool = False
 
     # Image Compression

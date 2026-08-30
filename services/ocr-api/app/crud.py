@@ -643,6 +643,7 @@ async def get_ocr_tasks(
     status: TaskStatus | None = None,
     task_type: str | None = None,
     division_ids: list[int] | None = None,
+    batch_id: int | None = None,
 ) -> tuple[list[OcrTask], int]:
     """获取 OCR 任务列表
 
@@ -653,6 +654,7 @@ async def get_ocr_tasks(
         status: 按状态筛选
         task_type: 按类型筛选
         division_ids: 按区县ID列表筛选（数据访问隔离）
+        batch_id: 按批次ID筛选
     """
     query = model_select(OcrTask).where(OcrTask.is_deleted == False)
 
@@ -667,6 +669,8 @@ async def get_ocr_tasks(
         query = query.where(cast(OcrTask.status, String) == status.value)
     if task_type:
         query = query.where(OcrTask.task_type == task_type)
+    if batch_id is not None:
+        query = query.where(OcrTask.batch_id == batch_id)
 
     count_result = await session.execute(
         select(func.count()).select_from(query.subquery())
@@ -720,11 +724,29 @@ async def update_ocr_task_progress(
 # ===== 子任务 CRUD =====
 
 
+def build_imgno(
+    business_id: str | None,
+    dyid: str | None,
+    img_type: str | None,
+    img_batch: int = 1,
+) -> str | None:
+    """
+    构建规范化 imgno，格式：{business_id}_{dyid}_{img_type}-{img_batch}
+
+    兼容 bdc_ocr_v1.7 的 imgno 编码规范，供 topic exchange 消费者解析。
+    business_id 和 img_type 为必填，dyid 缺失时用 "0" 占位。
+    """
+    if not business_id or not img_type:
+        return None
+    safe_dyid = (dyid or "").strip() or "0"
+    return f"{business_id}_{safe_dyid}_{img_type}-{img_batch}"
+
+
 async def create_ocr_subtask(
     session: AsyncSession,
     subtask_data: dict[str, Any],
 ) -> OcrSubtask:
-    """创建 OCR 子任务"""
+    """创建 OCR 子任务，自动补全 subtask_no/business_id/imgno"""
     import time
     # 生成 subtask_no
     if "subtask_no" not in subtask_data or not subtask_data["subtask_no"]:
@@ -742,6 +764,17 @@ async def create_ocr_subtask(
             subtask_data["division_id"] = task.division_id if task else 0
         else:
             subtask_data["division_id"] = 0
+
+    # 自动生成规范化 imgno（若调用方未提供）
+    if not subtask_data.get("imgno"):
+        generated = build_imgno(
+            business_id=subtask_data.get("business_id"),
+            dyid=subtask_data.get("dyid"),
+            img_type=subtask_data.get("ocr_image_type") or subtask_data.get("archive_type"),
+            img_batch=int(subtask_data.get("img_batch") or 1),
+        )
+        if generated:
+            subtask_data["imgno"] = generated
 
     subtask = OcrSubtask(**subtask_data)
     session.add(subtask)
@@ -992,7 +1025,8 @@ async def retry_subtask(
 
     # 重置子任务状态
     subtask.status = SubtaskStatus.PENDING
-    subtask.retry_count = subtask.retry_count + 1
+    # 手动重试重置重试计数，否则 worker 的 range(retry_count, max_retries) 不会执行任何尝试
+    subtask.retry_count = 0
     subtask.error_message = None
     subtask.started_at = None
     subtask.completed_at = None
@@ -1024,7 +1058,9 @@ async def retry_subtask(
 
     # 发送 MQ 消息
     from app.core.mq import mq_producer
-    from app.core.config import settings
+    from app.core.config import settings, get_ocr_processing_config
+
+    payload["ocr_processing_config"] = get_ocr_processing_config(subtask.archive_type)
 
     queue_name = subtask.queue_name or settings.OCR_QUEUE_NORMAL
     priority = task.priority.value if hasattr(task.priority, 'value') else task.priority
@@ -1103,7 +1139,8 @@ async def retry_single_subtask(
 
     # 重置子任务状态
     subtask.status = SubtaskStatus.PENDING
-    subtask.retry_count = subtask.retry_count + 1
+    # 手动重试重置重试计数，否则 worker 的 range(retry_count, max_retries) 不会执行任何尝试
+    subtask.retry_count = 0
     subtask.error_message = None
     subtask.started_at = None
     subtask.completed_at = None
@@ -1135,7 +1172,9 @@ async def retry_single_subtask(
 
     # 发送 MQ 消息
     from app.core.mq import mq_producer
-    from app.core.config import settings
+    from app.core.config import settings, get_ocr_processing_config
+
+    payload["ocr_processing_config"] = get_ocr_processing_config(subtask.archive_type)
 
     queue_name = subtask.queue_name or settings.OCR_QUEUE_NORMAL
     priority = task.priority.value if hasattr(task.priority, 'value') else task.priority
@@ -2183,6 +2222,7 @@ async def create_ocr_result_fields(
             is_select=field_data.get("is_select", 0),
             division_id=field_data.get("division_id", result_division_id),
             field_value=field_data.get("field_value"),
+            field_value_result=field_data.get("field_value_result"),
             field_confidence=field_data.get("field_confidence"),
             field_bbox=field_data.get("field_bbox"),
             field_page=field_page,
@@ -2790,3 +2830,89 @@ async def retry_parse_ocr_result(
     )
     await session.refresh(ocr_result)
     return ocr_result, len(fields), len(unions)
+
+
+async def get_batch_ocr_stats(
+    session: AsyncSession,
+    division_ids: list[int] | None = None,
+) -> list[dict]:
+    """
+    按批次聚合 OCR 阶段统计数据
+
+    Returns:
+        每个有 OCR 任务的批次的统计字典列表
+    """
+    from sqlalchemy import case as sa_case, cast as sa_cast, String as sa_String
+
+    # 任务级统计：用 cast 绕过 SQLAlchemy 对 enum 列的自动类型推断
+    task_q = (
+        select(
+            OcrTask.batch_id,
+            func.count(OcrTask.id).label("task_count"),
+            func.sum(sa_case((sa_cast(OcrTask.status, sa_String) == TaskStatus.COMPLETED.value, 1), else_=0)).label("completed_count"),
+        )
+        .where(OcrTask.is_deleted == False, OcrTask.batch_id.isnot(None))
+    )
+    if division_ids:
+        task_q = task_q.where(OcrTask.division_id.in_(division_ids))
+    task_q = task_q.group_by(OcrTask.batch_id)
+
+    task_results = await session.execute(task_q)
+    task_rows = {row.batch_id: row for row in task_results}
+
+    if not task_rows:
+        return []
+
+    batch_ids = list(task_rows.keys())
+
+    # 子任务级统计
+    subtask_q = (
+        select(
+            OcrTask.batch_id,
+            func.count(OcrSubtask.id).label("subtask_total"),
+            func.sum(sa_case((sa_cast(OcrSubtask.status, sa_String) == SubtaskStatus.COMPLETED.value, 1), else_=0)).label("subtask_completed"),
+        )
+        .join(OcrSubtask, OcrSubtask.task_id == OcrTask.id)
+        .where(
+            OcrTask.is_deleted == False,
+            OcrSubtask.is_deleted == False,
+            OcrTask.batch_id.in_(batch_ids),
+        )
+        .group_by(OcrTask.batch_id)
+    )
+    subtask_results = await session.execute(subtask_q)
+    subtask_rows = {row.batch_id: row for row in subtask_results}
+
+    # OCR 结果数
+    result_q = (
+        select(
+            OcrTask.batch_id,
+            func.count(OcrResult.id).label("result_count"),
+        )
+        .join(OcrSubtask, OcrSubtask.task_id == OcrTask.id)
+        .join(OcrResult, OcrResult.subtask_id == OcrSubtask.id)
+        .where(
+            OcrTask.is_deleted == False,
+            OcrSubtask.is_deleted == False,
+            OcrTask.batch_id.in_(batch_ids),
+        )
+        .group_by(OcrTask.batch_id)
+    )
+    result_results = await session.execute(result_q)
+    result_rows = {row.batch_id: row for row in result_results}
+
+    stats = []
+    for batch_id, task_row in task_rows.items():
+        sub = subtask_rows.get(batch_id)
+        res = result_rows.get(batch_id)
+        stats.append({
+            "batch_id": batch_id,
+            "ocr_task_count": int(task_row.task_count or 0),
+            "ocr_completed_count": int(task_row.completed_count or 0),
+            "ocr_subtask_total": int(sub.subtask_total if sub else 0),
+            "ocr_subtask_completed": int(sub.subtask_completed if sub else 0),
+            "ocr_result_count": int(res.result_count if res else 0),
+            "accuracy_rate": None,
+        })
+
+    return stats

@@ -29,19 +29,11 @@ import type { AlertRecord } from "@/systems/data_governance/alert/api/client"
 import { alertApi } from "@/systems/data_governance/alert/api/client"
 import type { StatisticsOverviewResponse } from "@/systems/data_governance/statistics/api/client"
 import { statisticsApi } from "@/systems/data_governance/statistics/api/client"
+import { OCR_TASK_STATUS_COLORS } from "@/lib/status-config"
 import { ocrApi } from "@/systems/data_governance/template/api"
 import type { OcrTaskResponse } from "@/systems/data_governance/template/api/ocr-types"
 
 const POLL_INTERVAL = 10_000 // 10 秒
-
-const STATUS_COLORS: Record<string, string> = {
-  pending: "#94a3b8",
-  processing: "#3b82f6",
-  completed: "#22c55e",
-  failed: "#ef4444",
-  paused: "#eab308",
-  cancelled: "#6b7280",
-}
 
 const ALERT_TYPE_LABELS: Record<string, string> = {
   SUCCESS_RATE: "识别成功率",
@@ -152,22 +144,22 @@ export function MonitoringPage() {
         {
           name: "待处理",
           value: overview.pending_tasks,
-          color: STATUS_COLORS.pending,
+          color: OCR_TASK_STATUS_COLORS.pending,
         },
         {
           name: "处理中",
           value: overview.processing_tasks,
-          color: STATUS_COLORS.processing,
+          color: OCR_TASK_STATUS_COLORS.processing,
         },
         {
           name: "已完成",
           value: overview.completed_tasks,
-          color: STATUS_COLORS.completed,
+          color: OCR_TASK_STATUS_COLORS.completed,
         },
         {
           name: "失败",
           value: overview.failed_tasks,
-          color: STATUS_COLORS.failed,
+          color: OCR_TASK_STATUS_COLORS.failed,
         },
       ].filter((d) => d.value > 0)
     : []

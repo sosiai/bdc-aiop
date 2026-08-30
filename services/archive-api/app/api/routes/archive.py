@@ -41,6 +41,7 @@ from app.systems.data_governance.archive.schemas import (
     PaginatedArchiveBatchResponse,
     PaginatedArchiveResponse,
     PaginatedArchiveFileResponse,
+    PaginatedBusinessSourceResponse,
 )
 
 router = APIRouter(prefix="/dg/archive", tags=["Archive"])
@@ -191,6 +192,79 @@ async def list_archives(
         total_pages=total_pages,
         items=[ArchiveResponse.model_validate(a) for a in archives],
     )
+
+
+# ============================================================================
+# 业务来源 (Business Source) 路由
+# 注意：这些路由必须在 /{archive_id} 之前注册，避免路径参数误匹配
+# ============================================================================
+
+
+@router.get("/business-sources", response_model=PaginatedBusinessSourceResponse)
+async def list_business_sources(
+    session: SessionDep,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    division_id: Optional[int] = None,
+    batch_id: Optional[int] = None,
+    business_id: Optional[str] = None,
+    business_type: Optional[str] = None,
+    datasource: Optional[str] = None,
+) -> PaginatedBusinessSourceResponse:
+    """分页获取业务来源列表"""
+    skip = (page - 1) * page_size
+    items, total = archive_crud.get_business_sources_paginated(
+        session=session,
+        skip=skip,
+        limit=page_size,
+        division_id=division_id,
+        batch_id=batch_id,
+        business_id=business_id,
+        business_type=business_type,
+        datasource=datasource,
+    )
+    total_pages = (total + page_size - 1) // page_size if total > 0 else 0
+    return PaginatedBusinessSourceResponse(
+        total=total,
+        page=page,
+        page_size=page_size,
+        total_pages=total_pages,
+        items=[BusinessSourceResponse.model_validate(s) for s in items],
+    )
+
+
+@router.get("/datasources", response_model=list[BusinessSourceResponse])
+async def list_datasources(
+    session: SessionDep,
+) -> list[BusinessSourceResponse]:
+    """获取所有业务来源列表"""
+    sources = archive_crud.get_business_sources(session=session)
+    return [BusinessSourceResponse.model_validate(s) for s in sources]
+
+
+@router.post("/datasources", response_model=BusinessSourceResponse, status_code=status.HTTP_201_CREATED)
+async def create_datasource(
+    session: SessionDep,
+    request: BusinessSourceCreateRequest,
+) -> BusinessSourceResponse:
+    """创建业务来源"""
+    source = archive_crud.create_business_source(
+        session=session,
+        source_in=request.model_dump(),
+    )
+    return BusinessSourceResponse.model_validate(source)
+
+
+@router.get("/datasources/{source_id}", response_model=BusinessSourceResponse)
+async def get_datasource(
+    session: SessionDep,
+    source_id: int,
+) -> BusinessSourceResponse:
+    """获取业务来源详情"""
+    source = archive_crud.get_business_source(session=session, source_id=source_id)
+    if not source:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="业务来源不存在")
+    return BusinessSourceResponse.model_validate(source)
 
 
 @router.get("/{archive_id}", response_model=ArchiveResponse)
@@ -1237,44 +1311,6 @@ async def upload_archive_file(
         file_type=ext.lstrip("."),
         storage_location="minio",
     )
-
-
-# ============================================================================
-# 业务来源 (Business Source) 路由
-# ============================================================================
-
-@router.get("/datasources", response_model=list[BusinessSourceResponse])
-async def list_datasources(
-    session: SessionDep,
-) -> list[BusinessSourceResponse]:
-    """获取所有业务来源列表"""
-    sources = archive_crud.get_business_sources(session=session)
-    return [BusinessSourceResponse.model_validate(s) for s in sources]
-
-
-@router.post("/datasources", response_model=BusinessSourceResponse, status_code=status.HTTP_201_CREATED)
-async def create_datasource(
-    session: SessionDep,
-    request: BusinessSourceCreateRequest,
-) -> BusinessSourceResponse:
-    """创建业务来源"""
-    source = archive_crud.create_business_source(
-        session=session,
-        source_in=request.model_dump(),
-    )
-    return BusinessSourceResponse.model_validate(source)
-
-
-@router.get("/datasources/{source_id}", response_model=BusinessSourceResponse)
-async def get_datasource(
-    session: SessionDep,
-    source_id: int,
-) -> BusinessSourceResponse:
-    """获取业务来源详情"""
-    source = archive_crud.get_business_source(session=session, source_id=source_id)
-    if not source:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="业务来源不存在")
-    return BusinessSourceResponse.model_validate(source)
 
 
 # ============================================================================

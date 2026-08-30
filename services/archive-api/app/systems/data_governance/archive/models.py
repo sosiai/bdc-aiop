@@ -7,6 +7,7 @@
 - bdc_archive (档案表)
 - bdc_archive_file (档案文件表)
 - bdc_business_source (业务来源表)
+- bdc_archive_type (档案类型表, 只读)
 """
 
 from datetime import datetime, timezone
@@ -393,3 +394,23 @@ class BusinessSource(BusinessSourceBase, table=True):
     )
     is_deleted: bool = Field(default=False, index=True, description="是否删除")
     deleted_at: Optional[datetime] = Field(default=None, description="删除时间")
+
+
+# ============================================================================
+# 档案类型表 (bdc_archive_type) - 只读，用于类型解析
+# ============================================================================
+
+
+class ArchiveType(SQLModel, table=True):
+    """
+    档案类型表 (bdc_archive_type) - 只读引用
+
+    主定义在 main-api，此处仅用于跨服务类型解析。
+    """
+    __tablename__ = "bdc_archive_type"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    type_code: str = Field(max_length=50, description="类型编码")
+    type_name: str = Field(max_length=100, description="类型名称")
+    is_active: bool = Field(default=True, description="是否启用")
+    division_id: Optional[int] = Field(default=None, description="所属区县")

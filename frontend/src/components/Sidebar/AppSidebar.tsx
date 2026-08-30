@@ -2,15 +2,27 @@ import { useSuspenseQuery } from "@tanstack/react-query"
 import { Link as RouterLink, useRouterState } from "@tanstack/react-router"
 // Lucide icon components
 import {
+  Activity,
+  Archive,
+  BarChart3,
+  Bell,
   ChevronDown,
+  ClipboardCheck,
+  Database,
+  FileSearch,
   FileText,
+  FolderOpen,
   Home,
   Layers,
   type LucideIcon,
   Menu,
+  ScanLine,
+  Server,
   Settings,
+  Settings2,
   Shield,
   Users,
+  Users2,
 } from "lucide-react"
 import { Suspense, useState } from "react"
 import { type MenuTreeResponse, 菜单管理模块Service } from "@/client"
@@ -36,13 +48,27 @@ import { User } from "./User"
 
 // Icon name to LucideIcon mapping (from API)
 const iconMap: Record<string, LucideIcon> = {
-  Home: Home,
-  Users: Users,
-  Shield: Shield,
-  Menu: Menu,
-  Layers: Layers,
-  FileText: FileText,
-  Settings: Settings,
+  Home,
+  Users,
+  Users2,
+  Shield,
+  Menu,
+  Layers,
+  FileText,
+  Settings,
+  Settings2,
+  Database,
+  FolderOpen,
+  Archive,
+  BarChart3,
+  Activity,
+  Bell,
+  ClipboardCheck,
+  FileSearch,
+  ScanLine,
+  Server,
+  // 数据库中使用 'Scanner'，lucide 对应 ScanLine
+  Scanner: ScanLine,
 }
 
 const DefaultIcon: LucideIcon = Menu

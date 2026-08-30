@@ -8,6 +8,7 @@ from app import crud
 from app.api.deps import DBSession, CurrentUserInfo
 from app.schemas import (
     ArchiveTypeStatsResponse,
+    BatchOcrStatsResponse,
     StatisticsOverviewResponse,
     TaskTrendResponse,
 )
@@ -67,6 +68,25 @@ async def get_trend(
         session, days, [division_id] if division_id is not None else division_ids
     )
     return TaskTrendResponse(success=True, data=trend)
+
+
+@router.get("/batches", response_model=BatchOcrStatsResponse)
+async def get_batch_ocr_stats(
+    session: DBSession,
+    user_info: CurrentUserInfo,
+    division_id: int | None = None,
+) -> BatchOcrStatsResponse:
+    """
+    获取各批次的 OCR 阶段统计
+
+    返回每个批次的任务数/完成数/子任务数/结果数，供批次进度看板使用。
+    """
+    division_ids = user_info.get("division_ids")
+    _ensure_division_access(division_id, division_ids)
+    stats = await crud.get_batch_ocr_stats(
+        session, [division_id] if division_id is not None else division_ids
+    )
+    return BatchOcrStatsResponse(data=stats)
 
 
 @router.get("/archive-types", response_model=ArchiveTypeStatsResponse)

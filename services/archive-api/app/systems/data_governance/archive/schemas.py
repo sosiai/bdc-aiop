@@ -241,6 +241,15 @@ class PaginatedArchiveFileResponse(BaseModel):
     items: list["ArchiveFileResponse"]
 
 
+class PaginatedBusinessSourceResponse(BaseModel):
+    """业务来源分页响应"""
+    total: int
+    page: int
+    page_size: int
+    total_pages: int
+    items: list[BusinessSourceResponse]
+
+
 # ============================================================================
 # MQ 发布响应
 # ============================================================================
@@ -385,6 +394,7 @@ class BatchStatsResponse(BaseModel):
     file_count: int = Field(default=0, description="文件总数")
     preprocessed_count: int = Field(default=0, description="已预处理文件数")
     pending_count: int = Field(default=0, description="待处理文件数")
+    failed_count: int = Field(default=0, description="预处理失败数")
     no_file_count: int = Field(default=0, description="无档案文件数")
     version: str = Field(default="", description="版本号，用于前端判断是否更新")
 

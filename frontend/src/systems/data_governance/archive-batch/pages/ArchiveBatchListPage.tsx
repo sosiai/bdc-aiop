@@ -2,9 +2,10 @@
  * 档案批次列表页面
  */
 
-import { Archive, Eye, Plus, RefreshCw } from "lucide-react"
+import { Archive, Eye, Plus, RefreshCw, ScanLine } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useForm } from "react-hook-form"
+import { useNavigate } from "@tanstack/react-router"
 import { toast } from "sonner"
 
 import { DataListPage } from "@/components/DataListPage/DataListPage"
@@ -43,6 +44,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { getBatchStatusConfig } from "@/lib/status-config"
 import { archiveApi } from "@/systems/data_governance/template/api"
 import type {
   ArchiveBatchResponse,
@@ -145,55 +147,12 @@ interface CreateBatchFormValues {
   query_conditions?: string
 }
 
-/** 批次状态配置 */
-const BATCH_STATUS_CONFIG: Record<
-  string,
-  { label: string; className: string }
-> = {
-  pending: {
-    label: "待处理",
-    className:
-      "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400",
-  },
-  PENDING: {
-    label: "待处理",
-    className:
-      "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400",
-  },
-  processing: {
-    label: "处理中",
-    className:
-      "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
-  },
-  PROCESSING: {
-    label: "处理中",
-    className:
-      "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
-  },
-  completed: {
-    label: "已完成",
-    className:
-      "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
-  },
-  COMPLETED: {
-    label: "已完成",
-    className:
-      "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
-  },
-  failed: {
-    label: "失败",
-    className: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400",
-  },
-  FAILED: {
-    label: "失败",
-    className: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400",
-  },
-}
 
 /**
  * 档案批次列表页面
  */
 export function ArchiveBatchListPage() {
+  const navigate = useNavigate()
   const [batches, setBatches] = useState<ArchiveBatchResponse[]>([])
   const [loading, setLoading] = useState(true)
   const [page, setPage] = useState(1)
@@ -297,7 +256,11 @@ export function ArchiveBatchListPage() {
       const stats = await archiveApi.getBatchStats(batchId)
       if (!stats) return
       setBatchStats(prev => {
-        if (prev?.version === stats.version && prev?.preprocessed_count === stats.preprocessed_count) {
+        if (
+          prev?.version === stats.version &&
+          prev?.preprocessed_count === stats.preprocessed_count &&
+          prev?.failed_count === stats.failed_count
+        ) {
           return prev
         }
         return stats
@@ -634,10 +597,7 @@ WHERE ${whereClause}`
     loadBatches(1)
   }, [loadBatches])
 
-  // 获取状态配置
-  const getStatusConfig = (status: string) => {
-    return BATCH_STATUS_CONFIG[status] || BATCH_STATUS_CONFIG.pending
-  }
+  const getStatusConfig = getBatchStatusConfig
 
   // 格式化日期
   const formatDate = (dateStr: string | undefined | null) => {
@@ -730,7 +690,7 @@ WHERE ${whereClause}`
                     <TableHead className="p-3 text-xs font-bold">
                       创建时间
                     </TableHead>
-                    <TableHead className="p-3 text-xs font-bold w-[80px]">
+                    <TableHead className="p-3 text-xs font-bold w-[100px]">
                       操作
                     </TableHead>
                   </TableRow>
@@ -746,7 +706,8 @@ WHERE ${whereClause}`
                     return (
                       <TableRow
                         key={batch.id}
-                        className="hover:bg-teal-50/70 dark:hover:bg-teal-900/20"
+                        className="cursor-pointer hover:bg-teal-50/70 dark:hover:bg-teal-900/20"
+                        onClick={() => handleViewDetail(batch)}
                       >
                         <TableCell className="p-3">
                           <span className="text-sm font-medium">
@@ -780,15 +741,32 @@ WHERE ${whereClause}`
                         <TableCell className="p-3 text-xs text-muted-foreground">
                           {formatDate(batch.created_at)}
                         </TableCell>
-                        <TableCell className="p-3">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleViewDetail(batch)}
-                            className="h-7 px-2 text-xs"
-                          >
-                            <Eye className="h-4 w-4" />
-                          </Button>
+                        <TableCell className="p-3" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex items-center gap-1">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleViewDetail(batch)}
+                              className="h-7 px-2 text-xs"
+                              title="批次详情"
+                            >
+                              <Eye className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 px-2 text-xs text-teal-600"
+                              title="查看OCR任务"
+                              onClick={() =>
+                                navigate({
+                                  to: "/data-governance/ocr/tasks",
+                                  search: (prev: Record<string, unknown>) => ({ ...prev, batch_id: batch.id }),
+                                })
+                              }
+                            >
+                              <ScanLine className="h-4 w-4" />
+                            </Button>
+                          </div>
                         </TableCell>
                       </TableRow>
                     )
@@ -1656,6 +1634,14 @@ WHERE ${whereClause}`
                           </span>
                           <span className="font-medium">
                             {batchStats.business_count || 0}
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-muted-foreground">
+                            预处理失败
+                          </span>
+                          <span className="font-medium text-red-600">
+                            {batchStats.failed_count || 0}
                           </span>
                         </div>
                         <div className="flex justify-between">

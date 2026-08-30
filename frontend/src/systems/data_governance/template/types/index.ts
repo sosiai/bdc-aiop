@@ -113,7 +113,7 @@ export type TemplateStatus = "DRAFT" | "OFFICIAL" | "DEPRECATED"
 export interface OcrModel {
   id: string
   name: string
-  provider: "internal" | "ollama" | "custom"
+  provider: "internal" | "ollama" | "custom" | "ceyuan" | "paddleocr" | "http" | "aliyun" | "ppocrv6"
 }
 
 /** 字段映射配置 */

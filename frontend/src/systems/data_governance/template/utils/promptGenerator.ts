@@ -33,30 +33,18 @@ export interface FieldWithMapping {
  */
 export function generateUserPrompt(fields: BusinessField[]): string {
   if (!fields.length) {
-    return "任务：请根据档案内容提取所需字段信息\n\n注意：\n- 找不到时直接输出空字符串\n- 严格遵守 JSON Schema 规范输出 JSON"
+    return "你将收到一组图片和一个JSON SCHEMA，请严格按照JSON Schema的字段定义，从图片中提取对应信息，并输出符合该Schema的JSON结果。注意page用于标识上传图片序号，不是文档原始页码，也不是图片内容中显示的页码。"
   }
 
-  const fieldNames = fields.map((f) => f.name).join("、")
-  let prompt = `任务：提取${fieldNames}\n\n字段说明：\n`
+  let prompt = `你将收到一组图片和一个JSON SCHEMA，请严格按照JSON Schema的字段定义，从图片中提取对应信息，并输出符合该Schema的JSON结果。注意page用于标识上传图片序号，不是文档原始页码，也不是图片内容中显示的页码。\n`
 
   fields.forEach((field) => {
-    prompt += `\n- ${field.name}：${field.description || "无特殊说明"}`
+    prompt += `\n${field.name}：提取${field.description || field.name}的内容`
 
     if (field.isEnum && field.enumValues?.length) {
       prompt += `，可选值为：${field.enumValues.join("、")}`
     }
-
-    if (field.type === "date") {
-      prompt += "，格式为 YYYY-MM-DD"
-    } else if (field.type === "number") {
-      prompt += "，单位为元（数字）"
-    }
   })
-
-  prompt += `\n\n注意事项：\n`
-  prompt += `- 找不到对应字段时直接输出空字符串，不要编造数据\n`
-  prompt += `- 严格按照字段说明提取，不要混淆相似字段\n`
-  prompt += `- 输出结果必须符合 JSON Schema 规范\n`
 
   return prompt
 }
@@ -72,49 +60,32 @@ export function generateUserPromptWithMappings(
   fields: FieldWithMapping[],
 ): string {
   if (!fields.length) {
-    return "任务：请根据档案内容提取所需字段信息\n\n提取关键字说明：\n\n注意事项：\n- 找不到对应字段时直接输出空字符串，不要编造数据\n- 严格按照字段说明提取，不要混淆相似字段\n- 输出结果必须符合 JSON Schema 规范"
+    return "你将收到一组图片和一个JSON SCHEMA，请严格按照JSON Schema的字段定义，从图片中提取对应信息，并输出符合该Schema的JSON结果。注意page用于标识上传图片序号，不是文档原始页码，也不是图片内容中显示的页码。"
   }
 
-  const fieldNames = fields.map((f) => f.field.name).join("、")
-  let prompt = `任务：提取${fieldNames}\n\n提取关键字说明：\n`
+  let prompt = `你将收到一组图片和一个JSON SCHEMA，请严格按照JSON Schema的字段定义，从图片中提取对应信息，并输出符合该Schema的JSON结果。注意page用于标识上传图片序号，不是文档原始页码，也不是图片内容中显示的页码。\n`
 
   fields.forEach(({ field, mappings }) => {
-    // 构建提取说明
-    let extractDesc = ""
+    // 收集映射描述
+    const descriptions = mappings
+      .map((m) => m.description)
+      .filter((d): d is string => !!d)
 
-    if (mappings.length > 0) {
-      // 使用映射的 description 作为提取说明
-      const descriptions = mappings
-        .filter((m) => m.description)
-        .map((m) => `提取${m.description}的内容`)
-      if (descriptions.length > 0) {
-        extractDesc = descriptions.join("；")
-      }
-    }
+    // 无映射描述时跳过，schema 已有完整信息
+    if (descriptions.length === 0) return
 
-    if (!extractDesc) {
-      extractDesc = field.description
-        ? `提取${field.description}的内容`
-        : "无特殊说明"
-    }
+    // 过滤泛化的自动生成描述（如 "提取表格中XX列的字段内容"）
+    const meaningful = descriptions.filter(
+      (d) => !/^提取表格中.{1,20}列?的字段内容$/.test(d),
+    )
+    if (meaningful.length === 0) return
 
-    prompt += `\n- ${field.name}：${extractDesc}`
+    prompt += `\n${field.name}：${meaningful.join("；")}`
 
     if (field.isEnum && field.enumValues?.length) {
       prompt += `，可选值为：${field.enumValues.join("、")}`
     }
-
-    if (field.type === "date") {
-      prompt += "，格式为 YYYY-MM-DD"
-    } else if (field.type === "number") {
-      prompt += "，单位为元（数字）"
-    }
   })
-
-  prompt += `\n\n注意事项：\n`
-  prompt += `- 找不到对应字段时直接输出空字符串，不要编造数据\n`
-  prompt += `- 严格按照字段说明提取，不要混淆相似字段\n`
-  prompt += `- 输出结果必须符合 JSON Schema 规范\n`
 
   return prompt
 }
@@ -126,19 +97,9 @@ export function generateUserPromptWithMappings(
  */
 export function generateSystemPrompt(): string {
   return `## Role
-你是一位有多年经验的 OCR 识别专家，擅长从不动产档案中提取结构化信息。
-
+你是一位有多年经验的OCR识别专家。
 ## Goal
-根据提供的档案图像，按照 JSON Schema 要求提取指定字段，并以 JSON 格式输出结果。
-
-## Rules
-1. 严格按照 JSON Schema 中的字段定义提取信息
-2. 字段的 description 和 pattern 必须遵守
-3. 找不到的信息输出空字符串，严禁编造不存在的值
-4. 只输出 JSON，不要有任何额外解释
-
-## Output Format
-仅输出符合 JSON Schema 的 JSON 对象，不要包含 markdown 代码块标记。`
+按照JSON SCHEMA要求输出结果。`
 }
 
 /**

@@ -2,6 +2,7 @@
 Archive API 主应用
 负责档案上传、预处理、发布 MQ 任务
 """
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -11,16 +12,31 @@ from app.api.main import api_router
 from app.core.config import settings
 from app.core.database import init_db
 from app.core.mq_producer import mq_producer
+from app.core.stats_consumer import start_stats_consumer, stop_stats_consumer
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """应用生命周期管理"""
-    # 启动时
     init_db()
     await mq_producer.connect()
+
+    # 按配置启动统计消息消费者（实时更新批次统计）
+    stats_task = None
+    if settings.ENABLE_STATS_CONSUMER:
+        stats_task = asyncio.create_task(start_stats_consumer())
+
     yield
+
     # 关闭时
+    if stats_task is not None:
+        await stop_stats_consumer()
+        stats_task.cancel()
+        try:
+            await stats_task
+        except asyncio.CancelledError:
+            pass
+
     await mq_producer.close()
 
 

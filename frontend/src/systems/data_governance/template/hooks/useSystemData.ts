@@ -42,7 +42,7 @@ function convertBusinessField(apiField: {
 function convertOcrModel(apiModel: {
   id: number
   model_name: string
-  provider: "ollama" | "internal" | "custom"
+  provider: "ollama" | "internal" | "custom" | "ceyuan" | "paddleocr" | "http" | "aliyun" | "ppocrv6"
 }): OcrModel {
   return {
     id: String(apiModel.id),
@@ -65,7 +65,11 @@ export function useSystemData() {
   // 档案类型
   const [archiveTypes, setArchiveTypes] = useState<string[]>([])
   /** 档案类型名称到 code 的映射 */
-  const [_archiveTypeNameToCode, setArchiveTypeNameToCode] = useState<
+  const [archiveTypeNameToCode, setArchiveTypeNameToCode] = useState<
+    Record<string, string>
+  >({})
+  /** 档案类型 code 到名称的反向映射 */
+  const [archiveTypeCodeToName, setArchiveTypeCodeToName] = useState<
     Record<string, string>
   >({})
   const [loadingArchiveTypes, setLoadingArchiveTypes] = useState(false)
@@ -146,6 +150,7 @@ export function useSystemData() {
 
       setArchiveTypes(uniqueTypeNames)
       setArchiveTypeNameToCode(nameToCode)
+      setArchiveTypeCodeToName(codeToName)
 
       // 同步到 store
       const store = useTemplateStore.getState()
@@ -223,6 +228,8 @@ export function useSystemData() {
     loadBusinessFields,
     // 档案类型
     archiveTypes,
+    archiveTypeNameToCode,
+    archiveTypeCodeToName,
     loadingArchiveTypes,
     archiveTypesError,
     loadArchiveTypes,

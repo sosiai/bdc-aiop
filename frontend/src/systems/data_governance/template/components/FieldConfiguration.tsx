@@ -30,6 +30,7 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { cn } from "@/lib/utils"
 import type { BusinessField, OcrReturnField } from "../types"
+import { buildTemplateOutputSchema } from "../utils/outputSchema"
 import { SchemaPreviewSheet } from "./SchemaPreviewSheet"
 
 const CATEGORY_ORDER = ["房屋", "土地", "权利人", "权证及业务"] as const
@@ -147,48 +148,8 @@ export function FieldConfiguration({
   }, [selectedFieldIds, selectedFieldMap])
 
   const schemaPreview = useMemo(() => {
-    const schema: Record<string, unknown> = {
-      房屋: [],
-      土地: {},
-      权利人: [],
-      权证及业务: {},
-    }
-
-    for (const fieldId of selectedFieldIds) {
-      const field = selectedFieldMap.get(fieldId)
-      if (!field) continue
-      const mappings = fieldMappings[field.id] ?? []
-      const node = {
-        字段名: field.name,
-        类型: field.type,
-        枚举: field.enumValues,
-        提取链: mappings.map((mapping) => ({
-          提取关键字: mapping.label,
-          路径键: mapping.jsonKey,
-          描述: mapping.description,
-          识别结果: {
-            字段名称: field.name,
-            提示关键字名称: mapping.label,
-            识别值: "",
-            bbox: null,
-            page: null,
-          },
-        })),
-      }
-      const category = normalizeCategory(field.category)
-
-      if (category === "房屋" || category === "权利人") {
-        const arr = schema[category] as Array<Record<string, unknown>>
-        if (!arr[0]) arr[0] = {}
-        arr[0][field.id] = node
-      } else {
-        const obj = schema[category] as Record<string, unknown>
-        obj[field.id] = node
-      }
-    }
-
-    return schema
-  }, [fieldMappings, selectedFieldIds, selectedFieldMap])
+    return buildTemplateOutputSchema(businessFields, selectedFieldIds, fieldMappings)
+  }, [businessFields, selectedFieldIds, fieldMappings])
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-700 dark:bg-slate-800">
